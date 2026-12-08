@@ -1,0 +1,352 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Default: Ellipsus-inspired Monastic Obsidian + Warm Alabaster Ink */
+:root {
+  --bg-canvas: #1c1c1e;
+  --bg-sidebar: #0a0a0b;
+  --bg-surface: #141416;
+  --bg-elevated: #242427;
+  --text-primary: #f2f0eb;
+  --text-secondary: #b4b2ac;
+  --text-muted: #7b7974;
+  --border-hairline: rgba(255, 255, 255, 0.11);
+  --accent-primary: #f2f0eb;
+  --accent-contrast: #141416;
+  --ink-warm: #d4a359;
+  --paper-surface: #1c1c1e;
+  --paper-ink: #eceae3;
+  --dot-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="paper"] {
+  --bg-canvas: #f8f6f1;
+  --bg-sidebar: #efeCE4;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1eee6;
+  --text-primary: #191816;
+  --text-secondary: #57534e;
+  --text-muted: #847e77;
+  --border-hairline: rgba(25, 24, 22, 0.11);
+  --accent-primary: #191816;
+  --accent-contrast: #faf8f4;
+  --ink-warm: #9a5b13;
+  --paper-surface: #fffdf9;
+  --paper-ink: #1e1d1a;
+  --dot-color: rgba(25, 24, 22, 0.16);
+}
+
+[data-theme="matcha"] {
+  --bg-canvas: #151b17;
+  --bg-sidebar: #0c100d;
+  --bg-surface: #111613;
+  --bg-elevated: #1e2721;
+  --text-primary: #edf2ec;
+  --text-secondary: #a5b4a7;
+  --text-muted: #707f72;
+  --border-hairline: rgba(237, 242, 236, 0.11);
+  --accent-primary: #e4ede4;
+  --accent-contrast: #101512;
+  --ink-warm: #8fb996;
+  --paper-surface: #151b17;
+  --paper-ink: #e8efe9;
+  --dot-color: rgba(237, 242, 236, 0.14);
+}
+
+[data-theme="twilight"] {
+  --bg-canvas: #161822;
+  --bg-sidebar: #0b0c12;
+  --bg-surface: #11131b;
+  --bg-elevated: #202332;
+  --text-primary: #eef0f7;
+  --text-secondary: #a6acc2;
+  --text-muted: #727890;
+  --border-hairline: rgba(238, 240, 247, 0.11);
+  --accent-primary: #eef0f7;
+  --accent-contrast: #11131b;
+  --ink-warm: #d99b66;
+  --paper-surface: #161822;
+  --paper-ink: #ebeef7;
+  --dot-color: rgba(238, 240, 247, 0.14);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-editorial {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.font-ui {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-mono-nums {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.font-engraved {
+  font-family: 'Cinzel', 'Fraunces', Georgia, serif;
+}
+
+/* Indie-Web Seamless Surface System */
+[data-indie-canvas="true"] {
+  --indie-radius: 0.75rem;
+  --editor-measure: 68ch;
+  --editor-font: 'Fraunces', Georgia, serif;
+}
+
+[data-indie-canvas="true"][data-corners="sharp"] {
+  --indie-radius: 0.25rem;
+}
+
+[data-indie-canvas="true"][data-corners="soft"] {
+  --indie-radius: 0.75rem;
+}
+
+[data-indie-canvas="true"][data-corners="pill"] {
+  --indie-radius: 1.25rem;
+}
+
+[data-indie-canvas="true"][data-chrome="borderless"] .indie-surface {
+  border-color: transparent;
+  background-color: transparent;
+  border-radius: var(--indie-radius);
+}
+
+[data-indie-canvas="true"][data-chrome="borderless"] .indie-surface:hover {
+  background-color: color-mix(in srgb, var(--bg-surface) 72%, transparent);
+}
+
+[data-indie-canvas="true"][data-chrome="hairline"] .indie-surface {
+  border-color: color-mix(in srgb, var(--border-hairline) 65%, transparent);
+  background-color: color-mix(in srgb, var(--bg-surface) 58%, transparent);
+  border-radius: var(--indie-radius);
+}
+
+[data-indie-canvas="true"][data-chrome="classic"] .indie-surface {
+  border-color: var(--border-hairline);
+  background-color: var(--bg-surface);
+  border-radius: var(--indie-radius);
+}
+
+[data-indie-canvas="true"][data-chrome="borderless"] .indie-quiet-edge {
+  border-color: color-mix(in srgb, var(--border-hairline) 42%, transparent);
+}
+
+/* Canvas Atmosphere Patterns */
+.indie-pattern-dots {
+  background-image: radial-gradient(circle, var(--dot-color) 1.15px, transparent 1.15px);
+  background-size: 24px 24px;
+}
+
+.indie-pattern-ruled {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 35px,
+    color-mix(in srgb, var(--border-hairline) 45%, transparent) 36px
+  );
+  background-size: 100% 36px;
+}
+
+.indie-pattern-grain {
+  background-image:
+    radial-gradient(circle at 20% 25%, rgba(212, 163, 89, 0.045), transparent 45%),
+    radial-gradient(circle at 80% 75%, rgba(143, 185, 150, 0.04), transparent 45%),
+    radial-gradient(circle, color-mix(in srgb, var(--dot-color) 55%, transparent) 0.7px, transparent 0.7px);
+  background-size: 100% 100%, 100% 100%, 14px 14px;
+}
+
+/* Freeform Dot Grid Background */
+.october-dot-grid {
+  background-image: radial-gradient(circle, var(--dot-color) 1.25px, transparent 1.25px);
+  background-size: 24px 24px;
+}
+
+/* Rich Editor Content Styles */
+.october-editor {
+  outline: none;
+  color: var(--paper-ink);
+  line-height: 1.78;
+  word-break: break-word;
+}
+
+.october-editor h1 {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 2.15rem;
+  font-weight: 500;
+  line-height: 1.2;
+  margin: 0 0 1.15rem;
+  letter-spacing: -0.02em;
+}
+
+.october-editor h2 {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 1.45rem;
+  font-weight: 500;
+  line-height: 1.3;
+  margin: 1.85rem 0 0.75rem;
+}
+
+.october-editor h3 {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 1.15rem;
+  font-weight: 500;
+  margin: 1.35rem 0 0.5rem;
+}
+
+.october-editor p {
+  margin: 0 0 1.05rem;
+}
+
+.october-editor blockquote {
+  margin: 1.35rem 0;
+  padding: 0.85rem 1.25rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: 0.75rem;
+  background: rgba(128, 128, 128, 0.05);
+  font-style: italic;
+}
+
+.october-editor hr {
+  border: none;
+  border-top: 1px solid var(--border-hairline);
+  margin: 1.75rem 0;
+}
+
+.october-editor ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+  margin: 0 0 1.05rem;
+}
+
+.october-editor ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+  margin: 0 0 1.05rem;
+}
+
+.october-editor a {
+  color: var(--ink-warm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.october-editor img {
+  max-width: 100%;
+  border-radius: 0.75rem;
+  margin: 1.25rem 0;
+  border: 1px solid var(--border-hairline);
+}
+
+/* Spoiler text */
+.october-spoiler {
+  filter: blur(5px);
+  background: rgba(128, 128, 128, 0.18);
+  border-radius: 4px;
+  padding: 0 4px;
+  cursor: pointer;
+  transition: filter 180ms ease;
+}
+
+.october-spoiler:hover,
+.october-spoiler[data-revealed="true"] {
+  filter: blur(0px);
+}
+
+/* Inline Google-Docs style comment highlight */
+.october-comment-anchor {
+  background: rgba(212, 163, 89, 0.18);
+  border-bottom: 1.5px solid var(--ink-warm);
+  border-radius: 2px;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+/* Mood-specific writing surfaces */
+.mood-diary-paper {
+  background-image: linear-gradient(to bottom, transparent 31px, var(--border-hairline) 32px);
+  background-size: 100% 32px;
+  line-height: 32px !important;
+}
+
+.mood-letter-frame {
+  border: 1px solid var(--border-hairline);
+}
+
+.mood-novel-prose {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 1.0625rem;
+}
+
+/* Realistic 3D Flipbook Page Turning (Heyzine-inspired) */
+.flipbook-stage {
+  perspective: 2600px;
+  transform-style: preserve-3d;
+}
+
+.flipbook-leaf {
+  transform-style: preserve-3d;
+  transition: transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.flipbook-leaf-dragging {
+  transition: none !important;
+}
+
+.flipbook-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flipbook-face-back {
+  transform: rotateY(180deg);
+}
+
+.flipbook-corner-curl {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(255, 255, 255, 0.12) 48%,
+    rgba(0, 0, 0, 0.22) 50%,
+    rgba(0, 0, 0, 0.08) 100%
+  );
+  box-shadow: -3px -3px 10px rgba(0, 0, 0, 0.24);
+}
+
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(140, 140, 150, 0.22);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(140, 140, 150, 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

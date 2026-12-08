@@ -1,0 +1,1501 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Copy,
+  FileText,
+  Layers,
+  LayoutGrid,
+  ListTree,
+  Maximize2,
+  MessageSquare,
+  MessageSquarePlus,
+  Minimize2,
+  Palette,
+  Printer,
+  SlidersHorizontal,
+  Users,
+  Volume2,
+  VolumeX,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { DEFAULT_COVERS } from '../data/seedData';
+import { DocumentComment, WritingDocument } from '../types';
+import { pageFlipAudio } from '../utils/pageFlipAudio';
+import { SketchDivider, SketchQuillStamp, SketchTeacupPages } from './HandIllustrations';
+import { HardcoverBook } from './HardcoverBook';
+
+interface FlipbookModalProps {
+  document: WritingDocument;
+  comments: DocumentComment[];
+  currentUserName: string;
+  onAddAnnotation: (payload: { quoteText: string; body: string; pageIndex: number }) => void;
+  onToggleResolve: (commentId: string) => void;
+  onToggleReadingCircle: () => void;
+  onClose: () => void;
+}
+
+interface BookPage {
+  kind: 'cover' | 'frontispiece' | 'content' | 'end';
+  contentPageIdx: number;
+  html: string;
+  label: string;
+}
+
+type FlipEffectMode = 'book' | 'single' | 'slider';
+type BackdropId = 'charcoal' | 'espresso' | 'midnight' | 'linen';
+
+const BACKDROPS: {
+  id: BackdropId;
+  label: string;
+  swatch: string;
+  bgStyle: string;
+  lightStage: boolean;
+}[] = [
+  {
+    id: 'charcoal',
+    label: 'Charcoal Studio',
+    swatch: '#18191d',
+    bgStyle: 'radial-gradient(circle at 50% 42%, #26282e 0%, #121316 58%, #09090b 100%)',
+    lightStage: false,
+  },
+  {
+    id: 'espresso',
+    label: 'Warm Desk',
+    swatch: '#3a2719',
+    bgStyle: 'radial-gradient(circle at 50% 42%, #3a2a1e 0%, #1c140e 60%, #0d0907 100%)',
+    lightStage: false,
+  },
+  {
+    id: 'midnight',
+    label: 'Midnight Ink',
+    swatch: '#1c243b',
+    bgStyle: 'radial-gradient(circle at 50% 42%, #1d253a 0%, #0f1320 60%, #070910 100%)',
+    lightStage: false,
+  },
+  {
+    id: 'linen',
+    label: 'Linen Gallery',
+    swatch: '#dfd7c8',
+    bgStyle: 'radial-gradient(circle at 50% 42%, #f1ede4 0%, #ddd6c9 65%, #ccc4b4 100%)',
+    lightStage: true,
+  },
+];
+
+function splitHtmlIntoPages(html: string): string[] {
+  const temp = typeof window !== 'undefined' ? window.document.createElement('div') : null;
+  if (!temp) return [html];
+  temp.innerHTML = html || '<p>Start writing to fill this publication.</p>';
+  const children = Array.from(temp.children);
+  if (children.length === 0) {
+    return [html || '<p>Start writing to fill this publication.</p>'];
+  }
+  const pages: string[] = [];
+  let current = '';
+  let charCount = 0;
+
+  for (const el of children) {
+    const textLen = (el.textContent || '').length;
+    if (charCount > 430 && current.length > 0) {
+      pages.push(current);
+      current = '';
+      charCount = 0;
+    }
+    current += el.outerHTML;
+    charCount += textLen;
+  }
+  if (current) pages.push(current);
+  if (pages.length === 0) pages.push('<p>Start writing to fill this flipbook.</p>');
+  return pages;
+}
+
+function extractTocItems(pages: string[]): { title: string; pageIndex: number }[] {
+  if (typeof window === 'undefined') return [];
+  const items: { title: string; pageIndex: number }[] = [];
+  const parser = new DOMParser();
+
+  pages.forEach((html, idx) => {
+    const doc = parser.parseFromString(html, 'text/html');
+    const headings = doc.querySelectorAll('h1, h2, h3');
+    headings.forEach((h) => {
+      const text = h.textContent?.trim();
+      if (text) {
+        items.push({ title: text.slice(0, 64), pageIndex: idx });
+      }
+    });
+  });
+
+  return items;
+}
+
+export const FlipbookModal: React.FC<FlipbookModalProps> = ({
+  document: docItem,
+  comments,
+  currentUserName,
+  onAddAnnotation,
+  onToggleResolve,
+  onToggleReadingCircle,
+  onClose,
+}) => {
+  const modalRootRef = useRef<HTMLDivElement | null>(null);
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const contentPages = useMemo(() => splitHtmlIntoPages(docItem.contentHtml), [docItem.contentHtml]);
+  const tocItems = useMemo(() => extractTocItems(contentPages), [contentPages]);
+
+  // All sequential pages for Single / Thumbnails
+  const sequentialPages: BookPage[] = useMemo(() => {
+    return [
+      { kind: 'cover', contentPageIdx: -1, html: '', label: 'Cover' },
+      { kind: 'frontispiece', contentPageIdx: -1, html: '', label: 'Title' },
+      ...contentPages.map((html, idx) => ({
+        kind: 'content' as const,
+        contentPageIdx: idx,
+        html,
+        label: `p. ${idx + 1}`,
+      })),
+      { kind: 'end', contentPageIdx: -1, html: '', label: 'Back' },
+    ];
+  }, [contentPages]);
+
+  // Book spreads:
+  // Spread 0 = Closed Front Cover (centered)
+  // Spread 1..K = Pairs from [frontispiece, ...contentPages, end] (padded if odd)
+  const openBookPairs: [BookPage, BookPage][] = useMemo(() => {
+    const interior: BookPage[] = [
+      { kind: 'frontispiece', contentPageIdx: -1, html: '', label: 'Title' },
+      ...contentPages.map((html, idx) => ({
+        kind: 'content' as const,
+        contentPageIdx: idx,
+        html,
+        label: `p. ${idx + 1}`,
+      })),
+      { kind: 'end', contentPageIdx: -1, html: '', label: 'Back' },
+    ];
+    if (interior.length % 2 !== 0) {
+      interior.splice(interior.length - 1, 0, {
+        kind: 'end',
+        contentPageIdx: -1,
+        html: '',
+        label: 'Colophon',
+      });
+    }
+    const pairs: [BookPage, BookPage][] = [];
+    for (let i = 0; i < interior.length; i += 2) {
+      pairs.push([interior[i], interior[i + 1]]);
+    }
+    return pairs;
+  }, [contentPages]);
+
+  const [effectMode, setEffectMode] = useState<FlipEffectMode>('book');
+  const [backdropId, setBackdropId] = useState<BackdropId>('charcoal');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Drawers & Popovers
+  const [showThumbnails, setShowThumbnails] = useState(false);
+  const [showTocMenu, setShowTocMenu] = useState(false);
+  const [showBackdropMenu, setShowBackdropMenu] = useState(false);
+  const [showEffectMenu, setShowEffectMenu] = useState(false);
+  const [showNotesPanel, setShowNotesPanel] = useState(true);
+
+  // Spread index for book/slider (0 = Closed Cover, 1..openBookPairs.length = open spreads)
+  // For single mode, tracks index in sequentialPages (0..sequentialPages.length-1)
+  const [spreadIndex, setSpreadIndex] = useState(0);
+  const [singleIndex, setSingleIndex] = useState(0);
+
+  // 3D Turning state (both click-turn and pointer drag-to-turn)
+  const [turning, setTurning] = useState<{
+    direction: 'next' | 'prev';
+    fromSpread: number;
+    toSpread: number;
+    angle: number; // 0 to -180
+    isDragging: boolean;
+  } | null>(null);
+
+  const turnTimerRef = useRef<number | null>(null);
+  const dragSessionRef = useRef<{
+    direction: 'next' | 'prev';
+    fromSpread: number;
+    toSpread: number;
+    startX: number;
+    stageWidth: number;
+    currentAngle: number;
+  } | null>(null);
+
+  // Reading Circle Annotation composer state
+  const [targetPage, setTargetPage] = useState(0);
+  const [selectedQuote, setSelectedQuote] = useState('');
+  const [annotationBody, setAnnotationBody] = useState('');
+  const [copiedCircle, setCopiedCircle] = useState(false);
+
+  const coverImage = docItem.coverUrl || DEFAULT_COVERS[0].url;
+  const activeBackdrop = BACKDROPS.find((b) => b.id === backdropId) || BACKDROPS[0];
+
+  const totalBookPositions = 1 + openBookPairs.length; // Cover (0) + open spreads (1..openBookPairs.length)
+  const currentStep = effectMode === 'single' ? singleIndex : spreadIndex;
+  const maxStep = effectMode === 'single' ? sequentialPages.length - 1 : totalBookPositions - 1;
+
+  const playTurnAudio = useCallback(() => {
+    if (soundEnabled) {
+      pageFlipAudio.playTurn();
+    }
+  }, [soundEnabled]);
+
+  const navigateToStep = useCallback(
+    (nextIdx: number) => {
+      if (turning) return;
+
+      if (effectMode === 'single') {
+        const clamped = Math.max(0, Math.min(sequentialPages.length - 1, nextIdx));
+        if (clamped === singleIndex) return;
+        playTurnAudio();
+        setSingleIndex(clamped);
+        return;
+      }
+
+      const clamped = Math.max(0, Math.min(totalBookPositions - 1, nextIdx));
+      if (clamped === spreadIndex) return;
+
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+      playTurnAudio();
+
+      // Slider mode or Cover open/close transition uses Motion animation directly
+      if (effectMode === 'slider' || prefersReduced || spreadIndex === 0 || clamped === 0) {
+        setSpreadIndex(clamped);
+        return;
+      }
+
+      const direction = clamped > spreadIndex ? 'next' : 'prev';
+      setTurning({
+        direction,
+        fromSpread: spreadIndex,
+        toSpread: clamped,
+        angle: direction === 'next' ? 0 : -180,
+        isDragging: false,
+      });
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setTurning((prev) =>
+            prev ? { ...prev, angle: direction === 'next' ? -180 : 0 } : null
+          );
+        });
+      });
+
+      if (turnTimerRef.current) window.clearTimeout(turnTimerRef.current);
+      turnTimerRef.current = window.setTimeout(() => {
+        setSpreadIndex(clamped);
+        setTurning(null);
+      }, 650);
+    },
+    [
+      effectMode,
+      playTurnAudio,
+      sequentialPages.length,
+      singleIndex,
+      spreadIndex,
+      totalBookPositions,
+      turning,
+    ]
+  );
+
+  // Jump cleanly to any specific contentPageIdx (from TOC or Thumbnails)
+  const jumpToContentPage = useCallback(
+    (contentPageIdx: number) => {
+      if (effectMode === 'single') {
+        const seqIdx = sequentialPages.findIndex((p) => p.contentPageIdx === contentPageIdx);
+        if (seqIdx >= 0) navigateToStep(seqIdx);
+        return;
+      }
+      const pairIdx = openBookPairs.findIndex(
+        ([l, r]) => l.contentPageIdx === contentPageIdx || r.contentPageIdx === contentPageIdx
+      );
+      if (pairIdx >= 0) {
+        navigateToStep(pairIdx + 1);
+      }
+    },
+    [effectMode, navigateToStep, openBookPairs, sequentialPages]
+  );
+
+  // Pointer drag-to-flip handlers for Book mode on open spreads
+  const beginEdgeDrag = (direction: 'next' | 'prev', e: React.PointerEvent) => {
+    if (effectMode !== 'book' || turning || spreadIndex === 0) return;
+    const toSpread = direction === 'next' ? spreadIndex + 1 : spreadIndex - 1;
+    if (toSpread < 1 || toSpread >= totalBookPositions) return;
+
+    const stageWidth = stageContainerRef.current?.getBoundingClientRect().width || 900;
+    const initAngle = direction === 'next' ? -4 : -176;
+
+    dragSessionRef.current = {
+      direction,
+      fromSpread: spreadIndex,
+      toSpread,
+      startX: e.clientX,
+      stageWidth,
+      currentAngle: initAngle,
+    };
+
+    setTurning({
+      direction,
+      fromSpread: spreadIndex,
+      toSpread,
+      angle: initAngle,
+      isDragging: true,
+    });
+
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  const moveEdgeDrag = (e: React.PointerEvent) => {
+    const sess = dragSessionRef.current;
+    if (!sess) return;
+    const halfWidth = Math.max(220, sess.stageWidth / 2);
+    const dx = e.clientX - sess.startX;
+
+    let nextAngle: number;
+    if (sess.direction === 'next') {
+      const progress = Math.max(0, Math.min(1, -dx / halfWidth));
+      nextAngle = -progress * 180;
+    } else {
+      const progress = Math.max(0, Math.min(1, dx / halfWidth));
+      nextAngle = -180 + progress * 180;
+    }
+
+    sess.currentAngle = nextAngle;
+    setTurning((prev) => (prev ? { ...prev, angle: nextAngle } : null));
+  };
+
+  const endEdgeDrag = () => {
+    const sess = dragSessionRef.current;
+    if (!sess) return;
+    dragSessionRef.current = null;
+
+    const completed =
+      sess.direction === 'next' ? sess.currentAngle < -55 : sess.currentAngle > -125;
+    const targetAngle =
+      sess.direction === 'next' ? (completed ? -180 : 0) : completed ? 0 : -180;
+
+    if (completed) {
+      playTurnAudio();
+    }
+
+    setTurning((prev) =>
+      prev ? { ...prev, angle: targetAngle, isDragging: false } : null
+    );
+
+    if (turnTimerRef.current) window.clearTimeout(turnTimerRef.current);
+    turnTimerRef.current = window.setTimeout(() => {
+      if (completed) {
+        setSpreadIndex(sess.toSpread);
+      }
+      setTurning(null);
+    }, 520);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (turnTimerRef.current) window.clearTimeout(turnTimerRef.current);
+    };
+  }, []);
+
+  // Keyboard navigation
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+      if (e.key === 'ArrowRight') navigateToStep(currentStep + 1);
+      if (e.key === 'ArrowLeft') navigateToStep(currentStep - 1);
+      if (e.key === 'Escape') {
+        if (window.document.fullscreenElement) {
+          void window.document.exitFullscreen();
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [currentStep, navigateToStep, onClose]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(window.document.fullscreenElement));
+    };
+    window.document.addEventListener('fullscreenchange', onFsChange);
+    return () => window.document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!window.document.fullscreenElement) {
+        await modalRootRef.current?.requestFullscreen();
+      } else {
+        await window.document.exitFullscreen();
+      }
+    } catch {
+      setIsFullscreen((v) => !v);
+    }
+  };
+
+  // Determine visible pages for open spread (spreadIndex >= 1)
+  const getPair = (spIdx: number): [BookPage, BookPage] => {
+    const idx = Math.max(0, Math.min(openBookPairs.length - 1, spIdx - 1));
+    return openBookPairs[idx];
+  };
+
+  const activePair = spreadIndex >= 1 ? getPair(spreadIndex) : undefined;
+  const leftPage = turning
+    ? turning.direction === 'next'
+      ? getPair(turning.fromSpread)[0]
+      : getPair(turning.toSpread)[0]
+    : activePair?.[0];
+
+  const rightPage = turning
+    ? turning.direction === 'next'
+      ? getPair(turning.toSpread)[1]
+      : getPair(turning.fromSpread)[1]
+    : activePair?.[1];
+
+  const leafFrontPage = turning
+    ? turning.direction === 'next'
+      ? getPair(turning.fromSpread)[1]
+      : getPair(turning.toSpread)[1]
+    : undefined;
+
+  const leafBackPage = turning
+    ? turning.direction === 'next'
+      ? getPair(turning.toSpread)[0]
+      : getPair(turning.fromSpread)[0]
+    : undefined;
+
+  // Determine active content page indices for filtering Reading Circle annotations
+  const activePageIndices = useMemo(() => {
+    if (effectMode === 'single') {
+      const p = sequentialPages[singleIndex];
+      return p && p.contentPageIdx >= 0 ? [p.contentPageIdx] : [];
+    }
+    if (spreadIndex === 0 || !activePair) return [];
+    const list: number[] = [];
+    if (activePair[0].contentPageIdx >= 0) list.push(activePair[0].contentPageIdx);
+    if (activePair[1].contentPageIdx >= 0) list.push(activePair[1].contentPageIdx);
+    return list;
+  }, [activePair, effectMode, sequentialPages, singleIndex, spreadIndex]);
+
+  const visibleAnnotations = useMemo(() => {
+    if (activePageIndices.length === 0) {
+      return comments;
+    }
+    return comments.filter(
+      (c) => activePageIndices.includes(c.pageIndex) || c.pageIndex === -1
+    );
+  }, [activePageIndices, comments]);
+
+  const handleTextSelection = (contentPageIdx: number) => {
+    if (contentPageIdx < 0) return;
+    const sel = window.getSelection()?.toString().trim();
+    if (sel && sel.length > 2) {
+      setSelectedQuote(sel.slice(0, 220));
+      setTargetPage(contentPageIdx);
+      setShowNotesPanel(true);
+    }
+  };
+
+  const handleSubmitAnnotation = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!annotationBody.trim()) return;
+    onAddAnnotation({
+      quoteText: selectedQuote,
+      body: annotationBody.trim(),
+      pageIndex: targetPage,
+    });
+    setAnnotationBody('');
+    setSelectedQuote('');
+  };
+
+  const copyCircleLink = () => {
+    const url = `${window.location.origin}/?doc=${encodeURIComponent(docItem.id)}&circle=1`;
+    void navigator.clipboard?.writeText(url);
+    setCopiedCircle(true);
+    setTimeout(() => setCopiedCircle(false), 1800);
+  };
+
+  // Progress ratio for layered stacked paper block thicknesses on outer edges
+  const progressRatio = maxStep > 0 ? currentStep / maxStep : 0;
+  const leftStackThickness = spreadIndex === 0 ? 0 : Math.max(3, Math.round(progressRatio * 12));
+  const rightStackThickness = spreadIndex === 0 ? 0 : Math.max(3, Math.round((1 - progressRatio) * 12));
+
+  const pageLabelReadout = useMemo(() => {
+    if (effectMode === 'single') {
+      const p = sequentialPages[singleIndex];
+      return `${p?.label || 'Cover'} · ${singleIndex + 1} / ${sequentialPages.length}`;
+    }
+    if (spreadIndex === 0) {
+      return `Front Cover · ${contentPages.length}p`;
+    }
+    const [l, r] = getPair(spreadIndex);
+    const lTag = l.contentPageIdx >= 0 ? `${l.contentPageIdx + 1}` : l.label;
+    const rTag = r.contentPageIdx >= 0 ? `${r.contentPageIdx + 1}` : r.label;
+    return `${lTag}–${rTag} / ${contentPages.length}p`;
+  }, [contentPages.length, effectMode, sequentialPages, singleIndex, spreadIndex]);
+
+  const renderPageContent = (page: BookPage | undefined, side: 'left' | 'right' | 'single') => {
+    if (!page) return null;
+
+    if (page.kind === 'cover') {
+      return (
+        <div
+          onClick={() => navigateToStep(1)}
+          className="h-full flex flex-col justify-between p-6 md:p-8 bg-[var(--bg-surface)] cursor-pointer group/cover select-none"
+        >
+          <div className="flex items-center justify-between text-[11px] font-mono-nums text-[var(--text-muted)]">
+            <span className="uppercase tracking-widest">October Flipbook</span>
+            <span className="capitalize">{docItem.mood}</span>
+          </div>
+
+          <div className="my-auto flex flex-col items-center text-center space-y-4">
+            <div className="w-40 md:w-44 transition-transform duration-300 group-hover/cover:-translate-y-1">
+              <HardcoverBook
+                title={docItem.title}
+                author={docItem.ownerName}
+                coverUrl={coverImage}
+                coverDesign={docItem.coverDesign}
+                mood={docItem.mood}
+                size="md"
+              />
+            </div>
+            <div className="space-y-1 max-w-xs">
+              <h3 className="font-editorial text-xl font-medium text-[var(--text-primary)] leading-snug">
+                {docItem.title}
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)]">by {docItem.ownerName}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+            <span className="font-mono-nums">{docItem.wordCount} words</span>
+            <span className="text-[var(--ink-warm)] font-medium group-hover/cover:underline">
+              Click to open →
+            </span>
+          </div>
+        </div>
+      );
+    }
+
+    if (page.kind === 'frontispiece') {
+      return (
+        <div className="h-full flex flex-col justify-between p-7 md:p-9 bg-[var(--paper-surface)] relative">
+          <div className="flex items-center justify-between text-[11px] font-mono-nums text-[var(--text-muted)]">
+            <span className="uppercase tracking-widest">Title Folio</span>
+            <span className="capitalize">{docItem.mood}</span>
+          </div>
+
+          <div className="my-auto flex flex-col items-center text-center space-y-4">
+            <SketchQuillStamp className="w-11 h-11 text-[var(--ink-warm)] opacity-85" />
+            <div className="space-y-1.5 max-w-xs">
+              <h3 className="font-editorial text-2xl font-medium text-[var(--text-primary)] leading-snug">
+                {docItem.title}
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)]">Written by {docItem.ownerName}</p>
+            </div>
+            <SketchDivider className="w-28 h-4 text-[var(--ink-warm)]" />
+            {docItem.synopsis && (
+              <p className="text-xs text-[var(--text-muted)] max-w-xs leading-relaxed line-clamp-4">
+                {docItem.synopsis}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] font-mono-nums text-[var(--text-muted)]">
+            <span>{docItem.wordCount} words</span>
+            <span>{contentPages.length} pages</span>
+          </div>
+        </div>
+      );
+    }
+
+    if (page.kind === 'end') {
+      return (
+        <div className="h-full flex flex-col items-center justify-center p-8 text-center space-y-4 bg-[var(--paper-surface)]">
+          <SketchTeacupPages className="w-28 h-22 text-[var(--text-muted)]" />
+          <p className="font-editorial text-xl text-[var(--text-primary)]">Finis</p>
+          <p className="text-xs text-[var(--text-muted)] max-w-[230px] leading-relaxed">
+            Highlight any passage on earlier pages to leave collaborative notes for your Reading Circle.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigateToStep(0)}
+            className="px-3.5 py-1.5 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--ink-warm)] transition-colors"
+          >
+            Back to Cover
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        onMouseUp={() => handleTextSelection(page.contentPageIdx)}
+        className="h-full flex flex-col justify-between p-7 md:p-10 relative select-text bg-[var(--paper-surface)]"
+      >
+        <div className="min-h-0 overflow-y-auto pr-1">
+          <div className="flex items-center justify-between text-[11px] font-mono-nums text-[var(--text-muted)] mb-5 pb-2 border-b border-[var(--border-hairline)]/60">
+            <span className="truncate">
+              {side === 'left' ? docItem.title : docItem.ownerName}
+            </span>
+            <span>p. {page.contentPageIdx + 1}</span>
+          </div>
+          <div
+            className="october-editor text-[14px] md:text-[15px] leading-[1.78]"
+            dangerouslySetInnerHTML={{ __html: page.html }}
+          />
+        </div>
+
+        <div className="pt-3 flex items-center justify-between text-[11px] text-[var(--text-muted)] shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setTargetPage(page.contentPageIdx);
+              setShowNotesPanel(true);
+            }}
+            className="hover:text-[var(--ink-warm)] transition-colors"
+          >
+            + Annotate p. {page.contentPageIdx + 1}
+          </button>
+          <span className="font-mono-nums opacity-65">{page.contentPageIdx + 1}</span>
+        </div>
+      </div>
+    );
+  };
+
+  // Dynamic turning shadow intensity (peaks mid-flip at -90deg)
+  const turnProgress = turning ? Math.sin((Math.abs(turning.angle) / 180) * Math.PI) : 0;
+
+  return (
+    <motion.div
+      ref={modalRootRef}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex flex-col"
+      style={{ background: activeBackdrop.bgStyle }}
+    >
+      {/* Heyzine Top Publication Bar */}
+      <header className="px-4 md:px-6 py-2.5 border-b border-white/10 bg-black/45 backdrop-blur-md text-[#f2f0eb] flex items-center justify-between gap-4 shrink-0 z-30">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-8 h-8 rounded-lg bg-[var(--ink-warm)]/15 border border-[var(--ink-warm)]/35 flex items-center justify-center shrink-0">
+            <BookOpen className="w-4 h-4 text-[var(--ink-warm)]" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-editorial text-base font-medium truncate text-[#f2f0eb]">
+              {docItem.title}
+            </h2>
+            <p className="text-[11px] text-white/60 truncate">
+              by {docItem.ownerName} · {docItem.wordCount} words · Reading Circle{' '}
+              {docItem.readingCircleEnabled ? 'Open' : 'Private'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleReadingCircle}
+            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+              docItem.readingCircleEnabled
+                ? 'border-[var(--ink-warm)]/60 bg-[var(--ink-warm)]/20 text-[#f2f0eb]'
+                : 'border-white/15 text-white/75 hover:text-white'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>{docItem.readingCircleEnabled ? 'Circle Open' : 'Enable Circle'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={copyCircleLink}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--ink-warm)] text-[#141416] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>{copiedCircle ? 'Link Copied' : 'Share'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowNotesPanel((v) => !v)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+              showNotesPanel
+                ? 'border-white/30 bg-white/15 text-white'
+                : 'border-white/15 text-white/75 hover:text-white'
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Notes</span>
+            <span className="font-mono-nums text-[11px] opacity-80">({comments.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-lg text-white/75 hover:text-white hover:bg-white/10"
+            aria-label="Close flipbook"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* Main Reader Stage + Thumbnails + Reading Circle Drawer */}
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        {/* Heyzine Collapsible Page Thumbnails Strip */}
+        <AnimatePresence>
+          {showThumbnails && (
+            <motion.aside
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 204, opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="h-full border-r border-white/10 bg-black/55 backdrop-blur-md overflow-y-auto shrink-0 z-20"
+            >
+              <div className="p-3 space-y-2.5 w-[204px]">
+                <div className="flex items-center justify-between text-xs text-white/75 font-medium px-1">
+                  <span>Pages ({sequentialPages.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowThumbnails(false)}
+                    className="p-1 rounded hover:bg-white/10"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {sequentialPages.map((pg, idx) => {
+                    const isActive =
+                      effectMode === 'single'
+                        ? singleIndex === idx
+                        : pg.kind === 'cover'
+                          ? spreadIndex === 0
+                          : spreadIndex > 0 &&
+                            (activePair?.[0].label === pg.label ||
+                              activePair?.[1].label === pg.label);
+
+                    const plainSnippet =
+                      pg.kind === 'content'
+                        ? pg.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 70)
+                        : '';
+
+                    return (
+                      <button
+                        key={`${pg.label}-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          if (pg.kind === 'cover') {
+                            navigateToStep(0);
+                          } else if (pg.kind === 'frontispiece') {
+                            navigateToStep(1);
+                          } else if (pg.kind === 'end') {
+                            navigateToStep(maxStep);
+                          } else {
+                            jumpToContentPage(pg.contentPageIdx);
+                          }
+                        }}
+                        className={`text-left rounded-lg border p-1.5 transition-all space-y-1 ${
+                          isActive
+                            ? 'border-[var(--ink-warm)] bg-[var(--ink-warm)]/15'
+                            : 'border-white/10 bg-white/5 hover:border-white/30'
+                        }`}
+                      >
+                        <div className="aspect-[3/4] rounded overflow-hidden bg-[var(--paper-surface)] border border-black/25 p-1.5 flex flex-col justify-between">
+                          {pg.kind === 'cover' ? (
+                            <img
+                              src={coverImage}
+                              alt={docItem.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover rounded-sm"
+                            />
+                          ) : pg.kind === 'frontispiece' ? (
+                            <div className="my-auto text-center">
+                              <p className="font-editorial text-[8px] font-semibold text-[var(--text-primary)] line-clamp-2">
+                                {docItem.title}
+                              </p>
+                            </div>
+                          ) : pg.kind === 'end' ? (
+                            <p className="my-auto text-center font-editorial text-[9px] text-[var(--text-muted)]">
+                              Finis
+                            </p>
+                          ) : (
+                            <p className="text-[7px] leading-tight text-[var(--text-secondary)] line-clamp-6">
+                              {plainSnippet || '...'}
+                            </p>
+                          )}
+                        </div>
+                        <p className="text-[10px] font-mono-nums text-center text-white/75 truncate">
+                          {pg.label}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
+
+        {/* Center Heyzine Stage */}
+        <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden">
+          <div className="flex-1 overflow-auto p-4 md:p-8 flex items-center justify-center relative">
+            {/* Heyzine Floating Left Navigation Arrow */}
+            <button
+              type="button"
+              onClick={() => navigateToStep(currentStep - 1)}
+              disabled={currentStep === 0 || Boolean(turning)}
+              title="Previous Page (Left Arrow)"
+              className={`hidden md:flex fixed md:absolute left-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full items-center justify-center border backdrop-blur-md transition-all disabled:opacity-20 disabled:pointer-events-none ${
+                activeBackdrop.lightStage
+                  ? 'bg-white/80 border-black/15 text-neutral-900 hover:bg-white shadow-lg'
+                  : 'bg-black/55 border-white/15 text-white hover:bg-black/80 shadow-xl'
+              }`}
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+
+            {/* Heyzine Floating Right Navigation Arrow */}
+            <button
+              type="button"
+              onClick={() => navigateToStep(currentStep + 1)}
+              disabled={currentStep >= maxStep || Boolean(turning)}
+              title="Next Page (Right Arrow)"
+              className={`hidden md:flex fixed md:absolute right-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full items-center justify-center border backdrop-blur-md transition-all disabled:opacity-20 disabled:pointer-events-none ${
+                activeBackdrop.lightStage
+                  ? 'bg-white/80 border-black/15 text-neutral-900 hover:bg-white shadow-lg'
+                  : 'bg-black/55 border-white/15 text-white hover:bg-black/80 shadow-xl'
+              }`}
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+
+            {/* Publication Container Scaled by Zoom */}
+            <div
+              ref={stageContainerRef}
+              style={{ transform: `scale(${zoomScale})`, transformOrigin: 'center center' }}
+              className="transition-transform duration-200 ease-out w-full flex items-center justify-center"
+            >
+              {/* MODE A: SINGLE PAGE VIEW OR CLOSED COVER */}
+              {(effectMode === 'single' || spreadIndex === 0) && (
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={
+                      effectMode === 'single'
+                        ? `single-${singleIndex}`
+                        : `cover-closed`
+                    }
+                    initial={{ opacity: 0, rotateY: -8, scale: 0.97 }}
+                    animate={{ opacity: 1, rotateY: 0, scale: 1 }}
+                    exit={{ opacity: 0, rotateY: 8, scale: 0.97 }}
+                    transition={{ duration: 0.28 }}
+                    className="w-full max-w-[440px] h-[540px] rounded-r-2xl rounded-l-md p-2 bg-[#111114] border border-white/15 shadow-[0_32px_80px_rgba(0,0,0,0.75)] relative"
+                  >
+                    {/* Realistic Left Spine Hinge Groove */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-2 left-2 w-4 z-20"
+                      style={{
+                        background:
+                          'linear-gradient(to right, rgba(0,0,0,0.45), rgba(255,255,255,0.08) 45%, transparent)',
+                      }}
+                    />
+                    <div className="h-full rounded-r-xl rounded-l-sm overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                      {effectMode === 'single'
+                        ? renderPageContent(sequentialPages[singleIndex], 'single')
+                        : renderPageContent(sequentialPages[0], 'single')}
+                    </div>
+                  </motion.div>
+                </AnimatePresence>
+              )}
+
+              {/* MODE B: SLIDER PRESENTATION (2-page horizontal slide) */}
+              {effectMode === 'slider' && spreadIndex > 0 && activePair && (
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={`slide-${spreadIndex}`}
+                    initial={{ opacity: 0, x: 36 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -36 }}
+                    transition={{ duration: 0.24 }}
+                    className="w-full max-w-[920px] p-2.5 rounded-2xl bg-[#0e0e11] border border-white/15 shadow-[0_32px_90px_rgba(0,0,0,0.78)]"
+                  >
+                    <div className="grid grid-cols-1 md:grid-cols-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--paper-surface)] min-h-[460px] md:h-[540px] overflow-hidden">
+                      <div className="relative h-full border-b md:border-b-0 md:border-r border-[var(--border-hairline)] overflow-hidden">
+                        {renderPageContent(activePair[0], 'left')}
+                      </div>
+                      <div className="relative h-full overflow-hidden">
+                        {renderPageContent(activePair[1], 'right')}
+                      </div>
+                    </div>
+                  </motion.div>
+                </AnimatePresence>
+              )}
+
+              {/* MODE C: HEYZINE 3D BOOK / MAGAZINE SPREAD */}
+              {effectMode === 'book' && spreadIndex > 0 && (
+                <div className="w-full max-w-[940px] relative">
+                  {/* Outer Hardcover Shell + Stacked Page Thickness */}
+                  <div className="p-2 sm:p-2.5 rounded-2xl bg-[#0d0d10] border border-white/15 shadow-[0_35px_95px_rgba(0,0,0,0.85)] relative flex items-stretch">
+                    {/* Left Stacked Page Thickness Edges */}
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        width: `${leftStackThickness}px`,
+                        backgroundImage:
+                          'repeating-linear-gradient(to right, #cfc8ba 0px, #cfc8ba 1px, #9d9688 1px, #9d9688 2px)',
+                      }}
+                      className="hidden md:block shrink-0 rounded-l-md opacity-85 my-1"
+                    />
+
+                    {/* Bookmark Ribbon */}
+                    <div
+                      aria-hidden="true"
+                      className="hidden md:block absolute -top-2 left-1/2 -translate-x-1/2 w-3 h-7 rounded-b-sm z-30 shadow-md"
+                      style={{ backgroundColor: 'var(--ink-warm)' }}
+                    />
+
+                    {/* Two-Page Spread Stage */}
+                    <div className="flipbook-stage flex-1 relative grid grid-cols-1 md:grid-cols-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--paper-surface)] min-h-[460px] md:h-[540px] overflow-hidden">
+                      {/* LEFT STATIC PAGE */}
+                      <div className="relative h-full border-b md:border-b-0 md:border-r border-[var(--border-hairline)] overflow-hidden">
+                        {renderPageContent(leftPage, 'left')}
+
+                        {/* Spine Crease Shadow */}
+                        <div
+                          aria-hidden="true"
+                          className="hidden md:block pointer-events-none absolute inset-y-0 right-0 w-12"
+                          style={{
+                            background:
+                              'linear-gradient(to left, rgba(0,0,0,0.28), rgba(0,0,0,0.08) 45%, transparent)',
+                          }}
+                        />
+
+                        {/* Left Outer Edge Drag-to-Turn Strip */}
+                        {spreadIndex > 1 && !turning && (
+                          <div
+                            onPointerDown={(e) => beginEdgeDrag('prev', e)}
+                            onPointerMove={moveEdgeDrag}
+                            onPointerUp={endEdgeDrag}
+                            onPointerCancel={endEdgeDrag}
+                            title="Drag or click corner to flip back"
+                            className="hidden md:block absolute inset-y-12 left-0 w-9 z-20 cursor-grab active:cursor-grabbing"
+                          />
+                        )}
+
+                        {/* Heyzine Bottom-Left Corner Peel Trigger */}
+                        {spreadIndex > 1 && !turning && (
+                          <button
+                            type="button"
+                            onClick={() => navigateToStep(spreadIndex - 1)}
+                            title="Previous spread (Left Arrow)"
+                            className="hidden md:flex group/curlL absolute bottom-0 left-0 w-16 h-16 items-end justify-start z-20"
+                          >
+                            <span className="w-7 h-7 group-hover/curlL:w-10 group-hover/curlL:h-10 transition-all duration-200 rounded-tr-xl border-t border-r border-black/15 flipbook-corner-curl flex items-center justify-center opacity-70 group-hover/curlL:opacity-100">
+                              <ChevronLeft className="w-3.5 h-3.5 text-neutral-800" />
+                            </span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* RIGHT STATIC PAGE */}
+                      <div className="relative h-full overflow-hidden">
+                        {renderPageContent(rightPage, 'right')}
+
+                        {/* Spine Crease Shadow */}
+                        <div
+                          aria-hidden="true"
+                          className="hidden md:block pointer-events-none absolute inset-y-0 left-0 w-12"
+                          style={{
+                            background:
+                              'linear-gradient(to right, rgba(0,0,0,0.24), rgba(0,0,0,0.06) 45%, transparent)',
+                          }}
+                        />
+
+                        {/* Right Outer Edge Drag-to-Turn Strip */}
+                        {spreadIndex < totalBookPositions - 1 && !turning && (
+                          <div
+                            onPointerDown={(e) => beginEdgeDrag('next', e)}
+                            onPointerMove={moveEdgeDrag}
+                            onPointerUp={endEdgeDrag}
+                            onPointerCancel={endEdgeDrag}
+                            title="Drag or click corner to turn page"
+                            className="hidden md:block absolute inset-y-12 right-0 w-9 z-20 cursor-grab active:cursor-grabbing"
+                          />
+                        )}
+
+                        {/* Heyzine Bottom-Right Corner Peel Trigger */}
+                        {spreadIndex < totalBookPositions - 1 && !turning && (
+                          <button
+                            type="button"
+                            onClick={() => navigateToStep(spreadIndex + 1)}
+                            title="Turn page (Right Arrow)"
+                            className="hidden md:flex group/curlR absolute bottom-0 right-0 w-16 h-16 items-end justify-end z-20"
+                          >
+                            <span className="w-8 h-8 group-hover/curlR:w-11 group-hover/curlR:h-11 transition-all duration-200 rounded-tl-xl border-t border-l border-black/15 flipbook-corner-curl flex items-center justify-center opacity-80 group-hover/curlR:opacity-100">
+                              <ChevronRight className="w-4 h-4 text-neutral-800" />
+                            </span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Underlying Dynamic Cast Shadow while Page Turns */}
+                      {turning && (
+                        <div
+                          aria-hidden="true"
+                          style={{ opacity: turnProgress * 0.42 }}
+                          className="hidden md:block pointer-events-none absolute inset-0 bg-black z-20"
+                        />
+                      )}
+
+                      {/* ANIMATED 3D TURNING LEAF (Front + Back Faces with Glossy Specular Highlight) */}
+                      {turning && (
+                        <div
+                          style={{
+                            transformOrigin: 'left center',
+                            transform: `rotateY(${turning.angle}deg)`,
+                          }}
+                          className={`hidden md:block flipbook-leaf ${
+                            turning.isDragging ? 'flipbook-leaf-dragging' : ''
+                          } absolute top-0 bottom-0 left-1/2 w-1/2 z-30 pointer-events-none`}
+                        >
+                          {/* Front Face (Right side turning over) */}
+                          <div className="flipbook-face absolute inset-0 bg-[var(--paper-surface)] border-l border-[var(--border-hairline)] overflow-hidden shadow-2xl">
+                            {renderPageContent(leafFrontPage, 'right')}
+                            <div
+                              className="absolute inset-0 pointer-events-none"
+                              style={{
+                                background: `linear-gradient(to right, rgba(0,0,0,${
+                                  0.18 + turnProgress * 0.16
+                                }), rgba(255,255,255,${turnProgress * 0.14}) 42%, rgba(0,0,0,${
+                                  turnProgress * 0.1
+                                }) 100%)`,
+                              }}
+                            />
+                          </div>
+
+                          {/* Back Face (Next Left page revealed) */}
+                          <div className="flipbook-face flipbook-face-back absolute inset-0 bg-[var(--paper-surface)] border-r border-[var(--border-hairline)] overflow-hidden shadow-2xl">
+                            {renderPageContent(leafBackPage, 'left')}
+                            <div
+                              className="absolute inset-0 pointer-events-none"
+                              style={{
+                                background: `linear-gradient(to left, rgba(0,0,0,${
+                                  0.22 + turnProgress * 0.16
+                                }), rgba(255,255,255,${turnProgress * 0.12}) 45%, transparent 100%)`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Right Stacked Page Thickness Edges */}
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        width: `${rightStackThickness}px`,
+                        backgroundImage:
+                          'repeating-linear-gradient(to right, #cfc8ba 0px, #cfc8ba 1px, #9d9688 1px, #9d9688 2px)',
+                      }}
+                      className="hidden md:block shrink-0 rounded-r-md opacity-85 my-1"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Heyzine Signature Floating Bottom Control Bar */}
+          <div className="px-4 pb-4 pt-1 flex justify-center shrink-0 z-30 relative">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-2xl border border-white/15 bg-black/70 backdrop-blur-xl text-[#f2f0eb] shadow-2xl relative">
+              {/* Left Cluster: Thumbnails, Contents, Flip Effect, Backdrop */}
+              <button
+                type="button"
+                onClick={() => setShowThumbnails((v) => !v)}
+                title="Page Thumbnails"
+                className={`p-2 rounded-xl transition-colors ${
+                  showThumbnails ? 'bg-[var(--ink-warm)] text-[#141416]' : 'hover:bg-white/10 text-white/80'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTocMenu((v) => !v);
+                    setShowEffectMenu(false);
+                    setShowBackdropMenu(false);
+                  }}
+                  title="Table of Contents"
+                  className={`p-2 rounded-xl transition-colors ${
+                    showTocMenu ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-white/80'
+                  }`}
+                >
+                  <ListTree className="w-4 h-4" />
+                </button>
+                {showTocMenu && (
+                  <div className="absolute bottom-12 left-0 w-60 rounded-xl border border-white/15 bg-[#16171a] p-2 shadow-2xl text-xs space-y-1 max-h-64 overflow-y-auto">
+                    <p className="px-2 py-1 font-medium text-white/55">Table of Contents</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigateToStep(0);
+                        setShowTocMenu(false);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 flex justify-between"
+                    >
+                      <span>Front Cover</span>
+                      <span className="font-mono-nums text-white/50">Cover</span>
+                    </button>
+                    {tocItems.length === 0 ? (
+                      <p className="px-2.5 py-1.5 text-white/45">
+                        Add H1–H3 headings in the editor to build chapters automatically.
+                      </p>
+                    ) : (
+                      tocItems.map((item, idx) => (
+                        <button
+                          key={`${item.title}-${idx}`}
+                          type="button"
+                          onClick={() => {
+                            jumpToContentPage(item.pageIndex);
+                            setShowTocMenu(false);
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 flex items-center justify-between gap-2"
+                        >
+                          <span className="truncate">{item.title}</span>
+                          <span className="font-mono-nums text-white/50 shrink-0">
+                            p. {item.pageIndex + 1}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigateToStep(maxStep);
+                        setShowTocMenu(false);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 flex justify-between"
+                    >
+                      <span>Back Cover</span>
+                      <span className="font-mono-nums text-white/50">End</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEffectMenu((v) => !v);
+                    setShowTocMenu(false);
+                    setShowBackdropMenu(false);
+                  }}
+                  title="Page Flip Effect"
+                  className={`flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs transition-colors ${
+                    showEffectMenu ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-white/80'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline capitalize">{effectMode}</span>
+                </button>
+                {showEffectMenu && (
+                  <div className="absolute bottom-12 left-0 w-44 rounded-xl border border-white/15 bg-[#16171a] p-1.5 shadow-2xl text-xs space-y-1">
+                    {(
+                      [
+                        { id: 'book', label: 'Magazine / 3D Book', icon: BookOpen },
+                        { id: 'single', label: 'One Page Folio', icon: FileText },
+                        { id: 'slider', label: 'Slider Presentation', icon: Layers },
+                      ] as const
+                    ).map((opt) => {
+                      const ModeIcon = opt.icon;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setEffectMode(opt.id);
+                            setShowEffectMenu(false);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left ${
+                            effectMode === opt.id
+                              ? 'bg-[var(--ink-warm)] text-[#141416] font-medium'
+                              : 'text-white/85 hover:bg-white/10'
+                          }`}
+                        >
+                          <ModeIcon className="w-3.5 h-3.5 shrink-0" />
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowBackdropMenu((v) => !v);
+                    setShowTocMenu(false);
+                    setShowEffectMenu(false);
+                  }}
+                  title="Reading Studio Backdrop"
+                  className={`p-2 rounded-xl transition-colors ${
+                    showBackdropMenu ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-white/80'
+                  }`}
+                >
+                  <Palette className="w-4 h-4" />
+                </button>
+                {showBackdropMenu && (
+                  <div className="absolute bottom-12 left-0 w-44 rounded-xl border border-white/15 bg-[#16171a] p-2 shadow-2xl text-xs space-y-1">
+                    <p className="px-1.5 py-0.5 text-white/55 font-medium">Studio Backdrop</p>
+                    {BACKDROPS.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => {
+                          setBackdropId(b.id);
+                          setShowBackdropMenu(false);
+                        }}
+                        className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left ${
+                          backdropId === b.id
+                            ? 'bg-white/15 text-white font-medium'
+                            : 'text-white/75 hover:bg-white/10'
+                        }`}
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-white/30 shrink-0"
+                          style={{ backgroundColor: b.swatch }}
+                        />
+                        <span>{b.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <span className="h-5 w-px bg-white/15 mx-0.5" />
+
+              {/* Center Navigation Cluster */}
+              <button
+                type="button"
+                onClick={() => navigateToStep(0)}
+                disabled={currentStep === 0 || Boolean(turning)}
+                title="First Page"
+                className="p-2 rounded-xl hover:bg-white/10 disabled:opacity-30"
+              >
+                <ChevronsLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToStep(currentStep - 1)}
+                disabled={currentStep === 0 || Boolean(turning)}
+                title="Previous Page"
+                className="p-2 rounded-xl hover:bg-white/10 disabled:opacity-30"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <span className="font-mono-nums text-xs px-2.5 py-1 rounded-lg bg-white/10 text-white/95 whitespace-nowrap">
+                {pageLabelReadout}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => navigateToStep(currentStep + 1)}
+                disabled={currentStep >= maxStep || Boolean(turning)}
+                title="Next Page"
+                className="p-2 rounded-xl hover:bg-white/10 disabled:opacity-30"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToStep(maxStep)}
+                disabled={currentStep >= maxStep || Boolean(turning)}
+                title="Last Page"
+                className="p-2 rounded-xl hover:bg-white/10 disabled:opacity-30"
+              >
+                <ChevronsRight className="w-4 h-4" />
+              </button>
+
+              <span className="h-5 w-px bg-white/15 mx-0.5 hidden sm:inline-block" />
+
+              {/* Right Utility Cluster: Sound, Zoom -, Zoom +, Print, Fullscreen */}
+              <button
+                type="button"
+                onClick={() => setSoundEnabled((s) => !s)}
+                title={soundEnabled ? 'Mute page-turn sound' : 'Enable page-turn sound'}
+                className="p-2 rounded-xl hover:bg-white/10 text-white/80"
+              >
+                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-white/45" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setZoomScale((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))))}
+                disabled={zoomScale <= 0.8}
+                title="Zoom Out"
+                className="hidden sm:inline-flex p-2 rounded-xl hover:bg-white/10 text-white/80 disabled:opacity-30"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomScale((z) => Math.min(1.45, Number((z + 0.15).toFixed(2))))}
+                disabled={zoomScale >= 1.45}
+                title="Zoom In"
+                className="hidden sm:inline-flex p-2 rounded-xl hover:bg-white/10 text-white/80 disabled:opacity-30"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => window.print()}
+                title="Print / Save PDF"
+                className="hidden md:inline-flex p-2 rounded-xl hover:bg-white/10 text-white/80"
+              >
+                <Printer className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                className="p-2 rounded-xl hover:bg-white/10 text-white/80"
+              >
+                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Reading Circle Collaborative Annotations Panel */}
+        {showNotesPanel && (
+          <aside className="w-full lg:w-[330px] border-t lg:border-t-0 lg:border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 z-20">
+            <div className="p-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-editorial text-base font-medium text-[var(--text-primary)]">
+                  Reading Circle Notes
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                  Highlight any line on a page to anchor a note.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNotesPanel(false)}
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                aria-label="Hide reading circle notes"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {visibleAnnotations.length === 0 ? (
+                <div className="py-8 flex flex-col items-center text-center space-y-2">
+                  <SketchTeacupPages className="w-20 h-16 text-[var(--text-muted)] opacity-75" />
+                  <p className="text-xs text-[var(--text-muted)] max-w-[220px]">
+                    No circle notes on this spread yet. Highlight text on any page to start a note.
+                  </p>
+                </div>
+              ) : (
+                visibleAnnotations.map((c) => (
+                  <div
+                    key={c.id}
+                    className={`rounded-lg border border-[var(--border-hairline)] p-3 space-y-2 ${
+                      c.resolved ? 'opacity-55 bg-[var(--bg-canvas)]' : 'bg-[var(--bg-surface)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                      <span className="font-medium text-[var(--text-primary)]">{c.authorName}</span>
+                      <button
+                        type="button"
+                        onClick={() => c.pageIndex >= 0 && jumpToContentPage(c.pageIndex)}
+                        className="font-mono-nums hover:text-[var(--ink-warm)]"
+                      >
+                        {c.pageIndex >= 0 ? `p. ${c.pageIndex + 1}` : 'Margin'}
+                      </button>
+                    </div>
+                    {c.quoteText && (
+                      <p className="text-[11px] italic text-[var(--text-secondary)] bg-black/20 rounded px-2 py-1">
+                        “{c.quoteText}”
+                      </p>
+                    )}
+                    <p className="text-xs text-[var(--text-primary)] leading-relaxed">{c.body}</p>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => onToggleResolve(c.id)}
+                        className="flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--ink-warm)]"
+                      >
+                        <Check className="w-3 h-3" />
+                        {c.resolved ? 'Reopen' : 'Resolve'}
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form
+              onSubmit={handleSubmitAnnotation}
+              className="p-4 border-t border-[var(--border-hairline)] space-y-2.5 bg-[var(--bg-surface)]"
+            >
+              <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                <span>Posting as {currentUserName}</span>
+                <span className="font-mono-nums">Page {targetPage + 1}</span>
+              </div>
+              {selectedQuote && (
+                <div className="flex items-start justify-between gap-2 text-[11px] italic text-[var(--text-secondary)] bg-[var(--bg-elevated)] px-2.5 py-1.5 rounded">
+                  <span className="line-clamp-2">“{selectedQuote}”</span>
+                  <button type="button" onClick={() => setSelectedQuote('')}>
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+              <textarea
+                rows={2}
+                value={annotationBody}
+                onChange={(e) => setAnnotationBody(e.target.value)}
+                placeholder="Leave a reading-circle annotation..."
+                className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+              />
+              <button
+                type="submit"
+                disabled={!annotationBody.trim()}
+                className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] disabled:opacity-40 hover:opacity-90"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5" />
+                Post Annotation
+              </button>
+            </form>
+          </aside>
+        )}
+      </div>
+    </motion.div>
+  );
+};
