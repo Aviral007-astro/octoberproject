@@ -1,0 +1,13 @@
+{
+  "name": "OctoberProject",
+  "short_name": "OctoberProject",
+  "description": "Explore and sculpt together on the OctoberProject 3D voxel island.",
+  "start_url": "/october-island/",
+  "display": "standalone",
+  "background_color": "#fdf7ee",
+  "theme_color": "#fdf7ee",
+  "icons": [
+    { "src": "./favicon-32.png", "sizes": "32x32", "type": "image/png" },
+    { "src": "./favicon.png", "sizes": "64x64", "type": "image/png" }
+  ]
+}

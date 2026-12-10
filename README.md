@@ -22,13 +22,4 @@ View your app in AI Studio: https://ai.studio/apps/57c25283-0018-4416-9f2a-f2e0c
 
 ## October Island
 
-The Island tab uses the same October server for the game, API and WebSocket. The server expects an authorized checkout of the island project at `.october-island` in the app root. Keep this directory in the runtime deployment alongside the main app.
-
-```sh
-git clone https://github.com/Aviral007-astro/ocotberisland.git .october-island
-git -C .october-island checkout 8ff691423646353596f7c051b1f3462d85b0bcfc
-npm --prefix .october-island install
-npm --prefix .october-island run build
-```
-
-Set `OCTOBER_ISLAND_ALLOWED_ORIGIN` to the main app origin (for example, `http://localhost:3000` for local development or the production HTTPS origin). Configure the island server variables from its `.env.example` in the main app environment. Run October using its normal server entry point (`npm run dev` locally, or build October and run `npm start` in production).
+October Island is bundled directly in `october-island/` and mounted by the main October server at `/october-island/` (including its API routes and live multiplayer WebSocket endpoint `/october-island/ws`). Running `npm run dev` starts both October and October Island together, and `npm run build` compiles both bundles into `dist/` and `dist/october-island/`.

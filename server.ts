@@ -1047,7 +1047,13 @@ Return a valid JSON object matching the schema. Always include 1 "grand-library"
     });
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  const distDir = path.resolve(__dirname, 'dist');
+  const distIndexPath = path.join(distDir, 'index.html');
+  const preferStaticDist =
+    process.env.NODE_ENV === 'production' ||
+    (process.env.DISABLE_HMR === 'true' && fs.existsSync(distIndexPath));
+
+  if (!preferStaticDist) {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',
@@ -1096,23 +1102,40 @@ Return a valid JSON object matching the schema. Always include 1 "grand-library"
 
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html') || filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
-      const indexPath = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexPath)) {
-        res.sendFile(indexPath);
+      if (fs.existsSync(distIndexPath)) {
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(distIndexPath);
       } else {
         res.status(404).send('Build not found');
       }
     });
   }
 
-  const islandEntry = path.resolve(__dirname, '.october-island', 'server.ts');
+  const islandEntry = path.resolve(__dirname, 'october-island', 'server.ts');
   const islandPrefix = '/october-island';
   const island = fs.existsSync(islandEntry)
     ? await import(pathToFileURL(islandEntry).href).then(({ startServer }) =>
-        startServer(undefined, { mounted: true })
+        startServer(undefined, { mounted: true, basePath: islandPrefix })
       )
     : null;
 
@@ -1132,7 +1155,6 @@ Return a valid JSON object matching the schema. Always include 1 "grand-library"
       return;
     }
 
-    req.url = requestUrl.slice(islandPrefix.length);
     island.httpServer.emit('request', req, res);
   });
 
@@ -1141,7 +1163,6 @@ Return a valid JSON object matching the schema. Always include 1 "grand-library"
       socket.destroy();
       return;
     }
-    req.url = req.url.slice(islandPrefix.length);
     island.httpServer.emit('upgrade', req, socket, head);
   });
 
