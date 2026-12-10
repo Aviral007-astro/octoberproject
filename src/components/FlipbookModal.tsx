@@ -8,17 +8,26 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Copy,
+  Download,
   FileText,
+  GitBranch,
+  Globe,
+  ImagePlus,
   Layers,
   LayoutGrid,
   ListTree,
+  Lock,
   Maximize2,
   MessageSquare,
   MessageSquarePlus,
   Minimize2,
   Palette,
   Printer,
+  Share2,
   SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Type,
   Users,
   Volume2,
   VolumeX,
@@ -27,15 +36,41 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { DEFAULT_COVERS } from '../data/seedData';
-import { DocumentComment, WritingDocument } from '../types';
+import { sanitizeRichHtml } from '../utils/htmlSanitizer';
+import { exportDocumentAsDocx, exportDocumentAsEpub } from '../utils/importExportEngine';
+import { generateSecureInviteCode } from '../utils/manuscriptSyncEngine';
+import {
+  BookInspirationNode,
+  CustomFontAsset,
+  DocumentComment,
+  LibraryShelfCategory,
+  MoodboardItem,
+  PublicationFormat,
+  PublicationPageLayout,
+  PublicationPaperTexture,
+  PublicationSettings,
+  PublicationVisibility,
+  WritingDocument,
+} from '../types';
 import { pageFlipAudio } from '../utils/pageFlipAudio';
-import { SketchDivider, SketchQuillStamp, SketchTeacupPages } from './HandIllustrations';
+import { SketchDivider, SketchOctopusEmblem, SketchTeacupPages } from './HandIllustrations';
 import { HardcoverBook } from './HardcoverBook';
+import { ThoughtTreePanel } from './ThoughtTreePanel';
 
 interface FlipbookModalProps {
   document: WritingDocument;
   comments: DocumentComment[];
   currentUserName: string;
+  customFonts?: CustomFontAsset[];
+  canEditPublication?: boolean;
+  moodboardItems?: MoodboardItem[];
+  onUpdateDocument?: (doc: WritingDocument) => void;
+  onPublishNewEdition?: (docId: string, overrideDoc?: WritingDocument) => void | Promise<void>;
+  onUnpublishBook?: (docId: string, overrideDoc?: WritingDocument) => void | Promise<void>;
+  onSaveInspirationToMoodboard?: (node: BookInspirationNode) => void;
+  onBookLinkShared?: (docId: string) => void;
+  onSyncRestrictedInvite?: (doc: WritingDocument, code: string) => void;
+  onRevokeRestrictedInvite?: (code: string) => void;
   onAddAnnotation: (payload: { quoteText: string; body: string; pageIndex: number }) => void;
   onToggleResolve: (commentId: string) => void;
   onToggleReadingCircle: () => void;
@@ -89,13 +124,112 @@ const BACKDROPS: {
   },
 ];
 
+const PAPER_TEXTURE_STYLES: Record<
+  PublicationPaperTexture,
+  { label: string; bg: string; fg: string; muted: string; bgImage?: string }
+> = {
+  cream: {
+    label: 'Warm Cream',
+    bg: '#F7F2E7',
+    fg: '#1E1B18',
+    muted: '#6E655B',
+  },
+  linen: {
+    label: 'Woven Linen',
+    bg: '#EFECE3',
+    fg: '#1D1C19',
+    muted: '#646058',
+    bgImage:
+      'repeating-linear-gradient(0deg, rgba(0,0,0,0.02) 0px, rgba(0,0,0,0.02) 1px, transparent 1px, transparent 4px), repeating-linear-gradient(90deg, rgba(0,0,0,0.02) 0px, rgba(0,0,0,0.02) 1px, transparent 1px, transparent 4px)',
+  },
+  newsprint: {
+    label: 'Zine Newsprint',
+    bg: '#E8E3D5',
+    fg: '#181816',
+    muted: '#5D5A52',
+    bgImage: 'radial-gradient(rgba(0,0,0,0.05) 0.75px, transparent 0.75px)',
+  },
+  parchment: {
+    label: 'Aged Parchment',
+    bg: '#EFE4CC',
+    fg: '#2B2118',
+    muted: '#74614E',
+    bgImage: 'radial-gradient(circle at 20% 20%, rgba(168,124,62,0.09), transparent 65%)',
+  },
+  charcoal: {
+    label: 'Charcoal Ink',
+    bg: '#18191D',
+    fg: '#F2EFE9',
+    muted: '#A19C94',
+  },
+};
+
+const FORMAT_PRESETS: {
+  id: PublicationFormat;
+  label: string;
+  desc: string;
+  defaultLayout: PublicationPageLayout;
+  defaultPaper: PublicationPaperTexture;
+}[] = [
+  {
+    id: 'novel',
+    label: 'Novel',
+    desc: 'Complete book with chapters & classic margins',
+    defaultLayout: 'classic-book',
+    defaultPaper: 'cream',
+  },
+  {
+    id: 'chapbook',
+    label: 'Poetry Chapbook',
+    desc: 'Centered stanzas with generous white space',
+    defaultLayout: 'poetry-centered',
+    defaultPaper: 'linen',
+  },
+  {
+    id: 'zine',
+    label: 'Indie Zine',
+    desc: 'Writing, photography & hand illustrations',
+    defaultLayout: 'zine-collage',
+    defaultPaper: 'newsprint',
+  },
+  {
+    id: 'letter',
+    label: 'Personal Letter',
+    desc: 'Stationery framing for intimate correspondence',
+    defaultLayout: 'epistolary-letter',
+    defaultPaper: 'parchment',
+  },
+];
+
+function getDefaultPublication(doc: WritingDocument): PublicationSettings {
+  if (doc.publication) return doc.publication;
+  const format: PublicationFormat =
+    doc.mood === 'zine' ? 'zine' : doc.mood === 'letter' ? 'letter' : 'novel';
+  return {
+    format,
+    paperTexture: format === 'zine' ? 'newsprint' : format === 'letter' ? 'parchment' : 'cream',
+    pageLayout:
+      format === 'zine'
+        ? 'zine-collage'
+        : format === 'letter'
+          ? 'epistolary-letter'
+          : 'classic-book',
+    showIllustrations: format === 'zine',
+    illustrationUrls: [],
+    readingModeDefault: 'flipbook',
+    visibility: doc.isPublic ? 'public-library' : 'private',
+    shelfCategory: 'newly-published',
+  };
+}
+
 function splitHtmlIntoPages(html: string): string[] {
+  const safeHtml = sanitizeRichHtml(html || '<p>Start writing to fill this publication.</p>');
   const temp = typeof window !== 'undefined' ? window.document.createElement('div') : null;
-  if (!temp) return [html];
-  temp.innerHTML = html || '<p>Start writing to fill this publication.</p>';
+  if (!temp) return [safeHtml];
+  temp.innerHTML = safeHtml || '<p>Start writing to fill this publication.</p>';
   const children = Array.from(temp.children);
   if (children.length === 0) {
-    return [html || '<p>Start writing to fill this publication.</p>'];
+    return [safeHtml || '<p>Start writing to fill this publication.</p>'];
   }
   const pages: string[] = [];
   let current = '';
@@ -139,6 +273,16 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
   document: docItem,
   comments,
   currentUserName,
+  customFonts = [],
+  canEditPublication = false,
+  moodboardItems = [],
+  onUpdateDocument,
+  onPublishNewEdition,
+  onUnpublishBook,
+  onSaveInspirationToMoodboard,
+  onBookLinkShared,
+  onSyncRestrictedInvite,
+  onRevokeRestrictedInvite,
   onAddAnnotation,
   onToggleResolve,
   onToggleReadingCircle,
@@ -147,7 +291,22 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
   const modalRootRef = useRef<HTMLDivElement | null>(null);
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const contentPages = useMemo(() => splitHtmlIntoPages(docItem.contentHtml), [docItem.contentHtml]);
+  const pubSettings = useMemo(() => getDefaultPublication(docItem), [docItem]);
+
+  // Compile full manuscript if sections exist, otherwise use contentHtml
+  const fullCompiledHtml = useMemo(() => {
+    const storySections = (docItem.sections || []).filter(
+      (s) => s.kind === 'chapter' || s.kind === 'scene'
+    );
+    if (storySections.length > 1) {
+      return storySections
+        .map((s) => `<h1>${s.title}</h1>${s.contentHtml || ''}`)
+        .join('\n');
+    }
+    return docItem.contentHtml;
+  }, [docItem.contentHtml, docItem.sections]);
+
+  const contentPages = useMemo(() => splitHtmlIntoPages(fullCompiledHtml), [fullCompiledHtml]);
   const tocItems = useMemo(() => extractTocItems(contentPages), [contentPages]);
 
   // All sequential pages for Single / Thumbnails
@@ -194,6 +353,10 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
     return pairs;
   }, [contentPages]);
 
+  const [readerMode, setReaderMode] = useState<'flipbook' | 'accessible'>(
+    pubSettings.readingModeDefault || 'flipbook'
+  );
+  const [accessibleFontSize, setAccessibleFontSize] = useState(18);
   const [effectMode, setEffectMode] = useState<FlipEffectMode>('book');
   const [backdropId, setBackdropId] = useState<BackdropId>('charcoal');
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -205,7 +368,9 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
   const [showTocMenu, setShowTocMenu] = useState(false);
   const [showBackdropMenu, setShowBackdropMenu] = useState(false);
   const [showEffectMenu, setShowEffectMenu] = useState(false);
-  const [showNotesPanel, setShowNotesPanel] = useState(true);
+  const [showNotesPanel, setShowNotesPanel] = useState(false);
+  const [showStudioDrawer, setShowStudioDrawer] = useState(false);
+  const [showThoughtTree, setShowThoughtTree] = useState(false);
 
   // Spread index for book/slider (0 = Closed Cover, 1..openBookPairs.length = open spreads)
   // For single mode, tracks index in sequentialPages (0..sequentialPages.length-1)
@@ -236,9 +401,218 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
   const [selectedQuote, setSelectedQuote] = useState('');
   const [annotationBody, setAnnotationBody] = useState('');
   const [copiedCircle, setCopiedCircle] = useState(false);
+  const [copiedSocial, setCopiedSocial] = useState(false);
 
   const coverImage = docItem.coverUrl || DEFAULT_COVERS[0].url;
   const activeBackdrop = BACKDROPS.find((b) => b.id === backdropId) || BACKDROPS[0];
+  const activePaper = PAPER_TEXTURE_STYLES[pubSettings.paperTexture] || PAPER_TEXTURE_STYLES.cream;
+  const activeCustomFont = customFonts.find((f) => f.id === pubSettings.customFontId) || null;
+
+  const hasUnpublishedEdits = Boolean(
+    docItem.isPublic &&
+      ((docItem.publishedContentHash &&
+        docItem.contentHash &&
+        docItem.contentHash !== docItem.publishedContentHash) ||
+        (typeof docItem.revision === 'number' &&
+          typeof docItem.publishedRevision === 'number' &&
+          docItem.revision > docItem.publishedRevision))
+  );
+
+  const updatePublication = (patch: Partial<PublicationSettings>) => {
+    if (!onUpdateDocument) return;
+    const prevVisibility = pubSettings.visibility;
+    const prevCode = pubSettings.restrictedCode;
+    const nextPub: PublicationSettings = { ...pubSettings, ...patch };
+    const nextIsPublic = nextPub.visibility === 'public-library';
+    if (
+      nextPub.visibility === 'restricted-link' &&
+      (!nextPub.restrictedCode || nextPub.restrictedCode.length < 16)
+    ) {
+      nextPub.restrictedCode = generateSecureInviteCode();
+    }
+    if (prevVisibility === 'restricted-link' && nextPub.visibility !== 'restricted-link' && prevCode) {
+      onRevokeRestrictedInvite?.(prevCode);
+      nextPub.restrictedCode = undefined;
+    }
+
+    // Switching TO Public Library goes through explicit verified atomic publication
+    if (!docItem.isPublic && nextIsPublic && onPublishNewEdition) {
+      const candidateDoc: WritingDocument = {
+        ...docItem,
+        publication: nextPub,
+        updatedAt: Date.now(),
+      };
+      void onPublishNewEdition(docItem.id, candidateDoc);
+      return;
+    }
+
+    // Switching AWAY from Public Library goes through verified unpublish first
+    if (docItem.isPublic && !nextIsPublic && onUnpublishBook) {
+      const candidateDoc: WritingDocument = {
+        ...docItem,
+        publication: nextPub,
+        updatedAt: Date.now(),
+      };
+      void onUnpublishBook(docItem.id, candidateDoc);
+      if (nextPub.visibility === 'restricted-link' && nextPub.restrictedCode) {
+        onSyncRestrictedInvite?.(candidateDoc, nextPub.restrictedCode);
+      }
+      return;
+    }
+
+    const updatedDoc: WritingDocument = {
+      ...docItem,
+      isPublic: docItem.isPublic,
+      publication: nextPub,
+      updatedAt: Date.now(),
+    };
+    onUpdateDocument(updatedDoc);
+    if (nextPub.visibility === 'restricted-link' && nextPub.restrictedCode) {
+      onSyncRestrictedInvite?.(updatedDoc, nextPub.restrictedCode);
+    }
+  };
+
+  const handleRegenerateRestrictedCode = () => {
+    if (!onUpdateDocument) return;
+    if (pubSettings.restrictedCode) {
+      onRevokeRestrictedInvite?.(pubSettings.restrictedCode);
+    }
+    const freshCode = generateSecureInviteCode();
+    const nextPub: PublicationSettings = {
+      ...pubSettings,
+      visibility: 'restricted-link',
+      restrictedCode: freshCode,
+    };
+    const updatedDoc: WritingDocument = {
+      ...docItem,
+      isPublic: false,
+      publication: nextPub,
+      updatedAt: Date.now(),
+    };
+    if (docItem.isPublic && onUnpublishBook) {
+      void onUnpublishBook(docItem.id, updatedDoc);
+    } else {
+      onUpdateDocument(updatedDoc);
+    }
+    onSyncRestrictedInvite?.(updatedDoc, freshCode);
+  };
+
+  const handleIllustrationUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (!dataUrl) return;
+      const existing = pubSettings.illustrationUrls || [];
+      updatePublication({
+        showIllustrations: true,
+        illustrationUrls: [...existing.slice(0, 5), dataUrl],
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handlePrintEdition = () => {
+    if (typeof window === 'undefined') return;
+    const iframe = window.document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    window.document.body.appendChild(iframe);
+
+    const fontStack = activeCustomFont
+      ? `'${activeCustomFont.familyName}', Georgia, serif`
+      : pubSettings.pageLayout === 'zine-collage'
+        ? `'JetBrains Mono', ui-monospace, monospace`
+        : `'Newsreader', Georgia, serif`;
+
+    const illustrationsMarkup =
+      pubSettings.showIllustrations && pubSettings.illustrationUrls?.length
+        ? `<div class="gallery">${pubSettings.illustrationUrls
+            .map((url) => `<img src="${url}" alt="Illustration" />`)
+            .join('')}</div>`
+        : '';
+
+    const printHtml = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${docItem.title}</title>
+  <style>
+    @page { margin: 18mm; }
+    body {
+      font-family: ${fontStack};
+      color: #1c1917;
+      background: #ffffff;
+      line-height: 1.75;
+      font-size: 12pt;
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .cover-sheet {
+      text-align: center;
+      padding: 64px 16px;
+      page-break-after: always;
+    }
+    .cover-sheet h1 { font-size: 28pt; margin: 0 0 12px; font-weight: 500; }
+    .cover-sheet .meta { font-size: 10pt; color: #57534e; letter-spacing: 0.08em; text-transform: uppercase; }
+    .cover-sheet .synopsis { margin: 24px auto 0; max-width: 440px; color: #44403c; font-style: italic; }
+    .body-content { text-align: ${pubSettings.pageLayout === 'poetry-centered' ? 'center' : 'left'}; }
+    .body-content h1, .body-content h2 { font-weight: 500; margin-top: 28px; }
+    .body-content blockquote { border-left: 2px solid #a8a29e; padding-left: 14px; color: #44403c; font-style: italic; }
+    .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 24px 0; }
+    .gallery img { width: 100%; border-radius: 6px; object-fit: cover; max-height: 240px; }
+  </style>
+</head>
+<body>
+  <section class="cover-sheet">
+    <p class="meta">October Edition · ${pubSettings.format}</p>
+    <h1>${docItem.title}</h1>
+    <p>by ${docItem.ownerName}</p>
+    ${docItem.synopsis ? `<p class="synopsis">${docItem.synopsis}</p>` : ''}
+  </section>
+  ${illustrationsMarkup}
+  <main class="body-content">${fullCompiledHtml}</main>
+</body>
+</html>`;
+
+    const frameDoc = iframe.contentWindow?.document;
+    if (frameDoc) {
+      frameDoc.open();
+      frameDoc.write(printHtml);
+      frameDoc.close();
+      setTimeout(() => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } finally {
+          setTimeout(() => {
+            if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+          }, 1000);
+        }
+      }, 220);
+    }
+  };
+
+  const copySocialCaption = () => {
+    const base = `${window.location.origin}/book/${encodeURIComponent(docItem.slug || docItem.id)}`;
+    const shareUrl =
+      pubSettings.visibility === 'restricted-link' && pubSettings.restrictedCode
+        ? `${base}?code=${encodeURIComponent(pubSettings.restrictedCode)}`
+        : base;
+    const formatName =
+      FORMAT_PRESETS.find((f) => f.id === pubSettings.format)?.label || 'Booklet';
+    const caption = `I just made a ${formatName.toLowerCase()} in October: "${docItem.title}" — flip through or read it in accessible mode here: ${shareUrl}`;
+    void navigator.clipboard?.writeText(caption);
+    onBookLinkShared?.(docItem.id);
+    setCopiedSocial(true);
+    setTimeout(() => setCopiedSocial(false), 1900);
+  };
 
   const totalBookPositions = 1 + openBookPairs.length; // Cover (0) + open spreads (1..openBookPairs.length)
   const currentStep = effectMode === 'single' ? singleIndex : spreadIndex;
@@ -525,8 +899,13 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
   };
 
   const copyCircleLink = () => {
-    const url = `${window.location.origin}/?doc=${encodeURIComponent(docItem.id)}&circle=1`;
+    const base = `${window.location.origin}/book/${encodeURIComponent(docItem.slug || docItem.id)}`;
+    const url =
+      pubSettings.visibility === 'restricted-link' && pubSettings.restrictedCode
+        ? `${base}?code=${encodeURIComponent(pubSettings.restrictedCode)}`
+        : base;
     void navigator.clipboard?.writeText(url);
+    onBookLinkShared?.(docItem.id);
     setCopiedCircle(true);
     setTimeout(() => setCopiedCircle(false), 1800);
   };
@@ -602,7 +981,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
           </div>
 
           <div className="my-auto flex flex-col items-center text-center space-y-4">
-            <SketchQuillStamp className="w-11 h-11 text-[var(--ink-warm)] opacity-85" />
+            <SketchOctopusEmblem className="w-10 h-10 text-[var(--ink-warm)] opacity-85" />
             <div className="space-y-1.5 max-w-xs">
               <h3 className="font-editorial text-2xl font-medium text-[var(--text-primary)] leading-snug">
                 {docItem.title}
@@ -644,36 +1023,92 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
       );
     }
 
+    const pageStyle: React.CSSProperties = {
+      backgroundColor: activePaper.bg,
+      color: activePaper.fg,
+      backgroundImage: activePaper.bgImage,
+      fontFamily: activeCustomFont
+        ? `'${activeCustomFont.familyName}', var(--font-editorial)`
+        : pubSettings.pageLayout === 'zine-collage'
+          ? 'var(--font-mono)'
+          : undefined,
+    };
+
+    const pageIllustration =
+      pubSettings.showIllustrations &&
+      pubSettings.illustrationUrls &&
+      pubSettings.illustrationUrls.length > 0 &&
+      page.contentPageIdx < pubSettings.illustrationUrls.length
+        ? pubSettings.illustrationUrls[page.contentPageIdx]
+        : null;
+
     return (
       <div
         onMouseUp={() => handleTextSelection(page.contentPageIdx)}
-        className="h-full flex flex-col justify-between p-7 md:p-10 relative select-text bg-[var(--paper-surface)]"
+        style={pageStyle}
+        className={`h-full flex flex-col justify-between p-7 md:p-10 relative select-text ${
+          pubSettings.pageLayout === 'poetry-centered' ? 'text-center' : ''
+        }`}
       >
         <div className="min-h-0 overflow-y-auto pr-1">
-          <div className="flex items-center justify-between text-[11px] font-mono-nums text-[var(--text-muted)] mb-5 pb-2 border-b border-[var(--border-hairline)]/60">
+          <div
+            style={{ color: activePaper.muted }}
+            className="flex items-center justify-between text-[11px] font-mono-nums mb-5 pb-2 border-b border-current/15"
+          >
             <span className="truncate">
               {side === 'left' ? docItem.title : docItem.ownerName}
             </span>
             <span>p. {page.contentPageIdx + 1}</span>
           </div>
+
+          {pubSettings.pageLayout === 'epistolary-letter' &&
+            page.contentPageIdx === 0 &&
+            docItem.letterMeta && (
+              <div
+                style={{ color: activePaper.muted }}
+                className="mb-4 pb-3 border-b border-current/15 text-xs space-y-0.5 text-left"
+              >
+                <p>To: {docItem.letterMeta.to}</p>
+                <p>From: {docItem.letterMeta.from}</p>
+                <p>{docItem.letterMeta.date}</p>
+              </div>
+            )}
+
+          {pageIllustration && (
+            <div className="mb-4 overflow-hidden rounded-lg border border-black/15 shadow-sm">
+              <img
+                src={pageIllustration}
+                alt="Edition illustration"
+                className="w-full max-h-40 object-cover"
+              />
+            </div>
+          )}
+
           <div
-            className="october-editor text-[14px] md:text-[15px] leading-[1.78]"
-            dangerouslySetInnerHTML={{ __html: page.html }}
+            className={`october-editor text-[14px] md:text-[15px] leading-[1.78] ${
+              pubSettings.pageLayout === 'poetry-centered' ? 'text-center' : ''
+            }`}
+            style={{ color: activePaper.fg }}
+            dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(page.html) }}
           />
         </div>
 
-        <div className="pt-3 flex items-center justify-between text-[11px] text-[var(--text-muted)] shrink-0">
+        <div
+          style={{ color: activePaper.muted }}
+          className="pt-3 flex items-center justify-between text-[11px] shrink-0"
+        >
           <button
             type="button"
             onClick={() => {
               setTargetPage(page.contentPageIdx);
+              setShowStudioDrawer(false);
               setShowNotesPanel(true);
             }}
-            className="hover:text-[var(--ink-warm)] transition-colors"
+            className="hover:underline transition-colors"
           >
             + Annotate p. {page.contentPageIdx + 1}
           </button>
-          <span className="font-mono-nums opacity-65">{page.contentPageIdx + 1}</span>
+          <span className="font-mono-nums opacity-75">{page.contentPageIdx + 1}</span>
         </div>
       </div>
     );
@@ -691,8 +1126,8 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
       className="fixed inset-0 z-50 flex flex-col"
       style={{ background: activeBackdrop.bgStyle }}
     >
-      {/* Heyzine Top Publication Bar */}
-      <header className="px-4 md:px-6 py-2.5 border-b border-white/10 bg-black/45 backdrop-blur-md text-[#f2f0eb] flex items-center justify-between gap-4 shrink-0 z-30">
+      {/* Creative Publishing Studio & Reader Top Bar */}
+      <header className="px-4 md:px-6 py-2.5 border-b border-white/10 bg-black/50 backdrop-blur-md text-[#f2f0eb] flex items-center justify-between gap-3 shrink-0 z-30">
         <div className="flex items-center gap-3 min-w-0">
           <span className="w-8 h-8 rounded-lg bg-[var(--ink-warm)]/15 border border-[var(--ink-warm)]/35 flex items-center justify-center shrink-0">
             <BookOpen className="w-4 h-4 text-[var(--ink-warm)]" />
@@ -702,38 +1137,110 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
               {docItem.title}
             </h2>
             <p className="text-[11px] text-white/60 truncate">
-              by {docItem.ownerName} · {docItem.wordCount} words · Reading Circle{' '}
-              {docItem.readingCircleEnabled ? 'Open' : 'Private'}
+              by {docItem.ownerName} · {FORMAT_PRESETS.find((f) => f.id === pubSettings.format)?.label || 'Novel'} ·{' '}
+              {pubSettings.visibility === 'public-library'
+                ? 'Public Library'
+                : pubSettings.visibility === 'restricted-link'
+                  ? 'Restricted Beta Link'
+                  : 'Private Manuscript'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Mode Switch: Animated Booklet vs Normal Accessible Reader */}
+        <div className="flex items-center gap-1 p-1 rounded-lg border border-white/15 bg-white/5 shrink-0">
           <button
             type="button"
-            onClick={onToggleReadingCircle}
-            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
-              docItem.readingCircleEnabled
-                ? 'border-[var(--ink-warm)]/60 bg-[var(--ink-warm)]/20 text-[#f2f0eb]'
-                : 'border-white/15 text-white/75 hover:text-white'
+            onClick={() => setReaderMode('flipbook')}
+            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+              readerMode === 'flipbook'
+                ? 'bg-[var(--ink-warm)] text-[#141416]'
+                : 'text-white/75 hover:text-white'
             }`}
           >
-            <Users className="w-3.5 h-3.5" />
-            <span>{docItem.readingCircleEnabled ? 'Circle Open' : 'Enable Circle'}</span>
+            Booklet
+          </button>
+          <button
+            type="button"
+            onClick={() => setReaderMode('accessible')}
+            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+              readerMode === 'accessible'
+                ? 'bg-[var(--ink-warm)] text-[#141416]'
+                : 'text-white/75 hover:text-white'
+            }`}
+          >
+            Accessible Reader
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {canEditPublication && onUpdateDocument && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowStudioDrawer((v) => !v);
+                setShowNotesPanel(false);
+                setShowThoughtTree(false);
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                showStudioDrawer
+                  ? 'border-[var(--ink-warm)] bg-[var(--ink-warm)]/20 text-white'
+                  : 'border-white/15 text-white/80 hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+              <span className="hidden sm:inline">Publish Studio</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowThoughtTree((v) => !v);
+              setShowStudioDrawer(false);
+              setShowNotesPanel(false);
+            }}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+              showThoughtTree
+                ? 'border-[var(--ink-warm)] bg-[var(--ink-warm)]/20 text-white'
+                : 'border-white/15 text-white/80 hover:text-white'
+            }`}
+          >
+            <GitBranch className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+            <span className="hidden lg:inline">Thought Tree</span>
+            {(docItem.inspirations?.length || 0) > 0 && (
+              <span className="font-mono-nums text-[11px] opacity-80">
+                ({docItem.inspirations?.length})
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrintEdition}
+            title="Print or Save Printable PDF"
+            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 text-xs font-medium text-white/80 hover:text-white hover:bg-white/10 whitespace-nowrap"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print PDF</span>
           </button>
 
           <button
             type="button"
             onClick={copyCircleLink}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--ink-warm)] text-[#141416] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--ink-warm)] text-[#141416] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
           >
             <Copy className="w-3.5 h-3.5" />
-            <span>{copiedCircle ? 'Link Copied' : 'Share'}</span>
+            <span>{copiedCircle ? 'Copied' : 'Share Link'}</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setShowNotesPanel((v) => !v)}
+            onClick={() => {
+              setShowNotesPanel((v) => !v);
+              setShowStudioDrawer(false);
+              setShowThoughtTree(false);
+            }}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
               showNotesPanel
                 ? 'border-white/30 bg-white/15 text-white'
@@ -741,7 +1248,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
             }`}
           >
             <MessageSquare className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Notes</span>
+            <span className="hidden lg:inline">Notes</span>
             <span className="font-mono-nums text-[11px] opacity-80">({comments.length})</span>
           </button>
 
@@ -749,7 +1256,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
             type="button"
             onClick={onClose}
             className="p-2 rounded-lg text-white/75 hover:text-white hover:bg-white/10"
-            aria-label="Close flipbook"
+            aria-label="Close publishing studio"
           >
             <X className="w-4 h-4" />
           </button>
@@ -853,7 +1360,97 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
           )}
         </AnimatePresence>
 
-        {/* Center Heyzine Stage */}
+        {/* Center Stage: Either Clean Accessible Reader OR 3D Booklet Stage */}
+        {readerMode === 'accessible' ? (
+          <div className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-8 py-8">
+            <article
+              style={{
+                backgroundColor: activePaper.bg,
+                color: activePaper.fg,
+                backgroundImage: activePaper.bgImage,
+                fontFamily: activeCustomFont
+                  ? `'${activeCustomFont.familyName}', var(--font-editorial)`
+                  : undefined,
+              }}
+              className="max-w-2xl mx-auto rounded-2xl border border-black/15 shadow-2xl px-6 sm:px-12 py-10 space-y-6"
+            >
+              {/* Accessible Reader Controls */}
+              <div
+                style={{ color: activePaper.muted }}
+                className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-current/15 text-xs"
+              >
+                <span>Accessible Reading Mode · Zero page animations</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAccessibleFontSize((s) => Math.max(15, s - 2))}
+                    className="px-2 py-1 rounded border border-current/20 hover:bg-black/5"
+                    aria-label="Decrease reading font size"
+                  >
+                    A-
+                  </button>
+                  <span className="font-mono-nums w-9 text-center">{accessibleFontSize}px</span>
+                  <button
+                    type="button"
+                    onClick={() => setAccessibleFontSize((s) => Math.min(26, s + 2))}
+                    className="px-2 py-1 rounded border border-current/20 hover:bg-black/5"
+                    aria-label="Increase reading font size"
+                  >
+                    A+
+                  </button>
+                </div>
+              </div>
+
+              <header
+                className={`space-y-2 ${
+                  pubSettings.pageLayout === 'poetry-centered' ? 'text-center' : ''
+                }`}
+              >
+                <p
+                  style={{ color: activePaper.muted }}
+                  className="text-[11px] uppercase tracking-widest font-mono-nums"
+                >
+                  {FORMAT_PRESETS.find((f) => f.id === pubSettings.format)?.label || 'Edition'} ·{' '}
+                  {docItem.wordCount} words
+                </p>
+                <h1 className="font-editorial text-3xl sm:text-4xl font-medium tracking-tight">
+                  {docItem.title}
+                </h1>
+                <p style={{ color: activePaper.muted }} className="text-sm">
+                  by {docItem.ownerName}
+                </p>
+                {docItem.synopsis && (
+                  <p style={{ color: activePaper.muted }} className="text-sm italic pt-1">
+                    {docItem.synopsis}
+                  </p>
+                )}
+              </header>
+
+              {pubSettings.showIllustrations &&
+                pubSettings.illustrationUrls &&
+                pubSettings.illustrationUrls.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    {pubSettings.illustrationUrls.map((url, idx) => (
+                      <img
+                        key={idx}
+                        src={url}
+                        alt={`Edition artwork ${idx + 1}`}
+                        className="w-full max-h-64 object-cover rounded-xl border border-black/15"
+                      />
+                    ))}
+                  </div>
+                )}
+
+              <div
+                style={{ fontSize: `${accessibleFontSize}px`, lineHeight: 1.85, color: activePaper.fg }}
+                className={`october-editor ${
+                  pubSettings.pageLayout === 'poetry-centered' ? 'text-center' : ''
+                }`}
+                dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(fullCompiledHtml) }}
+              />
+            </article>
+          </div>
+        ) : (
         <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden">
           <div className="flex-1 overflow-auto p-4 md:p-8 flex items-center justify-center relative">
             {/* Heyzine Floating Left Navigation Arrow */}
@@ -1373,8 +1970,8 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => window.print()}
-                title="Print / Save PDF"
+                onClick={handlePrintEdition}
+                title="Print / Save Printable PDF"
                 className="hidden md:inline-flex p-2 rounded-xl hover:bg-white/10 text-white/80"
               >
                 <Printer className="w-4 h-4" />
@@ -1391,6 +1988,396 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
             </div>
           </div>
         </div>
+        )}
+
+        {/* Creative Publishing Studio Drawer */}
+        {showStudioDrawer && canEditPublication && onUpdateDocument && (
+          <aside className="w-full lg:w-[360px] border-t lg:border-t-0 lg:border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 z-20 overflow-y-auto">
+            <div className="p-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-editorial text-base font-medium text-[var(--text-primary)]">
+                  Creative Publishing Studio
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Design chapbooks, zines, letters, or novels for print &amp; sharing.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowStudioDrawer(false)}
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-5 text-xs">
+              {/* Edition Format */}
+              <div className="space-y-2">
+                <p className="font-medium text-[var(--text-primary)]">Edition Format</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {FORMAT_PRESETS.map((fmt) => (
+                    <button
+                      key={fmt.id}
+                      type="button"
+                      onClick={() =>
+                        updatePublication({
+                          format: fmt.id,
+                          pageLayout: fmt.defaultLayout,
+                          paperTexture: fmt.defaultPaper,
+                        })
+                      }
+                      className={`p-2.5 rounded-lg border text-left transition-colors ${
+                        pubSettings.format === fmt.id
+                          ? 'border-[var(--ink-warm)] bg-[var(--ink-warm)]/12 text-[var(--text-primary)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <p className="font-medium">{fmt.label}</p>
+                      <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                        {fmt.desc}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Paper Texture */}
+              <div className="space-y-2">
+                <p className="font-medium text-[var(--text-primary)]">Paper Stock</p>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {(Object.keys(PAPER_TEXTURE_STYLES) as PublicationPaperTexture[]).map((key) => {
+                    const p = PAPER_TEXTURE_STYLES[key];
+                    const active = pubSettings.paperTexture === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => updatePublication({ paperTexture: key })}
+                        className={`p-1.5 rounded-lg border text-center space-y-1 ${
+                          active
+                            ? 'border-[var(--ink-warm)]'
+                            : 'border-[var(--border-hairline)]'
+                        }`}
+                      >
+                        <div
+                          style={{ backgroundColor: p.bg, backgroundImage: p.bgImage }}
+                          className="h-6 rounded border border-black/20"
+                        />
+                        <span className="block text-[10px] text-[var(--text-secondary)] truncate">
+                          {key}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Page Layout */}
+              <div className="space-y-2">
+                <p className="font-medium text-[var(--text-primary)]">Page Layout</p>
+                <select
+                  value={pubSettings.pageLayout}
+                  onChange={(e) =>
+                    updatePublication({ pageLayout: e.target.value as PublicationPageLayout })
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
+                >
+                  <option value="classic-book">Classic Book Margins</option>
+                  <option value="poetry-centered">Poetry Centered Stanzas</option>
+                  <option value="zine-collage">Indie Zine &amp; Typewriter</option>
+                  <option value="epistolary-letter">Epistolary Letter Stationery</option>
+                </select>
+              </div>
+
+              {/* Custom Font Selector */}
+              <div className="space-y-2">
+                <p className="font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Type className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+                  Edition Font
+                </p>
+                <select
+                  value={pubSettings.customFontId || ''}
+                  onChange={(e) =>
+                    updatePublication({ customFontId: e.target.value || undefined })
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
+                >
+                  <option value="">Default Editorial Serif</option>
+                  {customFonts.map((font) => (
+                    <option key={font.id} value={font.id}>
+                      {font.familyName} (Uploaded)
+                    </option>
+                  ))}
+                </select>
+                {customFonts.length === 0 && (
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Upload .ttf, .otf, or .woff2 fonts in Settings → Custom Fonts to use them here.
+                  </p>
+                )}
+              </div>
+
+              {/* Illustrations & Photography */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="font-medium text-[var(--text-primary)]">Illustrations &amp; Photos</p>
+                  <label className="cursor-pointer inline-flex items-center gap-1 text-[11px] text-[var(--ink-warm)] hover:underline">
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    Add Image
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleIllustrationUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                {(pubSettings.illustrationUrls || []).length > 0 ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    {(pubSettings.illustrationUrls || []).map((url, idx) => (
+                      <div key={idx} className="relative group rounded-lg overflow-hidden border border-[var(--border-hairline)]">
+                        <img src={url} alt={`Artwork ${idx + 1}`} className="h-16 w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePublication({
+                              illustrationUrls: (pubSettings.illustrationUrls || []).filter(
+                                (_, i) => i !== idx
+                              ),
+                            })
+                          }
+                          aria-label="Remove illustration"
+                          className="absolute top-1 right-1 p-1 rounded bg-black/75 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Add drawings or photography for zine spreads and chapbook pages.
+                  </p>
+                )}
+              </div>
+
+              {/* Privacy & First Publication Rights */}
+              <div className="space-y-2 pt-2 border-t border-[var(--border-hairline)]">
+                <p className="font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+                  Visibility &amp; Publishing Rights
+                </p>
+                <div className="space-y-1.5">
+                  {(
+                    [
+                      {
+                        id: 'private',
+                        label: 'Private Manuscript',
+                        desc: 'Never listed publicly. Safe for traditional publishing submissions.',
+                      },
+                      {
+                        id: 'restricted-link',
+                        label: 'Restricted Beta Link',
+                        desc: 'Only invited beta readers with the private link can view.',
+                      },
+                      {
+                        id: 'public-library',
+                        label: 'Public in The October Library',
+                        desc: 'Discoverable on Library shelves and your Writer Corner.',
+                      },
+                    ] as { id: PublicationVisibility; label: string; desc: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updatePublication({ visibility: opt.id })}
+                      className={`w-full p-2.5 rounded-lg border text-left transition-colors ${
+                        pubSettings.visibility === opt.id
+                          ? 'border-[var(--ink-warm)] bg-[var(--ink-warm)]/12 text-[var(--text-primary)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      <p className="font-medium flex items-center gap-1.5">
+                        {opt.id === 'public-library' ? (
+                          <Globe className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        )}
+                        {opt.label}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-muted)] mt-0.5">{opt.desc}</p>
+                    </button>
+                  ))}
+                </div>
+
+                {pubSettings.visibility === 'restricted-link' && pubSettings.restrictedCode && (
+                  <div className="p-2.5 rounded-lg border border-[var(--ink-warm)]/35 bg-[var(--bg-surface)] space-y-2">
+                    <p className="text-[11px] font-mono-nums text-[var(--ink-warm)] break-all">
+                      Private beta access code: {pubSettings.restrictedCode}
+                    </p>
+                    <p className="text-[10px] text-[var(--text-muted)]">
+                      Links expire automatically after 14 days and can be revoked anytime.
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleRegenerateRestrictedCode}
+                        className="px-2.5 py-1 rounded border border-[var(--border-hairline)] text-[11px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                      >
+                        Rotate Code
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updatePublication({ visibility: 'private' })}
+                        className="px-2.5 py-1 rounded border border-rose-500/40 text-[11px] text-rose-400 hover:bg-rose-500/10"
+                      >
+                        Revoke Link
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {pubSettings.visibility === 'public-library' && (
+                  <div className="space-y-2 pt-1">
+                    {onPublishNewEdition && (
+                      <div className="p-2.5 rounded-lg border border-[var(--ink-warm)]/35 bg-[var(--bg-surface)] space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-[var(--text-primary)] font-medium">
+                            {docItem.publishedRevision
+                              ? `Live Public Edition v${docItem.publishedRevision}`
+                              : 'Public Library Edition'}
+                          </span>
+                          {hasUnpublishedEdits && (
+                            <span className="text-[10px] text-[var(--ink-warm)]">
+                              Private edits pending
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-[var(--text-muted)] leading-relaxed">
+                          Private manuscript edits never auto-republish. Publish a new edition when
+                          you want readers to see your latest revision.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void onPublishNewEdition(docItem.id)}
+                          className="w-full py-1.5 px-3 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90 transition-opacity"
+                        >
+                          Publish New Edition
+                        </button>
+                      </div>
+                    )}
+                    <select
+                      value={pubSettings.shelfCategory || 'newly-published'}
+                      onChange={(e) =>
+                        updatePublication({
+                          shelfCategory: e.target.value as LibraryShelfCategory,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
+                    >
+                      <option value="newly-published">Shelf: Newly Published</option>
+                      <option value="undiscovered">Shelf: Undiscovered Authors</option>
+                      <option value="poetry-essays">Shelf: Poems &amp; Personal Essays</option>
+                      <option value="ongoing-novels">Shelf: Ongoing Novels</option>
+                    </select>
+                    <input
+                      value={pubSettings.chapterUpdateNote || ''}
+                      onChange={(e) =>
+                        updatePublication({
+                          chapterUpdateNote: e.target.value,
+                          isOngoing: Boolean(e.target.value.trim()),
+                        })
+                      }
+                      placeholder="Optional update note (e.g., Chapter 3 added)"
+                      className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Export & Organic Sharing */}
+              <div className="space-y-2 pt-2 border-t border-[var(--border-hairline)]">
+                <button
+                  type="button"
+                  onClick={handlePrintEdition}
+                  className="w-full py-2 px-3 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium hover:opacity-90 flex items-center justify-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Export Printable PDF Booklet
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void exportDocumentAsDocx(docItem)}
+                    className="py-2 px-2.5 rounded-lg border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium flex items-center justify-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+                    Word (.docx)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void exportDocumentAsEpub(docItem)}
+                    className="py-2 px-2.5 rounded-lg border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium flex items-center justify-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+                    eBook (.epub)
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={copySocialCaption}
+                  className="w-full py-2 px-3 rounded-lg border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium flex items-center justify-center gap-1.5"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+                  {copiedSocial
+                    ? 'Caption Copied for Sharing!'
+                    : 'Copy Share Caption (IG / Pinterest / WhatsApp)'}
+                </button>
+              </div>
+            </div>
+          </aside>
+        )}
+
+        {/* Public Thought Tree Drawer */}
+        {showThoughtTree && (
+          <aside className="w-full lg:w-[360px] border-t lg:border-t-0 lg:border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 z-20">
+            <div className="p-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="font-editorial text-base font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                  <GitBranch className="w-4 h-4 text-[var(--ink-warm)]" />
+                  Thought Tree
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                  Inspirations, references, and creative roots behind this work.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowThoughtTree(false)}
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                aria-label="Hide Thought Tree"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4">
+              <ThoughtTreePanel
+                bookTitle={docItem.title}
+                inspirations={docItem.inspirations || []}
+                editable={Boolean(canEditPublication && onUpdateDocument)}
+                moodboardItems={moodboardItems}
+                onChangeInspirations={(next: BookInspirationNode[]) => {
+                  onUpdateDocument?.({
+                    ...docItem,
+                    inspirations: next,
+                    updatedAt: Date.now(),
+                  });
+                }}
+                onSaveNodeToMoodboard={onSaveInspirationToMoodboard}
+              />
+            </div>
+          </aside>
+        )}
 
         {/* Reading Circle Collaborative Annotations Panel */}
         {showNotesPanel && (

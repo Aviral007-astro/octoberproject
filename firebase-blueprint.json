@@ -1,16 +1,18 @@
 {
   "entities": {
-    "PublicUser": {
-      "title": "PublicUser",
-      "description": "Public author profile without PII",
+    "PublicUserProfile": {
+      "title": "PublicUserProfile",
+      "description": "Public writer profile stored without PII at /users/{userId}.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "handle": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\.\\-]+$" },
         "bio": { "type": "string", "maxLength": 500 },
         "pronouns": { "type": "string", "maxLength": 40 },
         "avatarColor": { "type": "string", "maxLength": 32 },
+        "avatarUrl": { "type": "string", "maxLength": 220000 },
+        "critiqueKarma": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -18,263 +20,445 @@
     },
     "PrivateUserInfo": {
       "title": "PrivateUserInfo",
-      "description": "Private account settings and PII strictly for the owner",
+      "description": "Owner-only private preferences and email isolated at /users/{userId}/private/{docKey}.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "email": { "type": "string", "format": "email", "maxLength": 200 },
-        "theme": { "type": "string", "enum": ["obsidian", "paper", "matcha", "twilight"] },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "theme": { "type": "string", "enum": ["obsidian", "paper", "matcha", "twilight", "espresso", "velvet", "nordic", "sepia"] },
         "defaultMood": { "type": "string", "enum": ["casual", "diary", "letter", "novel", "zine"] },
+        "workspaceMode": { "type": "string", "enum": ["simple", "advanced"] },
+        "aiHelperEnabled": { "type": "boolean" },
+        "aiConsentGranted": { "type": "boolean" },
+        "showDemoSamples": { "type": "boolean" },
+        "followedHandles": { "type": "array" },
+        "joinedCommunityIds": { "type": "array" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "updatedAt"]
     },
-    "WritingDocument": {
-      "title": "WritingDocument",
-      "description": "A writing project supporting casual notes, diary, letters, novels, and flipbook publishing",
+    "ActivityInboxItem": {
+      "title": "ActivityInboxItem",
+      "description": "Verified interaction notification stored at /users/{userId}/inbox/{notifId}.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["highlight", "bookshelf", "guestbook", "critique", "reply", "comment"] },
+        "sourceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceHandle": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetType": { "type": "string", "enum": ["book", "corner", "critique", "post"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientId", "actorId", "kind", "sourceId", "title", "read", "createdAt"]
+    },
+    "PrivateManuscriptDocument": {
+      "title": "PrivateManuscriptDocument",
+      "description": "Strictly private working manuscript (owner/collaborator only) at /documents/{docId}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerHandle": { "type": "string", "maxLength": 40 },
         "title": { "type": "string", "minLength": 1, "maxLength": 160 },
         "mood": { "type": "string", "enum": ["casual", "diary", "letter", "novel", "zine"] },
-        "contentHtml": { "type": "string", "maxLength": 400000 },
+        "contentHtml": { "type": "string", "maxLength": 300000 },
+        "contentChunkCount": { "type": "integer" },
+        "contentHash": { "type": "string", "maxLength": 64 },
+        "revision": { "type": "integer" },
+        "activeRevisionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sectionCount": { "type": "integer" },
+        "publishedRevision": { "type": "integer" },
+        "publishedEditionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "publishedContentHash": { "type": "string", "maxLength": 64 },
+        "publishedAt": { "type": "string", "format": "date-time" },
         "synopsis": { "type": "string", "maxLength": 600 },
-        "coverUrl": { "type": "string", "maxLength": 500 },
+        "coverUrl": { "type": "string", "maxLength": 220000 },
         "coverDesignJson": { "type": "string", "maxLength": 240000 },
         "wordCount": { "type": "integer" },
         "wordGoal": { "type": "integer" },
         "isPublic": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["private", "restricted-link", "public-library"] },
         "readingCircleEnabled": { "type": "boolean" },
         "collaboratorIds": { "type": "array" },
         "tags": { "type": "array" },
+        "marginNotes": { "type": "string", "maxLength": 30000 },
+        "sectionOrder": { "type": "array" },
+        "publication": { "type": "object" },
+        "writingRoom": { "type": "object" },
+        "betaInvites": { "type": "array" },
+        "cuttings": { "type": "array" },
+        "stickers": { "type": "array" },
+        "inspirations": { "type": "array" },
+        "letterMeta": { "type": "object" },
+        "diaryMeta": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "ownerId", "ownerName", "title", "mood", "contentHtml", "wordCount", "isPublic", "readingCircleEnabled", "collaboratorIds", "createdAt", "updatedAt"]
+      "required": ["id", "ownerId", "ownerName", "title", "mood", "contentHtml", "wordCount", "isPublic", "visibility", "readingCircleEnabled", "collaboratorIds", "revision", "createdAt", "updatedAt"]
     },
-    "DocumentDraft": {
-      "title": "DocumentDraft",
-      "description": "Branching draft attached to a writing document",
+    "ManuscriptContentChunk": {
+      "title": "ManuscriptContentChunk",
+      "description": "Lossless ordered HTML chunk for long manuscripts or chapters.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "docId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
-        "contentHtml": { "type": "string", "maxLength": 400000 },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sectionId": { "type": "string", "maxLength": 128 },
+        "chunkIndex": { "type": "integer" },
+        "totalChunks": { "type": "integer" },
+        "contentChunk": { "type": "string", "maxLength": 300000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "docId", "chunkIndex", "totalChunks", "contentChunk", "updatedAt"]
+    },
+    "DocumentSection": {
+      "title": "DocumentSection",
+      "description": "Chapter, scene, research note, or outline section stored under /documents/{docId}/sections/{sectionId}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["chapter", "scene", "research", "note"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["idea", "draft", "revising", "complete"] },
+        "orderIndex": { "type": "integer" },
+        "contentHtml": { "type": "string", "maxLength": 300000 },
+        "chunkCount": { "type": "integer" },
         "wordCount": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "docId", "authorId", "authorName", "title", "contentHtml", "wordCount", "createdAt", "updatedAt"]
+      "required": ["id", "docId", "kind", "title", "orderIndex", "contentHtml", "wordCount", "createdAt", "updatedAt"]
     },
-    "DocumentComment": {
-      "title": "DocumentComment",
-      "description": "Google Docs-style inline comment or flipbook reading circle annotation",
+    "PublicBookSnapshot": {
+      "title": "PublicBookSnapshot",
+      "description": "Sanitized public edition at /publicBooks/{bookId} completely separated from private working manuscript fields.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "docId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "quoteText": { "type": "string", "maxLength": 500 },
-        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
-        "pageIndex": { "type": "integer" },
-        "resolved": { "type": "boolean" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerHandle": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mood": { "type": "string", "enum": ["casual", "diary", "letter", "novel", "zine"] },
+        "synopsis": { "type": "string", "maxLength": 600 },
+        "coverUrl": { "type": "string", "maxLength": 220000 },
+        "coverDesignJson": { "type": "string", "maxLength": 240000 },
+        "contentPreviewHtml": { "type": "string", "maxLength": 300000 },
+        "wordCount": { "type": "integer" },
+        "tags": { "type": "array" },
+        "readingCircleEnabled": { "type": "boolean" },
+        "chapterCount": { "type": "integer" },
+        "publishedRevision": { "type": "integer" },
+        "activeEditionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentHash": { "type": "string", "maxLength": 64 },
+        "publication": { "type": "object" },
+        "inspirations": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "docId", "authorId", "authorName", "body", "pageIndex", "resolved", "createdAt", "updatedAt"]
+      "required": ["id", "docId", "slug", "ownerId", "ownerName", "title", "mood", "contentPreviewHtml", "wordCount", "readingCircleEnabled", "chapterCount", "publishedRevision", "createdAt", "updatedAt"]
     },
-    "DocumentChatMessage": {
-      "title": "DocumentChatMessage",
-      "description": "Collaborator chat message scoped to a writing document",
+    "PublicBookChapter": {
+      "title": "PublicBookChapter",
+      "description": "Public chapter/chunk snapshot at /publicBooks/{bookId}/chapters/{chapterId}.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "docId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "text": { "type": "string", "minLength": 1, "maxLength": 1500 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sectionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["chapter", "scene"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "orderIndex": { "type": "integer" },
+        "chunkIndex": { "type": "integer" },
+        "totalChunks": { "type": "integer" },
+        "contentHtml": { "type": "string", "maxLength": 300000 },
+        "wordCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "docId", "authorId", "authorName", "text", "createdAt"]
+      "required": ["id", "bookId", "sectionId", "kind", "title", "orderIndex", "chunkIndex", "totalChunks", "contentHtml", "wordCount", "updatedAt"]
     },
-    "StoryCard": {
-      "title": "StoryCard",
-      "description": "Collectible-style character, scene, lore, or item story card with templates, sketches, and front/back fields",
+    "DocumentShareInvite": {
+      "title": "DocumentShareInvite",
+      "description": "High-entropy, revocable, expiring restricted beta link at /documentInvites/{inviteCode}.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "cardType": { "type": "string", "enum": ["character", "scene", "item", "lore"] },
-        "templateStyle": { "type": "string", "enum": ["trading", "rpg", "profile", "scene", "freeform"] },
-        "artMode": { "type": "string", "enum": ["image", "drawing"] },
-        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "subtitle": { "type": "string", "maxLength": 120 },
-        "notes": { "type": "string", "maxLength": 2000 },
-        "imageUrl": { "type": "string", "maxLength": 220000 },
-        "drawingDataUrl": { "type": "string", "maxLength": 220000 },
-        "accentHex": { "type": "string", "maxLength": 16 },
-        "traits": { "type": "array" },
-        "extraJson": { "type": "string", "maxLength": 60000 },
+        "code": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "synopsis": { "type": "string", "maxLength": 600 },
+        "mood": { "type": "string", "enum": ["casual", "diary", "letter", "novel", "zine"] },
+        "coverUrl": { "type": "string", "maxLength": 220000 },
+        "coverDesign": { "type": "object" },
+        "contentPreviewHtml": { "type": "string", "maxLength": 300000 },
+        "chapterCount": { "type": "integer" },
+        "publication": { "type": "object" },
+        "inspirations": { "type": "array" },
+        "wordCount": { "type": "integer" },
+        "label": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["beta-reader", "editor", "friend"] },
+        "revoked": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "activeRevisionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentHash": { "type": "string", "maxLength": 64 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "ownerId", "cardType", "title", "notes", "createdAt", "updatedAt"]
+      "required": ["code", "docId", "ownerId", "ownerName", "title", "mood", "contentPreviewHtml", "chapterCount", "wordCount", "revoked", "expiresAt", "createdAt", "updatedAt"]
     },
-    "MoodboardItem": {
-      "title": "MoodboardItem",
-      "description": "Visual pin, palette note, or reference on a user moodboard",
+    "PublicCorner": {
+      "title": "PublicCorner",
+      "description": "Permanent indie web corner at /publicCorners/{handle}.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "itemType": { "type": "string", "enum": ["image", "note", "pinterest", "quote", "color"] },
-        "title": { "type": "string", "maxLength": 120 },
-        "content": { "type": "string", "maxLength": 2000 },
-        "imageUrl": { "type": "string", "maxLength": 500 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "handle": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-z0-9_\\.\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "pronouns": { "type": "string", "maxLength": 40 },
+        "avatarColor": { "type": "string", "maxLength": 32 },
+        "avatarUrl": { "type": "string", "maxLength": 220000 },
+        "cornerConfig": { "type": "object" },
+        "followerCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "ownerId", "itemType", "createdAt"]
-    },
-    "CustomSticker": {
-      "title": "CustomSticker",
-      "description": "User-created custom sticker saved as compact SVG markup",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
-        "svgMarkup": { "type": "string", "minLength": 10, "maxLength": 32000 },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["id", "ownerId", "name", "svgMarkup", "createdAt"]
+      "required": ["handle", "uid", "displayName", "cornerConfig", "followerCount", "createdAt", "updatedAt"]
     },
     "ForumCommunity": {
       "title": "ForumCommunity",
-      "description": "Reader and writer community circle for book discussions",
+      "description": "Reading circle community at /forumCommunities/{communityId}.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "slug": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "minLength": 2, "maxLength": 80 },
         "description": { "type": "string", "maxLength": 400 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "memberCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "creatorId", "slug", "name", "description", "createdAt"]
+      "required": ["id", "creatorId", "slug", "name", "description", "memberCount", "createdAt", "updatedAt"]
     },
     "ForumPost": {
       "title": "ForumPost",
-      "description": "Reddit-style community post for doubts, book talks, and writing questions",
+      "description": "Community post at /forumPosts/{postId} with subcollection vote deduplication.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "communityId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "communityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "communitySlug": { "type": "string", "minLength": 2, "maxLength": 48 },
-        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "title": { "type": "string", "minLength": 2, "maxLength": 180 },
         "body": { "type": "string", "minLength": 1, "maxLength": 6000 },
         "postType": { "type": "string", "enum": ["doubt", "discussion", "review", "prompt"] },
         "upvotes": { "type": "integer" },
         "replyCount": { "type": "integer" },
+        "lastReplyId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "communityId", "communitySlug", "authorId", "authorName", "title", "body", "postType", "upvotes", "replyCount", "createdAt", "updatedAt"]
     },
-    "ForumReply": {
-      "title": "ForumReply",
-      "description": "Reply to a forum post",
+    "CritiqueExchangeItem": {
+      "title": "CritiqueExchangeItem",
+      "description": "Critique excerpt at /critiqueExchange/{itemId} with isolated response & highlight subcollections.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docId": { "type": "string", "maxLength": 128 },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
         "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "body": { "type": "string", "minLength": 1, "maxLength": 3000 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "authorHandle": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "genre": { "type": "string", "maxLength": 48 },
+        "readTimeMin": { "type": "integer" },
+        "feedbackMode": { "type": "string", "enum": ["encouragement", "interpretation", "detailed-criticism"] },
+        "wordCount": { "type": "integer" },
+        "excerpt": { "type": "string", "minLength": 10, "maxLength": 12000 },
+        "feedbackWanted": { "type": "string", "maxLength": 600 },
+        "responseCount": { "type": "integer" },
+        "highlightCount": { "type": "integer" },
+        "lastResponseId": { "type": "string", "maxLength": 128 },
+        "lastHighlightId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "postId", "authorId", "authorName", "body", "createdAt"]
+      "required": ["id", "authorId", "title", "authorName", "authorHandle", "wordCount", "excerpt", "responseCount", "highlightCount", "createdAt", "updatedAt"]
     },
-    "PublishedOctoberSkin": {
-      "title": "PublishedOctoberSkin",
-      "description": "User-published Indie-Web customization theme for October Showcase",
+    "WritingGroup": {
+      "title": "WritingGroup",
+      "description": "Private writing group at /writingGroups/{groupId} with per-member progress subcollection.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 400 },
+        "inviteCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "dailyGoalWords": { "type": "integer" },
+        "memberIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "inviteCode", "dailyGoalWords", "memberIds", "createdAt", "updatedAt"]
+    },
+    "CuratedBookshelf": {
+      "title": "CuratedBookshelf",
+      "description": "Curator-owned community bookshelf at /curatedBookshelves/{shelfId}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "curatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "curatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "curatorHandle": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 400 },
+        "docIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "curatorId", "title", "curatorName", "curatorHandle", "docIds", "createdAt", "updatedAt"]
+    },
+    "PublishedSkin": {
+      "title": "PublishedSkin",
+      "description": "Published custom workspace skin with per-user like deduplication.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "authorHandle": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\.\\-]+$" },
+        "authorHandle": { "type": "string", "minLength": 2, "maxLength": 40 },
         "title": { "type": "string", "minLength": 1, "maxLength": 80 },
         "description": { "type": "string", "maxLength": 400 },
         "tags": { "type": "array" },
         "likes": { "type": "integer" },
         "clones": { "type": "integer" },
-        "customizationJson": { "type": "string", "minLength": 10, "maxLength": 24000 },
+        "customizationJson": { "type": "string", "maxLength": 24000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "authorId", "authorName", "authorHandle", "title", "likes", "clones", "customizationJson", "createdAt", "updatedAt"]
+      "required": ["id", "authorId", "authorName", "authorHandle", "title", "likes", "clones", "createdAt", "updatedAt"]
+    },
+    "OctoberIsland": {
+      "title": "OctoberIsland",
+      "description": "Sculptable 3D October literary island with quantized heightmap, painted biomes, placed structures/signposts, and anti-replay likes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerHandle": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 320 },
+        "atmosphere": { "type": "string", "enum": ["golden-hour", "morning-mist", "autumn-dusk", "starlit-night"] },
+        "gridSize": { "type": "integer" },
+        "heightsQ": { "type": "array" },
+        "paintBiomes": { "type": "array" },
+        "items": { "type": "array" },
+        "isPublic": { "type": "boolean" },
+        "templateId": { "type": "string", "enum": ["october-harbour", "fogbound-lighthouse", "kyoto-autumn-garden", "blank-atoll"] },
+        "likes": { "type": "integer" },
+        "remixes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "ownerName", "ownerHandle", "title", "atmosphere", "gridSize", "heightsQ", "paintBiomes", "items", "isPublic", "templateId", "likes", "remixes", "createdAt", "updatedAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "Moderation and IT Rules 2021 grievance report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ticketCode": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "targetType": { "type": "string", "enum": ["forum_post", "critique_piece", "corner", "document", "user", "general_grievance"] },
+        "reason": { "type": "string", "enum": ["child_safety_grooming", "harassment_hate_speech", "non_consensual_obscene", "doxxing_privacy", "self_harm", "copyright_impersonation", "unlawful_india_it_rules", "other"] },
+        "details": { "type": "string", "minLength": 8, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["received", "priority-review", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reporterId", "reporterName", "ticketCode", "targetType", "reason", "details", "status", "createdAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Privacy-safe milestone telemetry without manuscript content.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventName": { "type": "string", "enum": ["first_writing_session", "first_saved_manuscript", "writing_imported", "manuscript_edited", "reading_session", "first_published_book", "edition_published", "book_link_shared", "feedback_received", "second_writing_session", "return_7d", "return_30d"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "eventName", "createdAt"]
     }
   },
   "firestore": {
-    "/users/{userId}": {
-      "schema": { "$ref": "#/entities/PublicUser" },
-      "description": "Public author profile"
-    },
-    "/users/{userId}/private/{docKey}": {
-      "schema": { "$ref": "#/entities/PrivateUserInfo" },
-      "description": "Private user account info and PII"
-    },
-    "/documents/{docId}": {
-      "schema": { "$ref": "#/entities/WritingDocument" },
-      "description": "Primary writing projects"
-    },
-    "/documents/{docId}/drafts/{draftId}": {
-      "schema": { "$ref": "#/entities/DocumentDraft" },
-      "description": "Branching drafts for a document"
-    },
-    "/documents/{docId}/comments/{commentId}": {
-      "schema": { "$ref": "#/entities/DocumentComment" },
-      "description": "Inline comments and flipbook reading-circle annotations"
-    },
-    "/documents/{docId}/chat/{messageId}": {
-      "schema": { "$ref": "#/entities/DocumentChatMessage" },
-      "description": "Collaborator chat messages inside a document"
-    },
-    "/cards/{cardId}": {
-      "schema": { "$ref": "#/entities/StoryCard" },
-      "description": "Collectible story cards for characters, scenes, items, and lore"
-    },
-    "/moodboardItems/{itemId}": {
-      "schema": { "$ref": "#/entities/MoodboardItem" },
-      "description": "Moodboard items owned by a writer"
-    },
-    "/stickers/{stickerId}": {
-      "schema": { "$ref": "#/entities/CustomSticker" },
-      "description": "Custom stickers crafted by users"
-    },
-    "/forumCommunities/{communityId}": {
-      "schema": { "$ref": "#/entities/ForumCommunity" },
-      "description": "Book & writing discussion communities"
-    },
-    "/forumPosts/{postId}": {
-      "schema": { "$ref": "#/entities/ForumPost" },
-      "description": "Community posts and reading doubts"
-    },
-    "/forumPosts/{postId}/replies/{replyId}": {
-      "schema": { "$ref": "#/entities/ForumReply" },
-      "description": "Replies under a forum post"
-    },
-    "/publishedSkins/{skinId}": {
-      "schema": { "$ref": "#/entities/PublishedOctoberSkin" },
-      "description": "Community-published custom versions of October"
-    }
+    "/users/{userId}": { "schema": "PublicUserProfile", "description": "Public writer identity." },
+    "/users/{userId}/private/{docKey}": { "schema": "PrivateUserInfo", "description": "Owner-only private preferences and email." },
+    "/users/{userId}/inbox/{notifId}": { "schema": "ActivityInboxItem", "description": "Anti-abuse verified activity inbox." },
+    "/publicCorners/{handle}": { "schema": "PublicCorner", "description": "Permanent public corner." },
+    "/publicCorners/{handle}/guestbook/{entryId}": { "schema": "PublicCorner", "description": "Visitor guestbook entries." },
+    "/publicCorners/{handle}/followers/{followerUid}": { "schema": "PublicCorner", "description": "Per-user follower records for atomic followerCount." },
+    "/documents/{docId}": { "schema": "PrivateManuscriptDocument", "description": "Strictly private working manuscripts (never publicly readable)." },
+    "/documents/{docId}/revisions/{revId}/sections/{sectionId}": { "schema": "DocumentSection", "description": "Immutable staged sections committed atomically via activeRevisionId." },
+    "/documents/{docId}/revisions/{revId}/chunks/{chunkId}": { "schema": "ManuscriptContentChunk", "description": "Immutable staged content chunks committed atomically via activeRevisionId." },
+    "/documents/{docId}/contentChunks/{chunkId}": { "schema": "ManuscriptContentChunk", "description": "Legacy lossless chunks for single-document manuscripts." },
+    "/documents/{docId}/sections/{sectionId}": { "schema": "DocumentSection", "description": "Legacy chapters, scenes, research, and notes." },
+    "/documents/{docId}/sectionChunks/{chunkId}": { "schema": "ManuscriptContentChunk", "description": "Legacy lossless chunks for mega-chapters." },
+    "/documents/{docId}/drafts/{draftId}": { "schema": "PrivateManuscriptDocument", "description": "Private alternate drafts." },
+    "/documents/{docId}/drafts/{draftId}/chunks/{chunkId}": { "schema": "ManuscriptContentChunk", "description": "Lossless chunks for large alternate drafts." },
+    "/documents/{docId}/versions/{versionId}": { "schema": "PrivateManuscriptDocument", "description": "Private version history snapshots." },
+    "/documents/{docId}/versions/{versionId}/chunks/{chunkId}": { "schema": "ManuscriptContentChunk", "description": "Lossless chunks for large version snapshots." },
+    "/documents/{docId}/comments/{commentId}": { "schema": "PrivateManuscriptDocument", "description": "Private manuscript & beta comments." },
+    "/documents/{docId}/chat/{messageId}": { "schema": "PrivateManuscriptDocument", "description": "Collaborator room chat." },
+    "/publicBooks/{bookId}": { "schema": "PublicBookSnapshot", "description": "Sanitized public library edition snapshot." },
+    "/publicBooks/{bookId}/editions/{editionId}/chapters/{chapterId}": { "schema": "PublicBookChapter", "description": "Immutable staged public edition chapters gated on activeEditionId." },
+    "/publicBooks/{bookId}/chapters/{chapterId}": { "schema": "PublicBookChapter", "description": "Legacy sanitized public edition chapter chunks." },
+    "/publicBooks/{bookId}/comments/{commentId}": { "schema": "PublicBookSnapshot", "description": "Public reading circle comments." },
+    "/publicBooks/{bookId}/comments/{commentId}/replies/{replyId}": { "schema": "PublicBookSnapshot", "description": "Author-owned replies on public comments." },
+    "/documentInvites/{inviteCode}": { "schema": "DocumentShareInvite", "description": "Revocable, expiring restricted-access invite snapshots." },
+    "/documentInvites/{inviteCode}/revisions/{revId}/sections/{sectionId}": { "schema": "PublicBookChapter", "description": "Immutable staged chapter chunks for restricted invites gated on activeRevisionId." },
+    "/documentInvites/{inviteCode}/sections/{sectionId}": { "schema": "PublicBookChapter", "description": "Legacy lossless chapter chunks for restricted invites." },
+    "/cards/{cardId}": { "schema": "PrivateManuscriptDocument", "description": "Owner-scoped character & worldbuilding wiki cards." },
+    "/moodboardItems/{itemId}": { "schema": "PrivateManuscriptDocument", "description": "Owner-scoped moodboard items." },
+    "/moodboardConnections/{connId}": { "schema": "PrivateManuscriptDocument", "description": "Owner-scoped moodboard links." },
+    "/timelineEvents/{eventId}": { "schema": "PrivateManuscriptDocument", "description": "Owner-scoped story timeline events." },
+    "/stickers/{stickerId}": { "schema": "PrivateManuscriptDocument", "description": "Owner-scoped custom stickers." },
+    "/forumCommunities/{communityId}": { "schema": "ForumCommunity", "description": "Reading circles." },
+    "/forumCommunities/{communityId}/members/{memberUid}": { "schema": "ForumCommunity", "description": "Atomic membership records." },
+    "/forumPosts/{postId}": { "schema": "ForumPost", "description": "Community forum posts." },
+    "/forumPosts/{postId}/upvotes/{voterUid}": { "schema": "ForumPost", "description": "Per-user upvote deduplication records." },
+    "/forumPosts/{postId}/replies/{replyId}": { "schema": "ForumPost", "description": "Forum post replies." },
+    "/writingGroups/{groupId}": { "schema": "WritingGroup", "description": "Invite-code writing groups." },
+    "/writingGroups/{groupId}/memberProfiles/{memberUid}": { "schema": "WritingGroup", "description": "Per-member progress cards (each user edits only their own)." },
+    "/critiqueExchange/{itemId}": { "schema": "CritiqueExchangeItem", "description": "Reciprocal critique queue." },
+    "/critiqueExchange/{itemId}/responses/{responseId}": { "schema": "CritiqueExchangeItem", "description": "Author-owned critique responses." },
+    "/critiqueExchange/{itemId}/highlights/{highlightId}": { "schema": "CritiqueExchangeItem", "description": "Author-owned critique line highlights." },
+    "/curatedBookshelves/{shelfId}": { "schema": "CuratedBookshelf", "description": "Community-curated bookshelves." },
+    "/publishedSkins/{skinId}": { "schema": "PublishedSkin", "description": "Published custom desk skins." },
+    "/publishedSkins/{skinId}/likes/{likerUid}": { "schema": "PublishedSkin", "description": "Per-user skin like deduplication." },
+    "/islands/{islandId}": { "schema": "OctoberIsland", "description": "Writer-sculpted 3D October Islands (private or published to Community Island Library)." },
+    "/islands/{islandId}/likes/{likerUid}": { "schema": "OctoberIsland", "description": "Per-user island like deduplication." },
+    "/safetyReports/{reportId}": { "schema": "SafetyReport", "description": "Safety & grievance reports." },
+    "/analyticsEvents/{eventId}": { "schema": "AnalyticsEvent", "description": "Privacy-safe milestone analytics." }
   }
 }

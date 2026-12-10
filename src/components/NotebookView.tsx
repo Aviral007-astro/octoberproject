@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
-  Clock,
   Copy,
   Edit3,
   Globe,
@@ -13,14 +12,12 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import deskHeroImg from '../assets/images/october_desk_hero_1796757093539.jpg';
+import storyAtelierImg from '../assets/images/october_story_atelier_1796757092915.jpg';
 import { DEFAULT_COVERS } from '../data/seedData';
-import { BookCoverDesign, WritingDocument, WritingMood } from '../types';
+import { AppTab, BookCoverDesign, WritingDocument, WritingMood } from '../types';
 import { BookCoverStudioModal } from './BookCoverStudioModal';
-import {
-  SketchOpenNotebook,
-  SketchQuillStamp,
-  SketchTeacupPages,
-} from './HandIllustrations';
+import { SketchOpenNotebook } from './HandIllustrations';
 import { HardcoverBook } from './HardcoverBook';
 
 interface NotebookViewProps {
@@ -38,6 +35,9 @@ interface NotebookViewProps {
   onUpdateDocument: (updated: WritingDocument) => void;
   onTogglePublish: (docId: string) => void;
   onDeleteDocument: (docId: string) => void;
+  onNavigateTab?: (tab: AppTab) => void;
+  onImportFiles?: (files: FileList) => void;
+  onBookLinkShared?: (docId: string) => void;
   isSharedView?: boolean;
 }
 
@@ -67,6 +67,9 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
   onUpdateDocument,
   onTogglePublish,
   onDeleteDocument,
+  onNavigateTab,
+  onImportFiles,
+  onBookLinkShared,
   isSharedView = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -130,196 +133,364 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const copyShareUrl = (docId: string) => {
-    const url = `${window.location.origin}/?doc=${encodeURIComponent(docId)}&circle=1`;
+  const copyShareUrl = (doc: WritingDocument) => {
+    const slugOrId = doc.slug || doc.id;
+    const base = `${window.location.origin}/book/${encodeURIComponent(slugOrId)}`;
+    const url =
+      doc.publication?.visibility === 'restricted-link' && doc.publication.restrictedCode
+        ? `${base}?code=${encodeURIComponent(doc.publication.restrictedCode)}`
+        : base;
     void navigator.clipboard?.writeText(url);
-    setCopiedId(docId);
+    onBookLinkShared?.(doc.id);
+    setCopiedId(doc.id);
     setTimeout(() => setCopiedId(null), 1800);
     setMenuOpenId(null);
   };
 
+  const mostRecentDoc = useMemo(() => {
+    if (documents.length === 0) return null;
+    return [...documents].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  }, [documents]);
+
   return (
-    <div className="flex-1 h-full overflow-y-auto px-6 md:px-10 py-8">
-      <div className="max-w-5xl mx-auto space-y-7">
-        {/* Top Row matching Ellipsus Notebook Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <h1 className="font-editorial text-2xl md:text-3xl font-medium tracking-tight text-[var(--text-primary)]">
-              {title}{' '}
-              <span className="font-mono-nums text-base font-normal text-[var(--text-muted)]">
-                ({filteredDocs.length})
-              </span>
+    <div className="flex-1 h-full overflow-y-auto px-6 md:px-12 py-8 md:py-10">
+      <div className="max-w-5xl mx-auto space-y-10">
+        {/* Illustrative Editorial Hero — Calm Split Layout */}
+        {!isSharedView ? (
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch pb-9 border-b border-[var(--border-hairline)]/45">
+            <div className="lg:col-span-6 flex flex-col justify-between gap-6 py-1">
+              <div className="space-y-4">
+                <p className="text-[12px] font-medium text-[var(--ink-warm)]">
+                  Your Writing Room
+                </p>
+                <h1 className="font-editorial text-3xl md:text-[40px] font-medium tracking-tight text-[var(--text-primary)] leading-[1.12] [text-wrap:balance]">
+                  A quiet desk for everything you want to write.
+                </h1>
+                <p className="text-[15px] text-[var(--text-secondary)] leading-relaxed max-w-md">
+                  Draft privately, weave stories at your own pace, and share when the words feel ready.
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowNewModal(true)}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Start writing
+                  </button>
+
+                  {onImportFiles && (
+                    <label
+                      title="Supports Word (.docx), Google Docs exported as .docx, Markdown (.md), HTML, and TXT (multi-file supported)"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+                      Import draft
+                      <input
+                        type="file"
+                        multiple
+                        accept=".docx,.md,.markdown,.txt,.html,.htm"
+                        onChange={(e) => {
+                          if (e.target.files && e.target.files.length > 0) {
+                            onImportFiles(e.target.files);
+                            e.target.value = '';
+                          }
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+
+                  {mostRecentDoc && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenDocument(mostRecentDoc.id)}
+                      className="text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--ink-warm)] transition-colors truncate max-w-[260px]"
+                    >
+                      Continue “{mostRecentDoc.title}” →
+                    </button>
+                  )}
+                </div>
+
+                {onNavigateTab && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('feed')}
+                      className="hover:text-[var(--text-primary)] transition-colors"
+                    >
+                      Explore Library
+                    </button>
+                    <span aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('forum')}
+                      className="hover:text-[var(--text-primary)] transition-colors"
+                    >
+                      Reading Circle
+                    </button>
+                    <span aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('profile')}
+                      className="hover:text-[var(--text-primary)] transition-colors"
+                    >
+                      My Corner
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="lg:col-span-6">
+              <div className="h-full min-h-[220px] rounded-2xl overflow-hidden border border-[var(--border-hairline)]/65 bg-[var(--bg-surface)]">
+                <img
+                  src={deskHeroImg}
+                  alt="Warm sunlit autumn writer's desk with an open notebook, fountain pen, and steaming teacup"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+          </section>
+        ) : (
+          <section className="pb-6 border-b border-[var(--border-hairline)]/45 space-y-1">
+            <h1 className="font-editorial text-3xl font-medium tracking-tight text-[var(--text-primary)]">
+              {title}
             </h1>
-            {!isSharedView && (
+            <p className="text-sm text-[var(--text-secondary)]">
+              Manuscripts shared with you for private reading and gentle notes.
+            </p>
+          </section>
+        )}
+
+        {/* Calm Start Strip & Story Atelier Entry (Only on Main Desk) */}
+        {!isSharedView && (
+          <section className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+            <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {(
+                [
+                  {
+                    mood: 'novel' as WritingMood,
+                    title: 'Novel & Chapters',
+                    desc: 'Long-form manuscripts, scenes, and alternate drafts.',
+                  },
+                  {
+                    mood: 'zine' as WritingMood,
+                    title: 'Poetry & Zine',
+                    desc: 'Chapbooks, illustrated pages, and handmade covers.',
+                  },
+                  {
+                    mood: 'letter' as WritingMood,
+                    title: 'Letters & Daily Pages',
+                    desc: 'Quiet personal essays, journals, and notes.',
+                  },
+                ] as const
+              ).map((card) => (
+                <button
+                  key={card.mood}
+                  type="button"
+                  onClick={() => {
+                    setNewMood(card.mood);
+                    setShowNewModal(true);
+                  }}
+                  className="text-left p-4 rounded-xl border border-[var(--border-hairline)]/70 bg-[var(--bg-surface)]/75 hover:border-[var(--ink-warm)]/60 transition-colors flex flex-col justify-between gap-3 group"
+                >
+                  <div className="space-y-1">
+                    <p className="font-editorial text-[16px] font-medium text-[var(--text-primary)] group-hover:text-[var(--ink-warm)] transition-colors">
+                      {card.title}
+                    </p>
+                    <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                      {card.desc}
+                    </p>
+                  </div>
+                  <span className="text-[11.5px] font-medium text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors">
+                    Begin page →
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {onNavigateTab && (
               <button
-                onClick={() => setShowNewModal(true)}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                type="button"
+                onClick={() => onNavigateTab('moodboard')}
+                className="md:col-span-4 text-left rounded-xl border border-[var(--border-hairline)]/70 bg-[var(--bg-surface)]/75 hover:border-[var(--ink-warm)]/60 transition-colors overflow-hidden flex items-stretch group"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>New</span>
+                <div className="w-28 shrink-0 bg-[var(--bg-elevated)] overflow-hidden">
+                  <img
+                    src={storyAtelierImg}
+                    alt="Writer's corkboard and clothbound journal flatlay with pressed autumn leaves"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                  />
+                </div>
+                <div className="p-4 flex flex-col justify-between gap-2 min-w-0">
+                  <div className="space-y-1">
+                    <p className="font-editorial text-[16px] font-medium text-[var(--text-primary)] group-hover:text-[var(--ink-warm)] transition-colors">
+                      Story Atelier
+                    </p>
+                    <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed line-clamp-2">
+                      Pin outlines, character sheets, and timelines on one visual board.
+                    </p>
+                  </div>
+                  <span className="text-[11.5px] font-medium text-[var(--ink-warm)]">
+                    Open board →
+                  </span>
+                </div>
               </button>
             )}
-          </div>
+          </section>
+        )}
 
-          <div className="flex items-center gap-2.5 flex-wrap">
+        {/* Quiet Bookshelf Controls */}
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-hairline)]/45 pb-3">
+            <div className="flex items-center gap-6 flex-wrap">
+              <div className="flex items-center gap-2.5">
+                <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
+                  {isSharedView ? 'Shared Pages' : 'Your Bookshelf'}
+                </h2>
+                <span className="text-xs font-mono-nums text-[var(--text-muted)]">
+                  {filteredDocs.length}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-4 -mb-3">
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'novel', label: 'Novels' },
+                    { id: 'zine', label: 'Zines' },
+                    { id: 'letter', label: 'Letters' },
+                    { id: 'diary', label: 'Diary' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMoodFilter(m.id)}
+                    className={`pb-3 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                      moodFilter === m.id
+                        ? 'border-[var(--ink-warm)] text-[var(--text-primary)]'
+                        : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search pages..."
-                className="pl-8 pr-3.5 py-1.5 rounded-lg border border-[var(--border-hairline)]/60 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] w-48"
+                placeholder="Search bookshelf..."
+                className="pl-8 pr-3 py-1.5 rounded-lg border border-[var(--border-hairline)]/60 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] w-44"
               />
             </div>
+          </div>
 
-            <div className="flex items-center gap-1">
-              {(['all', 'casual', 'diary', 'letter', 'novel', 'zine'] as const).map((m) => (
+          {/* Document Grid */}
+          {filteredDocs.length === 0 ? (
+            <div className="rounded-xl border border-[var(--border-hairline)]/70 bg-[var(--bg-surface)]/50 p-14 text-center space-y-3">
+              <SketchOpenNotebook className="w-24 h-18 mx-auto text-[var(--text-muted)] opacity-75" />
+              <h3 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
+                {isSharedView ? 'Nothing shared yet' : 'A quiet blank desk'}
+              </h3>
+              <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
+                {isSharedView
+                  ? 'Documents shared with you for beta reading will appear here.'
+                  : 'Start a fresh note, letter, diary entry, or novel whenever inspiration strikes.'}
+              </p>
+              {!isSharedView && (
                 <button
-                  key={m}
-                  onClick={() => setMoodFilter(m)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    moodFilter === m
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
+                  onClick={() => setShowNewModal(true)}
+                  className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
                 >
-                  {m === 'all' ? 'All' : m.charAt(0).toUpperCase() + m.slice(1)}
+                  <Plus className="w-3.5 h-3.5" />
+                  Create First Piece
                 </button>
-              ))}
+              )}
             </div>
-          </div>
-        </div>
-
-        {/* Open Seamless Editorial Greeting (Ellipsus style, no heavy outer box) */}
-        {!isSharedView && (
-          <div className="py-3 pb-7 border-b border-[var(--border-hairline)]/45 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-            <div className="flex items-start gap-4">
-              <SketchQuillStamp className="w-14 h-14 text-[var(--ink-warm)] shrink-0 hidden sm:block opacity-90" />
-              <div className="space-y-2">
-                <p className="text-[11px] font-mono-nums uppercase tracking-wider text-[var(--text-muted)]">
-                  Casual Notes · Diaries · Letters · Novels
-                </p>
-                <h2 className="font-editorial text-xl md:text-2xl font-medium text-[var(--text-primary)] leading-snug">
-                  Write however today feels, then share it as a 3D flipbook.
-                </h2>
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  {(['casual', 'diary', 'letter', 'novel'] as WritingMood[]).map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => {
-                        setNewMood(m);
-                        setShowNewModal(true);
-                      }}
-                      className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--ink-warm)] transition-colors whitespace-nowrap shrink-0"
-                    >
-                      + {MOOD_LABELS[m]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <SketchTeacupPages className="w-24 h-20 text-[var(--text-muted)] hidden lg:block shrink-0 opacity-75" />
-          </div>
-        )}
-
-        {/* Document Grid */}
-        {filteredDocs.length === 0 ? (
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-12 text-center space-y-3">
-            <SketchOpenNotebook className="w-28 h-22 mx-auto text-[var(--text-muted)]" />
-            <h3 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
-              {isSharedView ? 'No shared reading circles yet' : 'No pages match your filter'}
-            </h3>
-            <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
-              {isSharedView
-                ? 'Documents shared with you or reading circles you open will appear here for collaborative notes.'
-                : 'Create a fresh casual note, letter, diary entry, or novel draft to begin writing offline or online.'}
-            </p>
-            {!isSharedView && (
-              <button
-                onClick={() => setShowNewModal(true)}
-                className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Create First Document
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredDocs.map((doc) => (
-              <motion.div
-                key={doc.id}
-                whileHover={{ y: -2 }}
-                transition={{ duration: 0.16 }}
-                className="group indie-surface relative border transition-colors flex flex-col justify-between overflow-hidden"
-              >
-                <div
-                  onClick={() => onOpenDocument(doc.id)}
-                  className="cursor-pointer p-4 space-y-3 flex-1"
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredDocs.map((doc) => (
+                <motion.div
+                  key={doc.id}
+                  whileHover={{ y: -2 }}
+                  transition={{ duration: 0.16 }}
+                  className="group indie-surface relative border border-[var(--border-hairline)]/75 hover:border-[var(--text-muted)]/60 rounded-xl transition-colors flex flex-col justify-between overflow-hidden"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      {doc.coverUrl ? (
-                        <div className="w-11 shrink-0">
-                          <HardcoverBook
-                            title={doc.title}
-                            author={doc.ownerName}
-                            coverUrl={doc.coverUrl}
-                            coverDesign={doc.coverDesign}
-                            size="xs"
-                          />
+                  <div
+                    onClick={() => onOpenDocument(doc.id)}
+                    className="cursor-pointer p-5 space-y-3.5 flex-1"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        {doc.coverUrl ? (
+                          <div className="w-11 shrink-0">
+                            <HardcoverBook
+                              title={doc.title}
+                              author={doc.ownerName}
+                              coverUrl={doc.coverUrl}
+                              coverDesign={doc.coverDesign}
+                              size="xs"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-11 h-14 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
+                            <BookOpen className="w-4 h-4 text-[var(--text-muted)]" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <h3 className="font-editorial text-[17px] font-medium text-[var(--text-primary)] truncate group-hover:text-[var(--ink-warm)] transition-colors">
+                            {doc.title}
+                          </h3>
+                          <p className="text-[11.5px] text-[var(--text-muted)] truncate mt-0.5">
+                            {MOOD_LABELS[doc.mood]}
+                            {doc.isPublic ? ' · Library' : ' · Private'}
+                            {doc.isDemoSample ? ' · Sample' : ''}
+                          </p>
                         </div>
-                      ) : (
-                        <div className="w-11 h-14 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
-                          <BookOpen className="w-4 h-4 text-[var(--text-muted)]" />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-[11px] text-[var(--text-muted)] truncate">
-                          {MOOD_LABELS[doc.mood]}
-                          {doc.isPublic ? ' · Public' : ''}
-                        </p>
-                        <h3 className="font-editorial text-[17px] font-medium text-[var(--text-primary)] truncate mt-0.5">
-                          {doc.title}
-                        </h3>
                       </div>
+
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMenuOpenId(menuOpenId === doc.id ? null : doc.id);
+                        }}
+                        aria-label="Document options"
+                        className="opacity-60 group-hover:opacity-100 p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] shrink-0 transition-opacity"
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
                     </div>
 
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMenuOpenId(menuOpenId === doc.id ? null : doc.id);
-                      }}
-                      aria-label="Document options"
-                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] shrink-0"
-                    >
-                      <MoreHorizontal className="w-4 h-4" />
-                    </button>
+                    {doc.synopsis && (
+                      <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+                        {doc.synopsis}
+                      </p>
+                    )}
                   </div>
 
-                  {doc.synopsis && (
-                    <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
-                      {doc.synopsis}
-                    </p>
-                  )}
-                </div>
-
-                <div className="px-4 pb-3.5 pt-1 flex items-center justify-between text-xs text-[var(--text-muted)]">
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="w-3 h-3" />
-                    {formatRelativeTime(doc.updatedAt)}
-                  </span>
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono-nums">{doc.wordCount}w</span>
+                  <div className="px-5 pb-4 pt-2 border-t border-[var(--border-hairline)]/40 flex items-center justify-between text-[11.5px] text-[var(--text-muted)]">
+                    <span className="font-mono-nums">
+                      {doc.wordCount} words · {formatRelativeTime(doc.updatedAt)}
+                    </span>
                     <button
                       onClick={() => onOpenFlipbook(doc.id)}
                       className="text-[var(--text-secondary)] hover:text-[var(--ink-warm)] font-medium transition-colors"
                     >
-                      Flipbook
+                      Read
                     </button>
                   </div>
-                </div>
 
                 {menuOpenId === doc.id && (
                   <div
@@ -366,14 +537,14 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
                     >
                       <Globe className="w-3.5 h-3.5" />
-                      {doc.isPublic ? 'Unpublish from Feed' : 'Publish to Feed'}
+                      {doc.isPublic ? 'Remove from Library' : 'Publish to Library'}
                     </button>
                     <button
-                      onClick={() => copyShareUrl(doc.id)}
+                      onClick={() => copyShareUrl(doc)}
                       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
                     >
                       <Copy className="w-3.5 h-3.5" />
-                      {copiedId === doc.id ? 'Copied Link!' : 'Copy Circle URL'}
+                      {copiedId === doc.id ? 'Copied Link!' : 'Copy Share Link'}
                     </button>
                     {!isSharedView && (
                       <button
@@ -393,6 +564,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
             ))}
           </div>
         )}
+        </div>
       </div>
 
       {/* Create New Document Modal */}

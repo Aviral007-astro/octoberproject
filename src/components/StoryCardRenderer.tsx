@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CheckSquare,
   Compass,
+  Copy,
   Ear,
   Eye,
   Flame,
@@ -11,16 +13,23 @@ import {
   Pencil,
   RotateCw,
   Sparkles,
+  Square,
+  Star,
   Trash2,
   User,
   Wind,
 } from 'lucide-react';
 import {
+  CardArtHeight,
   CardArtLayout,
+  CardArtShape,
+  CardCornerRadius,
   CardFontStyle,
   CardFrameStyle,
+  CardFreeformBlock,
   CardPaperTone,
   CardTemplateStyle,
+  CardTexture,
   StoryCard,
 } from '../types';
 import { sanitizeMediaUrl } from '../utils/notebookCustomizer';
@@ -31,16 +40,28 @@ export interface StoryCardRendererProps {
     StoryCard,
     | 'id'
     | 'cardType'
+    | 'customTypeLabel'
     | 'templateStyle'
     | 'frameStyle'
     | 'paperTone'
     | 'paperHex'
     | 'inkHex'
+    | 'bgMode'
+    | 'gradientEndHex'
+    | 'gradientAngle'
+    | 'cardTexture'
+    | 'cornerRadius'
+    | 'borderStyle'
+    | 'textAlign'
+    | 'outerRimEnabled'
     | 'cardFont'
     | 'artLayout'
+    | 'artShape'
+    | 'artHeight'
     | 'cardCode'
     | 'showTraitsRow'
     | 'showHeaderBadge'
+    | 'showSummaryNotes'
     | 'artMode'
     | 'title'
     | 'subtitle'
@@ -65,6 +86,7 @@ export interface StoryCardRendererProps {
   interactive?: boolean;
   onClickCard?: () => void;
   onEditClick?: () => void;
+  onDuplicateClick?: () => void;
   onDeleteClick?: () => void;
   onFocusSection?: (section: 'identity' | 'image' | 'stats' | 'traits' | 'back') => void;
 }
@@ -176,7 +198,31 @@ function resolveCardPalette(
 function resolveFontClass(font: CardFontStyle | undefined): string {
   if (font === 'engraved') return 'font-engraved tracking-[0.04em]';
   if (font === 'typewriter') return 'font-mono-nums';
+  if (font === 'sans') return 'font-ui';
   return 'font-editorial';
+}
+
+function resolveCornerRadiusPx(radius: CardCornerRadius | undefined): number {
+  if (radius === 'sharp') return 4;
+  if (radius === 'rounded') return 24;
+  if (radius === 'pill') return 32;
+  return 14;
+}
+
+function resolveArtworkHeightClass(
+  artHeight: CardArtHeight | undefined,
+  defaultClass: string
+): string {
+  if (artHeight === 'compact') return 'h-28';
+  if (artHeight === 'tall') return 'h-64';
+  return defaultClass;
+}
+
+function resolveArtShapeClass(shape: CardArtShape | undefined): string {
+  if (shape === 'circle') return 'rounded-full aspect-square mx-auto max-w-[210px]';
+  if (shape === 'arch') return 'rounded-t-full rounded-b-lg';
+  if (shape === 'polaroid') return 'rounded-sm';
+  return 'rounded-lg';
 }
 
 function resolveSensoryIcon(sense: string) {
@@ -188,6 +234,62 @@ function resolveSensoryIcon(sense: string) {
   if (low.includes('taste') || low.includes('flavor')) return Flame;
   return Sparkles;
 }
+
+const CardTextureOverlay: React.FC<{
+  texture: CardTexture | undefined;
+  isLight: boolean;
+}> = ({ texture, isLight }) => {
+  if (!texture || texture === 'none') return null;
+  const ink = isLight ? 'rgba(24,20,16,0.08)' : 'rgba(255,255,255,0.07)';
+  const subtle = isLight ? 'rgba(24,20,16,0.05)' : 'rgba(255,255,255,0.045)';
+
+  if (texture === 'dots') {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[5]"
+        style={{
+          backgroundImage: `radial-gradient(${ink} 1px, transparent 1px)`,
+          backgroundSize: '12px 12px',
+        }}
+      />
+    );
+  }
+  if (texture === 'ruled') {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[5]"
+        style={{
+          backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent 23px, ${subtle} 23px, ${subtle} 24px)`,
+        }}
+      />
+    );
+  }
+  if (texture === 'grid') {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[5]"
+        style={{
+          backgroundImage: `linear-gradient(to right, ${subtle} 1px, transparent 1px), linear-gradient(to bottom, ${subtle} 1px, transparent 1px)`,
+          backgroundSize: '18px 18px',
+        }}
+      />
+    );
+  }
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-[5] opacity-35"
+      style={{
+        backgroundImage: `radial-gradient(${ink} 0.7px, transparent 0.7px), radial-gradient(${subtle} 0.7px, transparent 0.7px)`,
+        backgroundSize: '7px 7px',
+        backgroundPosition: '0 0, 3px 3px',
+      }}
+    />
+  );
+};
 
 const CardFrameOverlay: React.FC<{
   frameStyle: CardFrameStyle;
@@ -477,6 +579,7 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
   interactive = true,
   onClickCard,
   onEditClick,
+  onDuplicateClick,
   onDeleteClick,
   onFocusSection,
 }) => {
@@ -512,8 +615,30 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
   const accentHex = card.accentHex || '#D4A359';
   const hpStat = card.stats?.[0]?.value ?? 85;
   const displayCode = (card.cardCode || `NO. ${cardNo}`).trim();
+  const displayTypeBadge = (card.customTypeLabel?.trim() || TYPE_LABELS[card.cardType]).toUpperCase();
   const showHeaderBadge = card.showHeaderBadge !== false;
   const showTraitsRow = card.showTraitsRow !== false;
+  const showSummaryNotes = card.showSummaryNotes !== false;
+  const innerRadiusPx = resolveCornerRadiusPx(card.cornerRadius);
+  const outerRimEnabled = card.outerRimEnabled !== false;
+  const outerRadiusPx = innerRadiusPx + (outerRimEnabled ? 6 : 0);
+  const borderStyleCss = card.borderStyle || 'solid';
+  const borderWidthCss = borderStyleCss === 'none' ? '0px' : borderStyleCss === 'double' ? '3px' : '1px';
+  const alignClass =
+    card.textAlign === 'center'
+      ? 'text-center'
+      : card.textAlign === 'right'
+      ? 'text-right'
+      : 'text-left';
+
+  const cardBgCss = useMemo(() => {
+    if (card.bgMode === 'gradient') {
+      const endHex = card.gradientEndHex || accentHex;
+      const angle = Number.isFinite(card.gradientAngle) ? card.gradientAngle : 145;
+      return `linear-gradient(${angle}deg, ${palette.surface}, ${endHex})`;
+    }
+    return palette.surface;
+  }, [accentHex, card.bgMode, card.gradientAngle, card.gradientEndHex, palette.surface]);
 
   const handleFlipAction = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -526,6 +651,9 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
 
   const ArtworkBox: React.FC<{ className?: string }> = ({ className = 'h-48' }) => {
     if (artLayout === 'none') return null;
+    const heightClass = resolveArtworkHeightClass(card.artHeight, className);
+    const shapeClass = resolveArtShapeClass(card.artShape);
+    const isPolaroid = card.artShape === 'polaroid';
     return (
       <div
         onClick={(e) => {
@@ -536,32 +664,34 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
         }}
         style={{
           borderColor: `${accentHex}85`,
-          backgroundColor: palette.inset,
+          backgroundColor: isPolaroid ? '#FAF6ED' : palette.inset,
         }}
-        className={`relative rounded-lg border flex flex-col items-center justify-center overflow-hidden ${className} ${
-          onFocusSection ? 'cursor-pointer group/art' : ''
-        }`}
+        className={`relative border flex flex-col items-center justify-center overflow-hidden ${heightClass} ${shapeClass} ${
+          isPolaroid ? 'p-2 pb-4 shadow-md' : ''
+        } ${onFocusSection ? 'cursor-pointer group/art' : ''}`}
       >
-        {showArtwork ? (
-          <>
-            <img
-              src={activeArtUrl}
-              alt={card.title || 'Card artwork'}
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-black/10"
-            />
-          </>
-        ) : (
-          <>
-            <Icon style={{ color: accentHex }} className="w-12 h-12 opacity-80" />
-            <SketchDivider className="w-24 h-4 opacity-40 mt-1" />
-          </>
-        )}
+        <div className="relative w-full h-full flex items-center justify-center overflow-hidden rounded-sm">
+          {showArtwork ? (
+            <>
+              <img
+                src={activeArtUrl}
+                alt={card.title || 'Card artwork'}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="w-full h-full object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-black/10"
+              />
+            </>
+          ) : (
+            <div className="flex flex-col items-center justify-center">
+              <Icon style={{ color: accentHex }} className="w-12 h-12 opacity-80" />
+              <SketchDivider className="w-24 h-4 opacity-40 mt-1" />
+            </div>
+          )}
+        </div>
 
         {onFocusSection && (
           <span className="opacity-0 group-hover/art:opacity-100 transition-opacity absolute bottom-2 right-2 px-2 py-1 rounded bg-black/80 text-white text-[10px] font-medium flex items-center gap-1">
@@ -569,6 +699,195 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
             Draw / Art
           </span>
         )}
+      </div>
+    );
+  };
+
+  const renderModularBlocks = (blocks: CardFreeformBlock[], maxItems = 6) => {
+    const visible = blocks.filter((b) => b.kind === 'divider' || b.label.trim() || b.value.trim());
+    if (visible.length === 0) return null;
+    const insetStyle: React.CSSProperties = {
+      backgroundColor: palette.inset,
+      borderColor: palette.hairline,
+    };
+    return (
+      <div className="space-y-2">
+        {visible.slice(0, maxItems).map((blk) => {
+          if (blk.kind === 'divider') {
+            return (
+              <div key={blk.id} className="flex items-center gap-2 py-0.5">
+                <span style={{ backgroundColor: palette.hairline }} className="h-px flex-1" />
+                {blk.label && (
+                  <span
+                    style={{ color: palette.secondaryInk }}
+                    className="text-[9px] font-mono-nums uppercase tracking-widest"
+                  >
+                    {blk.label}
+                  </span>
+                )}
+                <span style={{ backgroundColor: palette.hairline }} className="h-px flex-1" />
+              </div>
+            );
+          }
+          if (blk.kind === 'rating') {
+            const score = Math.max(0, Math.min(5, Math.round(blk.numValue ?? 4)));
+            return (
+              <div
+                key={blk.id}
+                style={insetStyle}
+                className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
+              >
+                <span
+                  style={{ color: palette.secondaryInk }}
+                  className="text-[10px] font-mono-nums uppercase truncate"
+                >
+                  {blk.label || 'Rating'}
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Star
+                      key={n}
+                      className="w-3 h-3"
+                      style={{ color: accentHex }}
+                      fill={n <= score ? accentHex : 'none'}
+                    />
+                  ))}
+                </div>
+              </div>
+            );
+          }
+          if (blk.kind === 'checklist') {
+            const items = (blk.value || '')
+              .split(/\n|,/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .slice(0, 4);
+            return (
+              <div key={blk.id} style={insetStyle} className="rounded-lg border px-2.5 py-2 space-y-1">
+                {blk.label && (
+                  <p
+                    style={{ color: palette.secondaryInk }}
+                    className="text-[9.5px] font-mono-nums uppercase tracking-wider"
+                  >
+                    {blk.label}
+                  </p>
+                )}
+                <div className="space-y-0.5">
+                  {items.length === 0 ? (
+                    <p className="text-[11px] opacity-60">Add checklist lines...</p>
+                  ) : (
+                    items.map((item, i) => {
+                      const checked = item.startsWith('[x]') || item.startsWith('✓');
+                      const text = item.replace(/^(\[x\]|\[ \]|✓)\s*/i, '');
+                      return (
+                        <div key={i} className="flex items-center gap-1.5 text-[11px]">
+                          {checked ? (
+                            <CheckSquare className="w-3 h-3 shrink-0" style={{ color: accentHex }} />
+                          ) : (
+                            <Square className="w-3 h-3 shrink-0 opacity-60" />
+                          )}
+                          <span className={checked ? 'line-through opacity-70 truncate' : 'truncate'}>
+                            {text}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            );
+          }
+          if (blk.kind === 'tags') {
+            const tagList = (blk.value || '')
+              .split(',')
+              .map((t) => t.trim())
+              .filter(Boolean);
+            return (
+              <div key={blk.id} style={insetStyle} className="rounded-lg border px-2.5 py-1.5 space-y-0.5">
+                {blk.label && (
+                  <p
+                    style={{ color: palette.secondaryInk }}
+                    className="text-[9.5px] font-mono-nums uppercase tracking-wider"
+                  >
+                    {blk.label}
+                  </p>
+                )}
+                <p className="text-[11px] font-mono-nums truncate" style={{ color: accentHex }}>
+                  {tagList.length > 0 ? tagList.join(' · ') : 'Add comma-separated tags'}
+                </p>
+              </div>
+            );
+          }
+          if (blk.kind === 'quote') {
+            return (
+              <blockquote
+                key={blk.id}
+                style={{ borderColor: accentHex, backgroundColor: palette.inset }}
+                className="rounded-lg border-l-2 px-3 py-2 text-xs italic leading-relaxed"
+              >
+                “{blk.value || 'Add quote...'}”
+                {blk.label && (
+                  <footer
+                    style={{ color: palette.secondaryInk }}
+                    className="not-italic text-[9.5px] font-mono-nums uppercase mt-1"
+                  >
+                    — {blk.label}
+                  </footer>
+                )}
+              </blockquote>
+            );
+          }
+          if (blk.kind === 'stat') {
+            const val = Math.max(0, Math.min(100, blk.numValue ?? 70));
+            return (
+              <div key={blk.id} className="space-y-1">
+                <div className="flex items-center justify-between text-[10.5px] font-mono-nums">
+                  <span style={{ color: palette.secondaryInk }}>{blk.label || 'Stat'}</span>
+                  <span className="font-semibold">{val}</span>
+                </div>
+                <div
+                  style={{ backgroundColor: palette.inset }}
+                  className="h-1.5 rounded-full overflow-hidden"
+                >
+                  <div
+                    style={{ width: `${val}%`, backgroundColor: accentHex }}
+                    className="h-full rounded-full"
+                  />
+                </div>
+              </div>
+            );
+          }
+          if (blk.kind === 'key-value') {
+            return (
+              <div
+                key={blk.id}
+                style={insetStyle}
+                className="flex items-baseline justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
+              >
+                <span
+                  style={{ color: palette.secondaryInk }}
+                  className="text-[10px] font-mono-nums uppercase shrink-0"
+                >
+                  {blk.label}
+                </span>
+                <span className="font-medium text-right truncate">{blk.value || '—'}</span>
+              </div>
+            );
+          }
+          return (
+            <div key={blk.id} style={insetStyle} className="rounded-lg border px-3 py-2 space-y-0.5">
+              {blk.label && (
+                <p
+                  style={{ color: palette.secondaryInk }}
+                  className="text-[9.5px] font-mono-nums uppercase tracking-wider"
+                >
+                  {blk.label}
+                </p>
+              )}
+              <p className="text-xs leading-relaxed line-clamp-3">{blk.value || '—'}</p>
+            </div>
+          );
+        })}
       </div>
     );
   };
@@ -599,6 +918,20 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
           <Pencil className="w-3 h-3" />
         </button>
       )}
+      {onDuplicateClick && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDuplicateClick();
+          }}
+          title="Duplicate card"
+          aria-label="Duplicate card"
+          className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md bg-black/70 text-white/90 hover:text-[var(--ink-warm)] transition-all"
+        >
+          <Copy className="w-3 h-3" />
+        </button>
+      )}
       {onDeleteClick && (
         <button
           type="button"
@@ -627,8 +960,15 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
 
     return (
       <div
-        style={{ backgroundColor: palette.surface, color: '#FAF8F2' }}
-        className="relative h-full min-h-[526px] rounded-[14px] overflow-hidden flex flex-col justify-between"
+        style={{
+          background: cardBgCss,
+          color: '#FAF8F2',
+          borderRadius: `${innerRadiusPx}px`,
+          borderColor: palette.hairline,
+          borderStyle: borderStyleCss,
+          borderWidth: borderWidthCss,
+        }}
+        className={`relative h-full min-h-[526px] overflow-hidden flex flex-col justify-between ${alignClass}`}
       >
         {showArtwork ? (
           <img
@@ -691,7 +1031,7 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
                   style={{ color: accentHex }}
                   className="text-[9px] font-mono-nums uppercase tracking-[0.22em]"
                 >
-                  {TYPE_LABELS[card.cardType]}
+                  {displayTypeBadge}
                 </p>
               )}
               <h3 className={`${fontClass} text-2xl font-semibold text-white leading-tight truncate`}>
@@ -709,7 +1049,7 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
                   <span>{f.value || '—'}</span>
                 </p>
               ))}
-              {card.notes && (
+              {showSummaryNotes && card.notes && (
                 <p className="text-[11px] font-ui text-white/75 line-clamp-2 pt-0.5 leading-snug">
                   {card.notes}
                 </p>
@@ -746,9 +1086,12 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
     }
 
     const baseCardStyle: React.CSSProperties = {
-      backgroundColor: palette.surface,
+      background: cardBgCss,
       color: palette.ink,
       borderColor: palette.hairline,
+      borderRadius: `${innerRadiusPx}px`,
+      borderStyle: borderStyleCss,
+      borderWidth: borderWidthCss,
     };
 
     const insetStyle: React.CSSProperties = {
@@ -756,24 +1099,32 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
       borderColor: palette.hairline,
     };
 
+    const extraBlocks = (card.customBlocks || []).filter(
+      (b) => b.kind === 'divider' || b.label.trim() || b.value.trim()
+    );
+
     // Unbound Freeform Template — renders dynamic customBlocks in any order
     if (template === 'freeform') {
-      const blocks = card.customBlocks && card.customBlocks.length > 0
-        ? card.customBlocks
-        : [
-            {
-              id: 'ff-default-1',
-              kind: 'paragraph' as const,
-              label: 'Field Notes',
-              value: card.notes || 'Add paragraphs, quotes, stat bars, or key/value rows freely.',
-            },
-          ];
+      const blocks =
+        extraBlocks.length > 0
+          ? extraBlocks
+          : [
+              {
+                id: 'ff-default-1',
+                kind: 'paragraph' as const,
+                label: 'Field Notes',
+                value:
+                  card.notes ||
+                  'Add paragraphs, quotes, stat bars, ratings, checklists, tags, or key/value rows freely.',
+              },
+            ];
 
       return (
         <div
           style={baseCardStyle}
-          className="relative h-full min-h-[526px] flex flex-col justify-between gap-3 p-5 rounded-[14px] border overflow-hidden"
+          className={`relative h-full min-h-[526px] flex flex-col justify-between gap-3 p-5 overflow-hidden ${alignClass}`}
         >
+          <CardTextureOverlay texture={card.cardTexture} isLight={palette.isLight} />
           <CardFrameOverlay frameStyle={frameStyle} accentHex={accentHex} />
 
           <div className="relative z-20 pt-7 space-y-3 flex-1 flex flex-col min-h-0">
@@ -787,13 +1138,13 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
               style={{ borderColor: palette.hairline }}
               className="border-b pb-2.5 flex items-start justify-between gap-2"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 {showHeaderBadge && (
                   <p
                     style={{ color: palette.secondaryInk }}
                     className="text-[9.5px] font-mono-nums uppercase tracking-[0.2em]"
                   >
-                    {TYPE_LABELS[card.cardType]} · {displayCode}
+                    {displayTypeBadge} · {displayCode}
                   </p>
                 )}
                 <h3 className={`${fontClass} text-xl font-semibold leading-tight truncate mt-0.5`}>
@@ -818,82 +1169,8 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
             )}
 
             {/* Dynamic Freeform Blocks */}
-            <div className="space-y-2 flex-1 overflow-y-auto pr-0.5">
-              {blocks.slice(0, 6).map((blk) => {
-                if (blk.kind === 'quote') {
-                  return (
-                    <blockquote
-                      key={blk.id}
-                      style={{ borderColor: accentHex, backgroundColor: palette.inset }}
-                      className="rounded-lg border-l-2 px-3 py-2 text-xs italic leading-relaxed"
-                    >
-                      “{blk.value || 'Add quote...'}”
-                      {blk.label && (
-                        <footer
-                          style={{ color: palette.secondaryInk }}
-                          className="not-italic text-[9.5px] font-mono-nums uppercase mt-1"
-                        >
-                          — {blk.label}
-                        </footer>
-                      )}
-                    </blockquote>
-                  );
-                }
-                if (blk.kind === 'stat') {
-                  const val = Math.max(0, Math.min(100, blk.numValue ?? 70));
-                  return (
-                    <div key={blk.id} className="space-y-1">
-                      <div className="flex items-center justify-between text-[10.5px] font-mono-nums">
-                        <span style={{ color: palette.secondaryInk }}>{blk.label || 'Stat'}</span>
-                        <span className="font-semibold">{val}</span>
-                      </div>
-                      <div
-                        style={{ backgroundColor: palette.inset }}
-                        className="h-1.5 rounded-full overflow-hidden"
-                      >
-                        <div
-                          style={{ width: `${val}%`, backgroundColor: accentHex }}
-                          className="h-full rounded-full"
-                        />
-                      </div>
-                    </div>
-                  );
-                }
-                if (blk.kind === 'key-value') {
-                  return (
-                    <div
-                      key={blk.id}
-                      style={insetStyle}
-                      className="flex items-baseline justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
-                    >
-                      <span
-                        style={{ color: palette.secondaryInk }}
-                        className="text-[10px] font-mono-nums uppercase shrink-0"
-                      >
-                        {blk.label}
-                      </span>
-                      <span className="font-medium text-right truncate">{blk.value || '—'}</span>
-                    </div>
-                  );
-                }
-                return (
-                  <div
-                    key={blk.id}
-                    style={insetStyle}
-                    className="rounded-lg border px-3 py-2 space-y-0.5"
-                  >
-                    {blk.label && (
-                      <p
-                        style={{ color: palette.secondaryInk }}
-                        className="text-[9.5px] font-mono-nums uppercase tracking-wider"
-                      >
-                        {blk.label}
-                      </p>
-                    )}
-                    <p className="text-xs leading-relaxed line-clamp-3">{blk.value || '—'}</p>
-                  </div>
-                );
-              })}
+            <div className="flex-1 overflow-y-auto pr-0.5">
+              {renderModularBlocks(blocks, 8)}
             </div>
 
             {card.showRadarChart && (card.stats?.length || 0) >= 3 && (
@@ -941,8 +1218,9 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
       return (
         <div
           style={baseCardStyle}
-          className="relative h-full min-h-[526px] flex flex-col justify-between gap-3 p-5 rounded-[14px] border overflow-hidden"
+          className={`relative h-full min-h-[526px] flex flex-col justify-between gap-3 p-5 overflow-hidden ${alignClass}`}
         >
+          <CardTextureOverlay texture={card.cardTexture} isLight={palette.isLight} />
           <CardFrameOverlay frameStyle={frameStyle} accentHex={accentHex} />
 
           <div
@@ -955,13 +1233,13 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
             style={{ borderColor: palette.hairline }}
             className="relative z-20 pt-7 border-b pb-2.5 flex items-start justify-between gap-2"
           >
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               {showHeaderBadge && (
                 <p
                   style={{ color: palette.secondaryInk }}
                   className="text-[9.5px] font-mono-nums tracking-[0.2em] uppercase"
                 >
-                  {TYPE_LABELS[card.cardType]} · {displayCode}
+                  {displayTypeBadge} · {displayCode}
                 </p>
               )}
               <h3 className={`${fontClass} text-xl font-semibold truncate mt-0.5`}>
@@ -1068,12 +1346,18 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
             </div>
           </div>
 
-          <p
-            style={{ color: palette.secondaryInk }}
-            className="relative z-20 text-xs line-clamp-3 leading-relaxed"
-          >
-            {card.notes || 'Flip card for inventory, equipment, and deeper lore notes.'}
-          </p>
+          {showSummaryNotes && (
+            <p
+              style={{ color: palette.secondaryInk }}
+              className="relative z-20 text-xs line-clamp-3 leading-relaxed"
+            >
+              {card.notes || 'Flip card for inventory, equipment, and deeper lore notes.'}
+            </p>
+          )}
+
+          {extraBlocks.length > 0 && (
+            <div className="relative z-20">{renderModularBlocks(extraBlocks, 3)}</div>
+          )}
 
           {showTraitsRow && (
             <div
@@ -1110,8 +1394,9 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
       return (
         <div
           style={baseCardStyle}
-          className="relative h-full min-h-[526px] flex flex-col justify-between gap-3 p-5 rounded-[14px] border overflow-hidden"
+          className={`relative h-full min-h-[526px] flex flex-col justify-between gap-3 p-5 overflow-hidden ${alignClass}`}
         >
+          <CardTextureOverlay texture={card.cardTexture} isLight={palette.isLight} />
           <CardFrameOverlay frameStyle={frameStyle} accentHex={accentHex} />
 
           <div className="relative z-20 pt-7 grid grid-cols-12 gap-3.5 flex-1 items-stretch">
@@ -1128,7 +1413,7 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
                     style={{ color: palette.secondaryInk }}
                     className="text-center text-[10px] font-mono-nums uppercase tracking-wider"
                   >
-                    {TYPE_LABELS[card.cardType]} · {displayCode}
+                    {displayTypeBadge} · {displayCode}
                   </p>
                 )}
               </div>
@@ -1168,6 +1453,7 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
                     </div>
                   </div>
                 ))}
+                {extraBlocks.length > 0 && renderModularBlocks(extraBlocks, 2)}
               </div>
             </div>
           </div>
@@ -1206,8 +1492,9 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
       return (
         <div
           style={baseCardStyle}
-          className="relative h-full min-h-[526px] flex flex-col justify-between gap-3 p-5 rounded-[14px] border overflow-hidden"
+          className={`relative h-full min-h-[526px] flex flex-col justify-between gap-3 p-5 overflow-hidden ${alignClass}`}
         >
+          <CardTextureOverlay texture={card.cardTexture} isLight={palette.isLight} />
           <CardFrameOverlay frameStyle={frameStyle} accentHex={accentHex} />
 
           <div className="relative z-20 pt-6 space-y-2.5">
@@ -1260,6 +1547,7 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
                 </div>
               );
             })}
+            {extraBlocks.length > 0 && renderModularBlocks(extraBlocks, 2)}
           </div>
 
           {showTraitsRow && (
@@ -1283,12 +1571,15 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
         style={{
           ...baseCardStyle,
           background:
-            card.paperTone && card.paperTone !== 'theme'
+            card.bgMode === 'gradient'
+              ? cardBgCss
+              : card.paperTone && card.paperTone !== 'theme'
               ? palette.surface
               : `radial-gradient(circle at 20% 0%, ${accentHex}1f, transparent 55%), var(--bg-surface)`,
         }}
-        className="relative rounded-[14px] border p-5 flex flex-col justify-between gap-3 h-full min-h-[526px] overflow-hidden"
+        className={`relative p-5 flex flex-col justify-between gap-3 h-full min-h-[526px] overflow-hidden ${alignClass}`}
       >
+        <CardTextureOverlay texture={card.cardTexture} isLight={palette.isLight} />
         <CardFrameOverlay frameStyle={frameStyle} accentHex={accentHex} />
 
         <div
@@ -1316,7 +1607,7 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
                   style={{ backgroundColor: `${accentHex}2a`, color: accentHex }}
                   className="px-1.5 py-0.5 rounded text-[9px] font-mono-nums font-bold tracking-wider uppercase shrink-0"
                 >
-                  {TYPE_LABELS[card.cardType]}
+                  {displayTypeBadge}
                 </span>
               )}
               <h3 className={`${fontClass} text-xl font-semibold truncate`}>
@@ -1384,7 +1675,7 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
                 </div>
                 <span className="font-mono-nums text-sm font-bold">{st.value}</span>
               </div>
-              {sIdx === 0 && (
+              {sIdx === 0 && showSummaryNotes && (
                 <p
                   style={{ color: palette.secondaryInk }}
                   className="text-xs leading-relaxed line-clamp-3"
@@ -1394,6 +1685,7 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
               )}
             </div>
           ))}
+          {extraBlocks.length > 0 && renderModularBlocks(extraBlocks, 3)}
         </div>
 
         {showTraitsRow && (
@@ -1430,12 +1722,16 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
           }
         }}
         style={{
-          backgroundColor: palette.surface,
+          background: cardBgCss,
           color: palette.ink,
           borderColor: palette.hairline,
+          borderRadius: `${innerRadiusPx}px`,
+          borderStyle: borderStyleCss,
+          borderWidth: borderWidthCss,
         }}
-        className="relative h-full min-h-[526px] rounded-[14px] border p-5 flex flex-col justify-between gap-3 overflow-hidden"
+        className={`relative h-full min-h-[526px] p-5 flex flex-col justify-between gap-3 overflow-hidden ${alignClass}`}
       >
+        <CardTextureOverlay texture={card.cardTexture} isLight={palette.isLight} />
         <CardFrameOverlay frameStyle={frameStyle} accentHex={accentHex} />
 
         <div className="relative z-20 pt-7 space-y-3 flex-1 overflow-hidden flex flex-col">
@@ -1526,9 +1822,13 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
           style={{
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
-            background: `linear-gradient(145deg, ${accentHex}cc, ${accentHex}44 48%, ${accentHex}aa)`,
+            borderRadius: `${outerRadiusPx}px`,
+            padding: outerRimEnabled ? '7px' : '0px',
+            background: outerRimEnabled
+              ? `linear-gradient(145deg, ${accentHex}cc, ${accentHex}44 48%, ${accentHex}aa)`
+              : 'transparent',
           }}
-          className="relative w-full min-h-[540px] rounded-[20px] p-[7px] shadow-[0_20px_44px_rgba(0,0,0,0.42)] flex flex-col"
+          className="relative w-full min-h-[540px] shadow-[0_20px_44px_rgba(0,0,0,0.42)] flex flex-col"
         >
           {FloatingActions}
           <div className="flex-1 flex flex-col">{renderFrontFace()}</div>
@@ -1540,9 +1840,13 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
             transform: 'rotateY(180deg)',
-            background: `linear-gradient(145deg, ${accentHex}99, ${accentHex}33 50%, ${accentHex}88)`,
+            borderRadius: `${outerRadiusPx}px`,
+            padding: outerRimEnabled ? '7px' : '0px',
+            background: outerRimEnabled
+              ? `linear-gradient(145deg, ${accentHex}99, ${accentHex}33 50%, ${accentHex}88)`
+              : 'transparent',
           }}
-          className="absolute inset-0 w-full min-h-[540px] rounded-[20px] p-[7px] shadow-[0_20px_44px_rgba(0,0,0,0.42)] flex flex-col"
+          className="absolute inset-0 w-full min-h-[540px] shadow-[0_20px_44px_rgba(0,0,0,0.42)] flex flex-col"
         >
           {FloatingActions}
           <div className="flex-1 flex flex-col">{renderBackFace()}</div>

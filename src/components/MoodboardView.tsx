@@ -1,13 +1,18 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  BookOpen,
+  Columns,
   ExternalLink,
+  FileText,
   GitBranch,
   Image as ImageIcon,
+  LayoutGrid,
   Link2,
   Loader2,
   Maximize2,
   Palette,
+  PenTool,
   Plus,
   Quote,
   RotateCcw,
@@ -15,13 +20,26 @@ import {
   Sticker,
   StickyNote,
   Trash2,
+  UserRound,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { DEFAULT_COVERS } from '../data/seedData';
-import { CustomSticker, MoodboardConnection, MoodboardItem } from '../types';
+import { loadLocalOutlineColumns, saveLocalOutlineColumns } from '../services/storageService';
+import {
+  CustomSticker,
+  MoodboardConnection,
+  MoodboardItem,
+  OutlineColumn,
+  StoryCard,
+  WritingDocument,
+} from '../types';
+import { ensureManuscriptSections } from '../utils/manuscriptUtils';
+import { sanitizeSvgMarkup } from '../utils/htmlSanitizer';
+import { CardSketchCanvas } from './CardSketchCanvas';
 import { SketchOpenNotebook } from './HandIllustrations';
+import { StoryOutlineBoard } from './StoryOutlineBoard';
 
 interface MoodboardViewProps {
   items: MoodboardItem[];
@@ -29,12 +47,17 @@ interface MoodboardViewProps {
   palette: string[];
   stickers: CustomSticker[];
   ownerId: string;
+  currentUserName?: string;
+  documents?: WritingDocument[];
+  cards?: StoryCard[];
   onAddItem: (item: MoodboardItem) => void;
   onUpdateItem: (item: MoodboardItem) => void;
   onDeleteItem: (id: string) => void;
   onAddConnection: (conn: MoodboardConnection) => void;
   onDeleteConnection: (id: string) => void;
   onUpdatePalette: (palette: string[]) => void;
+  onOpenManuscriptSection?: (docId: string, sectionId?: string) => void;
+  onOpenWikiCard?: (cardId: string) => void;
 }
 
 interface DragState {
@@ -60,13 +83,28 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
   palette,
   stickers,
   ownerId,
+  currentUserName = 'You',
+  documents = [],
+  cards = [],
   onAddItem,
   onUpdateItem,
   onDeleteItem,
   onAddConnection,
   onDeleteConnection,
   onUpdatePalette,
+  onOpenManuscriptSection,
+  onOpenWikiCard,
 }) => {
+  const [boardViewMode, setBoardViewMode] = useState<'outline' | 'canvas'>('outline');
+  const [outlineColumns, setOutlineColumns] = useState<OutlineColumn[]>(() =>
+    loadLocalOutlineColumns()
+  );
+
+  const handleUpdateOutlineColumns = (next: OutlineColumn[]) => {
+    setOutlineColumns(next);
+    saveLocalOutlineColumns(next);
+  };
+
   const [showColors, setShowColors] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
   const [newSwatch, setNewSwatch] = useState('#D4A359');
@@ -79,6 +117,17 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
   const [pinError, setPinError] = useState('');
   const [copiedShare, setCopiedShare] = useState(false);
 
+  // Story Canvas: Handwritten Sketch & Direct Manuscript / Wiki Linking
+  const [showSketchModal, setShowSketchModal] = useState(false);
+  const [sketchTitle, setSketchTitle] = useState('');
+  const [sketchDataUrl, setSketchDataUrl] = useState('');
+  const [sketchLinkDocId, setSketchLinkDocId] = useState('');
+  const [sketchLinkSectionId, setSketchLinkSectionId] = useState('');
+  const [showStoryLinkModal, setShowStoryLinkModal] = useState(false);
+  const [storyLinkTab, setStoryLinkTab] = useState<'manuscript' | 'wiki'>('manuscript');
+  const [linkingItemId, setLinkingItemId] = useState<string | null>(null);
+  const [connectLabelDraft, setConnectLabelDraft] = useState('');
+
   // Freeform spatial canvas state
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -90,13 +139,44 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
   const [resizeState, setResizeState] = useState<ResizeState | null>(null);
   const [activeZId, setActiveZId] = useState<string | null>(null);
 
-  // Connect pins mode
+  // Connect pins mode (Thought Trees)
   const [connectMode, setConnectMode] = useState(false);
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
 
   // Bottom quick "Text box" dock (Sketch 7)
   const [quickNote, setQuickNote] = useState('');
   const [quickType, setQuickType] = useState<'note' | 'quote'>('note');
+
+  const manuscriptIndex = useMemo(() => {
+    return documents.map((doc) => ({
+      doc,
+      sections: ensureManuscriptSections(doc),
+    }));
+  }, [documents]);
+
+  const linkingItem = useMemo(
+    () => (linkingItemId ? items.find((it) => it.id === linkingItemId) || null : null),
+    [items, linkingItemId]
+  );
+
+  const resolveLinkedLabels = (item: MoodboardItem) => {
+    let docLabel = '';
+    if (item.linkedDocId) {
+      const entry = manuscriptIndex.find((m) => m.doc.id === item.linkedDocId);
+      if (entry) {
+        const sec = item.linkedSectionId
+          ? entry.sections.find((s) => s.id === item.linkedSectionId)
+          : undefined;
+        docLabel = sec ? `${entry.doc.title} · ${sec.title}` : entry.doc.title;
+      }
+    }
+    let cardLabel = '';
+    if (item.linkedCardId) {
+      const card = cards.find((c) => c.id === item.linkedCardId);
+      if (card) cardLabel = card.title;
+    }
+    return { docLabel, cardLabel };
+  };
 
   const getViewportSpawn = (offset = 0) => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -377,7 +457,9 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             id: `conn-${Date.now()}`,
             fromId: connectFromId,
             toId: item.id,
+            label: connectLabelDraft.trim() || undefined,
           });
+          setConnectLabelDraft('');
         }
         setConnectFromId(null);
       } else {
@@ -409,18 +491,74 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
 
   return (
     <div className="flex-1 h-full flex flex-col overflow-hidden bg-[var(--bg-canvas)] relative select-none">
-      {/* Top Bar matching Sketch 7 & Ellipsus Minimalism */}
+      {/* Top Bar matching Milanote clarity & October editorial restraint */}
       <header className="px-5 py-3 border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)]/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 z-30 shrink-0">
-        <div className="flex items-center gap-3">
-          <h1 className="font-editorial text-xl font-medium tracking-tight text-[var(--text-primary)]">
-            Moodboard
-          </h1>
-          <span className="text-xs text-[var(--text-muted)] hidden sm:inline">
-            Freeform dot canvas · Drag anywhere to arrange
-          </span>
+        <div className="flex items-center gap-4 flex-wrap">
+          <div>
+            <h1 className="font-editorial text-xl font-medium tracking-tight text-[var(--text-primary)]">
+              Story Outline &amp; Canvas
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+            <button
+              type="button"
+              onClick={() => setBoardViewMode('outline')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                boardViewMode === 'outline'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Columns className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+              Outline Board
+            </button>
+            <button
+              type="button"
+              onClick={() => setBoardViewMode('canvas')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                boardViewMode === 'canvas'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              Thought Canvas
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {boardViewMode === 'canvas' && (
+            <>
+          <button
+            onClick={() => {
+              setShowStoryLinkModal(true);
+              setShowColors(false);
+              setShowStickers(false);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--ink-warm)]/45 bg-[var(--ink-warm)]/10 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--ink-warm)] transition-colors whitespace-nowrap shrink-0"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+            <span>+ Pin Story Node</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setSketchTitle('');
+              setSketchDataUrl('');
+              setSketchLinkDocId(documents[0]?.id || '');
+              setSketchLinkSectionId('');
+              setShowSketchModal(true);
+              setShowColors(false);
+              setShowStickers(false);
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0"
+          >
+            <PenTool className="w-3.5 h-3.5" />
+            <span>+ Sketch Note</span>
+          </button>
+
           <button
             onClick={() => {
               setShowColors((v) => !v);
@@ -450,7 +588,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0"
           >
             <Link2 className="w-3.5 h-3.5 text-[#E60023]" />
-            <span>+ Pinterest Pin</span>
+            <span>+ Pinterest</span>
           </button>
 
           <div className="relative">
@@ -488,7 +626,10 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                         title={s.name}
                         className="p-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent-primary)] transition-colors flex items-center justify-center"
                       >
-                        <div className="w-9 h-9" dangerouslySetInnerHTML={{ __html: s.svgMarkup }} />
+                        <div
+                          className="w-9 h-9"
+                          dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(s.svgMarkup) }}
+                        />
                       </button>
                     ))}
                   </div>
@@ -511,6 +652,26 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             <GitBranch className="w-3.5 h-3.5" />
             <span>{connectMode ? (connectFromId ? 'Pick Target...' : 'Pick First Pin...') : 'Connect'}</span>
           </button>
+            </>
+          )}
+
+          {boardViewMode === 'outline' && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowColors((v) => !v);
+                setShowStickers(false);
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                showColors
+                  ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Story Palette</span>
+            </button>
+          )}
 
           <button
             onClick={() => {
@@ -581,7 +742,23 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Freeform Dot Grid Canvas */}
+      {boardViewMode === 'outline' ? (
+        <StoryOutlineBoard
+          columns={outlineColumns}
+          documents={documents}
+          currentUserName={currentUserName}
+          onChangeColumns={handleUpdateOutlineColumns}
+          onOpenManuscriptSection={onOpenManuscriptSection}
+          onOpenSketch={() => {
+            setSketchTitle('');
+            setSketchDataUrl('');
+            setSketchLinkDocId(documents[0]?.id || '');
+            setSketchLinkSectionId('');
+            setShowSketchModal(true);
+          }}
+        />
+      ) : (
+      /* Freeform Dot Grid Canvas */
       <div
         ref={canvasRef}
         data-canvas-surface="true"
@@ -597,13 +774,33 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
           isPanning ? 'cursor-grabbing' : connectMode ? 'cursor-crosshair' : 'cursor-grab'
         }`}
       >
+        {/* Thought Tree Connection Label Bar */}
+        {connectMode && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute top-4 left-4 z-20 flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--ink-warm)]/45 bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-xl text-xs"
+          >
+            <GitBranch className="w-3.5 h-3.5 text-[var(--ink-warm)] shrink-0" />
+            <span className="text-[var(--text-secondary)] whitespace-nowrap">
+              {connectFromId ? 'Now click destination card' : 'Click first card to link'}
+            </span>
+            <input
+              type="text"
+              value={connectLabelDraft}
+              onChange={(e) => setConnectLabelDraft(e.target.value)}
+              placeholder="Optional thread label (e.g., foreshadows)"
+              className="w-52 px-2 py-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
+            />
+          </div>
+        )}
+
         {/* Empty State */}
         {items.length === 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-6">
             <SketchOpenNotebook className="w-32 h-24 text-[var(--text-muted)] mb-3" />
-            <p className="font-editorial text-xl text-[var(--text-primary)]">Blank Dot Canvas</p>
+            <p className="font-editorial text-xl text-[var(--text-primary)]">Blank Story Canvas</p>
             <p className="text-xs text-[var(--text-muted)] mt-1 max-w-sm">
-              Drop a note from the bottom box, upload scene stills, or pin stickers anywhere on the grid.
+              Pin chapters, wiki cards, handwritten sketches, scene stills, or notes and thread them into Thought Trees.
             </p>
           </div>
         )}
@@ -680,6 +877,28 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                   />
                   <circle cx={x1} cy={y1} r="3.5" fill="var(--ink-warm)" opacity="0.85" />
                   <circle cx={x2} cy={y2} r="3.5" fill="var(--ink-warm)" opacity="0.85" />
+                  {conn.label && (
+                    <g transform={`translate(${midX}, ${midY - 16})`}>
+                      <rect
+                        x={-Math.max(36, conn.label.length * 3.5 + 10)}
+                        y={-10}
+                        width={Math.max(72, conn.label.length * 7 + 20)}
+                        height={20}
+                        rx={6}
+                        fill="var(--bg-surface)"
+                        stroke="var(--border-hairline)"
+                      />
+                      <text
+                        x={0}
+                        y={3.5}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fill="var(--text-secondary)"
+                      >
+                        {conn.label}
+                      </text>
+                    </g>
+                  )}
                   <g
                     onClick={(e) => {
                       e.stopPropagation();
@@ -733,7 +952,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                 >
                   <div
                     className="w-full aspect-square drop-shadow-lg"
-                    dangerouslySetInnerHTML={{ __html: item.svgMarkup }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(item.svgMarkup) }}
                   />
                   <button
                     onPointerDown={(e) => e.stopPropagation()}
@@ -785,6 +1004,8 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               );
             }
 
+            const { docLabel, cardLabel } = resolveLinkedLabels(item);
+
             return (
               <div
                 key={item.id}
@@ -809,14 +1030,14 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                 {/* Masking Tape Accent */}
                 <div className="mx-auto w-10 h-2 bg-[var(--ink-warm)]/30 rounded-b-sm" />
 
-                {item.imageUrl && (
+                {(item.drawingDataUrl || item.imageUrl) && (
                   <div className="px-2.5 pt-1.5">
                     <img
-                      src={item.imageUrl}
+                      src={item.drawingDataUrl || item.imageUrl}
                       alt={item.title}
                       draggable={false}
                       referrerPolicy="no-referrer"
-                      className="w-full rounded-lg object-cover max-h-56 pointer-events-none"
+                      className="w-full rounded-lg object-cover max-h-56 pointer-events-none border border-[var(--border-hairline)]/40"
                     />
                   </div>
                 )}
@@ -824,16 +1045,31 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                 <div className="p-3.5 space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
                     <span className="text-[10px] font-mono-nums uppercase tracking-wider text-[var(--text-muted)]">
-                      {item.itemType === 'pinterest' ? 'Pin' : item.itemType}
+                      {item.itemType === 'pinterest'
+                        ? 'Pin'
+                        : item.itemType === 'sketch'
+                        ? 'Handwritten Sketch'
+                        : item.itemType}
                     </span>
-                    <button
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={() => onDeleteItem(item.id)}
-                      className="opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:text-red-400 transition-opacity"
-                      aria-label="Delete item"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => setLinkingItemId(item.id)}
+                        className="opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:text-[var(--ink-warm)] transition-opacity"
+                        title="Link to manuscript chapter or wiki card"
+                        aria-label="Link to manuscript or wiki"
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => onDeleteItem(item.id)}
+                        className="opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:text-red-400 transition-opacity"
+                        aria-label="Delete item"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   {item.title && (
@@ -852,6 +1088,35 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                     >
                       {item.content}
                     </p>
+                  )}
+
+                  {(docLabel || cardLabel) && (
+                    <div className="pt-2 mt-1 border-t border-[var(--border-hairline)]/60 flex flex-col gap-1">
+                      {docLabel && item.linkedDocId && (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() =>
+                            onOpenManuscriptSection?.(item.linkedDocId!, item.linkedSectionId)
+                          }
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-warm)] hover:underline text-left truncate"
+                        >
+                          <FileText className="w-3 h-3 shrink-0" />
+                          <span className="truncate">Open {docLabel}</span>
+                        </button>
+                      )}
+                      {cardLabel && item.linkedCardId && (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => onOpenWikiCard?.(item.linkedCardId!)}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline text-left truncate"
+                        >
+                          <UserRound className="w-3 h-3 shrink-0" />
+                          <span className="truncate">Wiki · {cardLabel}</span>
+                        </button>
+                      )}
+                    </div>
                   )}
 
                   {item.sourceUrl && (
@@ -946,6 +1211,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
           </button>
         </form>
       </div>
+      )}
 
       {/* Add Pin / Detailed Modal */}
       <AnimatePresence>
@@ -1059,9 +1325,361 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                 disabled={resolvingPin}
                 className="w-full py-2.5 rounded-lg text-sm font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 disabled:opacity-40"
               >
-                Pin to Dot Board
+                Pin to Story Canvas
               </button>
             </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Handwritten Sketch Card Modal */}
+      <AnimatePresence>
+        {showSketchModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          >
+            <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
+                    Handwritten Note or Map Sketch
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Sketch diagrams, room layouts, or handwritten beat ideas and link them to any chapter.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSketchModal(false)}
+                  className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={sketchTitle}
+                  onChange={(e) => setSketchTitle(e.target.value)}
+                  placeholder="Sketch title (e.g., Lighthouse Floorplan)"
+                  className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
+                />
+                <select
+                  value={`${sketchLinkDocId}::${sketchLinkSectionId}`}
+                  onChange={(e) => {
+                    const [dId, sId] = e.target.value.split('::');
+                    setSketchLinkDocId(dId || '');
+                    setSketchLinkSectionId(sId || '');
+                  }}
+                  className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
+                >
+                  <option value="::">Link to manuscript chapter (optional)</option>
+                  {manuscriptIndex.map(({ doc, sections }) => (
+                    <optgroup key={doc.id} label={doc.title}>
+                      <option value={`${doc.id}::`}>{doc.title} (Whole Manuscript)</option>
+                      {sections.map((sec) => (
+                        <option key={sec.id} value={`${doc.id}::${sec.id}`}>
+                          {sec.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+
+              <CardSketchCanvas
+                value={sketchDataUrl}
+                accentHex="#D4A359"
+                onChange={(url) => setSketchDataUrl(url)}
+              />
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSketchModal(false)}
+                  className="px-3.5 py-2 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!sketchDataUrl}
+                  onClick={() => {
+                    const pos = getViewportSpawn();
+                    onAddItem({
+                      id: `mb-sk-${Date.now()}`,
+                      ownerId,
+                      itemType: 'sketch',
+                      title: sketchTitle.trim() || 'Handwritten Sketch',
+                      content: '',
+                      drawingDataUrl: sketchDataUrl,
+                      linkedDocId: sketchLinkDocId || undefined,
+                      linkedSectionId: sketchLinkSectionId || undefined,
+                      x: pos.x,
+                      y: pos.y,
+                      width: 270,
+                      rotation: Number(((Math.random() - 0.5) * 2.5).toFixed(1)),
+                      createdAt: Date.now(),
+                    });
+                    setShowSketchModal(false);
+                  }}
+                  className="px-4 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] disabled:opacity-40"
+                >
+                  Pin Sketch to Canvas
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Pin Manuscript Chapter / Wiki Card Modal */}
+      <AnimatePresence>
+        {showStoryLinkModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          >
+            <div className="w-full max-w-lg max-h-[84vh] flex flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden shadow-2xl">
+              <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between">
+                <div>
+                  <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
+                    Pin Story Node to Canvas
+                  </h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Every pinned chapter or wiki card stays linked directly to your manuscript.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowStoryLinkModal(false)}
+                  className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="px-5 pt-3 flex items-center gap-2 border-b border-[var(--border-hairline)] pb-2">
+                <button
+                  type="button"
+                  onClick={() => setStoryLinkTab('manuscript')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    storyLinkTab === 'manuscript'
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Manuscript Chapters & Scenes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStoryLinkTab('wiki')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    storyLinkTab === 'wiki'
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Characters & World Wiki
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-3">
+                {storyLinkTab === 'manuscript' ? (
+                  manuscriptIndex.map(({ doc, sections }) => (
+                    <div
+                      key={doc.id}
+                      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/50 p-3 space-y-2"
+                    >
+                      <p className="font-editorial text-sm font-medium text-[var(--text-primary)]">
+                        {doc.title}
+                      </p>
+                      <div className="space-y-1.5">
+                        {sections.map((sec) => (
+                          <button
+                            key={sec.id}
+                            type="button"
+                            onClick={() => {
+                              const pos = getViewportSpawn();
+                              onAddItem({
+                                id: `mb-sec-${Date.now()}`,
+                                ownerId,
+                                itemType: 'note',
+                                title: sec.title,
+                                content:
+                                  sec.summary ||
+                                  sec.contentHtml.replace(/<[^>]+>/g, ' ').trim().slice(0, 140),
+                                linkedDocId: doc.id,
+                                linkedSectionId: sec.id,
+                                x: pos.x,
+                                y: pos.y,
+                                width: 255,
+                                rotation: Number(((Math.random() - 0.5) * 2).toFixed(1)),
+                                createdAt: Date.now(),
+                              });
+                              setShowStoryLinkModal(false);
+                            }}
+                            className="w-full text-left px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--ink-warm)] transition-colors flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium text-[var(--text-primary)] truncate">
+                                {sec.title}
+                              </p>
+                              <p className="text-[11px] text-[var(--text-muted)] capitalize">
+                                {sec.kind} · {sec.wordCount} words
+                              </p>
+                            </div>
+                            <Plus className="w-3.5 h-3.5 text-[var(--ink-warm)] shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {cards.map((card) => (
+                      <button
+                        key={card.id}
+                        type="button"
+                        onClick={() => {
+                          const pos = getViewportSpawn();
+                          onAddItem({
+                            id: `mb-card-${Date.now()}`,
+                            ownerId,
+                            itemType: card.imageUrl ? 'image' : 'note',
+                            title: card.title,
+                            content: card.notes?.slice(0, 140) || card.subtitle,
+                            imageUrl: card.imageUrl,
+                            linkedCardId: card.id,
+                            x: pos.x,
+                            y: pos.y,
+                            width: 245,
+                            rotation: Number(((Math.random() - 0.5) * 2.5).toFixed(1)),
+                            createdAt: Date.now(),
+                          });
+                          setShowStoryLinkModal(false);
+                        }}
+                        className="text-left p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/50 hover:border-[var(--ink-warm)] transition-colors flex items-center gap-2.5"
+                      >
+                        {card.imageUrl && (
+                          <img
+                            src={card.imageUrl}
+                            alt={card.title}
+                            referrerPolicy="no-referrer"
+                            className="w-10 h-10 rounded-lg object-cover shrink-0 border border-[var(--border-hairline)]"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-[var(--text-primary)] truncate">
+                            {card.title}
+                          </p>
+                          <p className="text-[11px] text-[var(--text-muted)] truncate">
+                            {card.subtitle}
+                          </p>
+                        </div>
+                        <Plus className="w-3.5 h-3.5 text-[var(--ink-warm)] shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Link Existing Card to Manuscript / Wiki Modal */}
+      <AnimatePresence>
+        {linkingItem && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <h3 className="font-editorial text-lg font-medium text-[var(--text-primary)]">
+                  Link "{linkingItem.title}"
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setLinkingItemId(null)}
+                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    Linked Manuscript Chapter
+                  </label>
+                  <select
+                    value={`${linkingItem.linkedDocId || ''}::${linkingItem.linkedSectionId || ''}`}
+                    onChange={(e) => {
+                      const [dId, sId] = e.target.value.split('::');
+                      onUpdateItem({
+                        ...linkingItem,
+                        linkedDocId: dId || undefined,
+                        linkedSectionId: sId || undefined,
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="::">None</option>
+                    {manuscriptIndex.map(({ doc, sections }) => (
+                      <optgroup key={doc.id} label={doc.title}>
+                        <option value={`${doc.id}::`}>{doc.title} (Manuscript)</option>
+                        {sections.map((sec) => (
+                          <option key={sec.id} value={`${doc.id}::${sec.id}`}>
+                            {sec.title}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    Linked Story Wiki Card
+                  </label>
+                  <select
+                    value={linkingItem.linkedCardId || ''}
+                    onChange={(e) =>
+                      onUpdateItem({
+                        ...linkingItem,
+                        linkedCardId: e.target.value || undefined,
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
+                  >
+                    <option value="">None</option>
+                    {cards.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title} · {c.subtitle}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setLinkingItemId(null)}
+                className="w-full py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
+              >
+                Done
+              </button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

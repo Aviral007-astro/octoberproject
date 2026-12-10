@@ -5,22 +5,28 @@ import {
   Bell,
   Bold,
   BookOpen,
+  Calendar,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
   Cloud,
   CloudOff,
+  Columns,
   Copy,
   Download,
   EyeOff,
+  FileText,
+  FolderOpen,
   GitBranch,
+  GripVertical,
   Highlighter,
   History,
   Hourglass,
   Image as ImageIcon,
   Indent,
   Italic,
+  LampDesk,
   LayoutGrid,
   Link2,
   ListTree,
@@ -37,6 +43,7 @@ import {
   Plus,
   Quote,
   Redo2,
+  Scissors,
   Search,
   Send,
   Settings,
@@ -57,20 +64,44 @@ import {
 import { DEFAULT_COVERS } from '../data/seedData';
 import { countWordsFromHtml } from '../services/storageService';
 import {
+  BetaReaderInvite,
+  CustomFontAsset,
   CustomSticker,
+  CutParagraphItem,
+  DictionaryEntry,
   DocumentChatMessage,
   DocumentComment,
   DocumentDraft,
   DocumentVersion,
+  ManuscriptSection,
+  ManuscriptSectionKind,
   MoodboardItem,
   NotebookCustomization,
   StickerPlacement,
   StoryCard,
+  TimelineEvent,
+  WikiCategory,
   WritingDocument,
   WritingMood,
+  WritingRoomConfig,
 } from '../types';
+import { analyzeTextWithDictionary } from '../utils/fontAndDictionary';
+import { escapeHtmlText, sanitizeRichHtml, sanitizeSvgMarkup } from '../utils/htmlSanitizer';
+import { exportDocumentAsDocx, exportDocumentAsEpub } from '../utils/importExportEngine';
+import { clampInviteExpiryDays, generateSecureInviteCode } from '../utils/manuscriptSyncEngine';
 import { DEFAULT_CUSTOMIZATION } from '../utils/notebookCustomizer';
+import {
+  AmbientSoundEngine,
+  DEFAULT_WRITING_ROOM,
+  compileManuscriptStats,
+  detectMentionedWikiCards,
+  ensureManuscriptSections,
+  getWritingRoomLightingStyle,
+  getWritingRoomTextureStyle,
+} from '../utils/manuscriptUtils';
+import { BetaFeedbackPane } from './BetaFeedbackPane';
 import { BookCoverStudioModal } from './BookCoverStudioModal';
+import { DraftCompareWorkbench, appendParagraphHtml } from './DraftCompareWorkbench';
 import { HardcoverBook } from './HardcoverBook';
 import {
   SketchCurlyArrow,
@@ -79,7 +110,10 @@ import {
   SketchWaxLetter,
 } from './HandIllustrations';
 import { StickerStudioModal } from './StickerStudioModal';
+import { TimelineView } from './TimelineView';
+import { WikiReferencePane } from './WikiReferencePane';
 import { WritingMusicPlayer } from './WritingMusicPlayer';
+import { WritingRoomModal } from './WritingRoomModal';
 
 type RightTool =
   | 'menu'
@@ -95,8 +129,17 @@ type RightTool =
   | 'collaborators'
   | 'chat';
 
+type SplitPaneMode =
+  | 'none'
+  | 'wiki'
+  | 'compare'
+  | 'timeline'
+  | 'reference'
+  | 'feedback';
+
 interface EditorWorkspaceProps {
   document: WritingDocument;
+  initialSectionId?: string | null;
   drafts: DocumentDraft[];
   comments: DocumentComment[];
   versions: DocumentVersion[];
@@ -104,6 +147,7 @@ interface EditorWorkspaceProps {
   stickers: CustomSticker[];
   cards: StoryCard[];
   moodboardItems: MoodboardItem[];
+  timelineEvents: TimelineEvent[];
   currentUserId: string;
   currentUserName: string;
   isOnline: boolean;
@@ -111,18 +155,47 @@ interface EditorWorkspaceProps {
   onOpenSettings: () => void;
   onOpenFlipbook: () => void;
   onUpdateDocument: (updated: WritingDocument) => void;
+  onTogglePublish?: (docId: string) => void | Promise<void>;
+  onPublishNewEdition?: (docId: string) => void | Promise<void>;
   onCreateDraft: (title: string) => void;
   onUpdateDraft: (draft: DocumentDraft) => void;
-  onAddComment: (payload: { quoteText: string; body: string; pageIndex: number }) => void;
+  onAddComment: (payload: {
+    quoteText: string;
+    body: string;
+    pageIndex: number;
+    commentKind?: 'feedback' | 'suggestion' | 'private-note';
+    suggestedText?: string;
+    isPrivate?: boolean;
+    sectionId?: string;
+    sectionTitle?: string;
+  }) => void;
+  onUpdateComment?: (comment: DocumentComment) => void;
   onReplyComment: (commentId: string, body: string) => void;
   onResolveComment: (commentId: string) => void;
   onSaveVersion: (label: string) => void;
   onRestoreVersion: (version: DocumentVersion) => void;
   onSendChat: (text: string) => void;
   onSaveCustomSticker: (sticker: CustomSticker) => void;
+  onAddCard: (card: StoryCard) => void;
+  onAddTimelineEvent: (ev: TimelineEvent) => void;
+  onUpdateTimelineEvent: (ev: TimelineEvent) => void;
+  onDeleteTimelineEvent: (id: string) => void;
+  onOpenWikiCardInStudio?: (cardId: string) => void;
+  onShareExcerptToForum?: (payload: { title: string; body: string }) => void;
   customization?: NotebookCustomization;
+  activeCustomFont?: CustomFontAsset | null;
+  customDictionary?: DictionaryEntry[];
+  onAddDictionaryWord?: (word: string, category?: DictionaryEntry['category']) => void;
   onOpenIndieStudio?: () => void;
   onOpenOctoberAi?: () => void;
+  onBookLinkShared?: (docId: string) => void;
+  onSyncRestrictedInvite?: (
+    doc: WritingDocument,
+    code: string,
+    label?: string,
+    options?: { expiresInDays?: number; role?: BetaReaderInvite['role'] }
+  ) => void;
+  onRevokeRestrictedInvite?: (code: string) => void;
 }
 
 const MOOD_OPTIONS: { id: WritingMood; label: string; hint: string }[] = [
@@ -135,6 +208,7 @@ const MOOD_OPTIONS: { id: WritingMood; label: string; hint: string }[] = [
 
 export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   document: docItem,
+  initialSectionId,
   drafts,
   comments,
   versions,
@@ -142,6 +216,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   stickers,
   cards,
   moodboardItems,
+  timelineEvents,
   currentUserId,
   currentUserName,
   isOnline,
@@ -149,22 +224,59 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   onOpenSettings,
   onOpenFlipbook,
   onUpdateDocument,
+  onTogglePublish,
+  onPublishNewEdition,
   onCreateDraft,
   onUpdateDraft,
   onAddComment,
+  onUpdateComment,
   onReplyComment,
   onResolveComment,
   onSaveVersion,
   onRestoreVersion,
   onSendChat,
   onSaveCustomSticker,
+  onAddCard,
+  onAddTimelineEvent,
+  onUpdateTimelineEvent,
+  onDeleteTimelineEvent,
+  onOpenWikiCardInStudio,
+  onShareExcerptToForum,
   customization = DEFAULT_CUSTOMIZATION,
+  activeCustomFont = null,
+  customDictionary = [],
+  onAddDictionaryWord,
   onOpenIndieStudio,
   onOpenOctoberAi,
+  onBookLinkShared,
+  onSyncRestrictedInvite,
+  onRevokeRestrictedInvite,
 }) => {
+  const sections = useMemo(() => ensureManuscriptSections(docItem), [docItem]);
+  const [activeSectionId, setActiveSectionId] = useState<string>(
+    initialSectionId && sections.some((s) => s.id === initialSectionId)
+      ? initialSectionId
+      : sections[0]?.id || ''
+  );
+  const [continuousReaderMode, setContinuousReaderMode] = useState(false);
+  const [dragSectionId, setDragSectionId] = useState<string | null>(null);
+  const [dragOverSectionId, setDragOverSectionId] = useState<string | null>(null);
+  const [showAddSectionMenu, setShowAddSectionMenu] = useState(false);
+
+  // Split-screen companion workspace
+  const [splitMode, setSplitMode] = useState<SplitPaneMode>('none');
+  const [splitPercent, setSplitPercent] = useState(56);
+  const [referenceSectionId, setReferenceSectionId] = useState<string>(
+    sections[1]?.id || sections[0]?.id || ''
+  );
+  const [focusedWikiCardId, setFocusedWikiCardId] = useState<string | null>(null);
+  const [betaPreviewMode, setBetaPreviewMode] = useState(false);
+  const [showWritingRoomModal, setShowWritingRoomModal] = useState(false);
+  const [editorToast, setEditorToast] = useState<string | null>(null);
+
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(false);
   const [quietMode, setQuietMode] = useState(false);
   const [rightTool, setRightTool] = useState<RightTool>('menu');
   const [draftsExpanded, setDraftsExpanded] = useState(true);
@@ -182,9 +294,14 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   const [musicActive, setMusicActive] = useState(false);
   const [musicLabel, setMusicLabel] = useState('Writing Music Player');
 
-  // Writing timer
+  // Variable writing sprint timer
+  const [timerMode, setTimerMode] = useState<'countdown' | 'stopwatch'>('countdown');
+  const [configuredMinutes, setConfiguredMinutes] = useState(25);
+  const [configuredSeconds, setConfiguredSeconds] = useState(0);
   const [timerSeconds, setTimerSeconds] = useState(25 * 60);
   const [timerRunning, setTimerRunning] = useState(false);
+  const [timerChime, setTimerChime] = useState(true);
+  const [timerCompleted, setTimerCompleted] = useState(false);
 
   // Formatting popovers
   const [showColorMenu, setShowColorMenu] = useState(false);
@@ -208,48 +325,354 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
 
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const ambientEngineRef = useRef<AmbientSoundEngine | null>(null);
+
+  const writingRoom: WritingRoomConfig = useMemo(
+    () => ({ ...DEFAULT_WRITING_ROOM, ...(docItem.writingRoom || {}) }),
+    [docItem.writingRoom]
+  );
+
+  const activeSection = useMemo(
+    () => sections.find((s) => s.id === activeSectionId) || sections[0],
+    [activeSectionId, sections]
+  );
 
   const activeDraft = useMemo(
     () => (activeDraftId ? drafts.find((d) => d.id === activeDraftId) || null : null),
     [activeDraftId, drafts]
   );
 
-  const activeHtml = activeDraft ? activeDraft.contentHtml : docItem.contentHtml;
-  const activeWordCount = activeDraft ? activeDraft.wordCount : docItem.wordCount;
+  const activeHtml = activeDraft
+    ? activeDraft.contentHtml
+    : activeSection
+    ? activeSection.contentHtml
+    : docItem.contentHtml;
 
-  // Sync contentEditable when switching doc/draft
+  const totalManuscriptStats = useMemo(() => compileManuscriptStats(sections), [sections]);
+  const activeWordCount = activeDraft
+    ? activeDraft.wordCount
+    : activeSection
+    ? activeSection.wordCount
+    : docItem.wordCount;
+
+  const mentionedWikiCards = useMemo(
+    () => detectMentionedWikiCards(activeHtml, cards),
+    [activeHtml, cards]
+  );
+
+  const pushToast = (msg: string) => {
+    setEditorToast(msg);
+    window.setTimeout(() => setEditorToast(null), 2400);
+  };
+
+  // Sync active section when doc or initialSectionId changes
   useEffect(() => {
-    if (editorRef.current && editorRef.current.innerHTML !== activeHtml) {
-      editorRef.current.innerHTML = activeHtml || '<p></p>';
+    if (initialSectionId && sections.some((s) => s.id === initialSectionId)) {
+      setActiveSectionId(initialSectionId);
+      setContinuousReaderMode(false);
+    } else if (!sections.some((s) => s.id === activeSectionId) && sections[0]) {
+      setActiveSectionId(sections[0].id);
     }
-  }, [docItem.id, activeDraftId]);
+  }, [docItem.id, initialSectionId]);
+
+  // Ambient Soundscape sync for this project's Writing Room
+  useEffect(() => {
+    if (!ambientEngineRef.current) {
+      ambientEngineRef.current = new AmbientSoundEngine();
+    }
+    ambientEngineRef.current.play(writingRoom.ambientSound, writingRoom.ambientVolume);
+    return () => {
+      ambientEngineRef.current?.stop();
+    };
+  }, [writingRoom.ambientSound, writingRoom.ambientVolume]);
+
+  // Keyboard shortcut: Escape exits Focus Mode or closes popovers
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && quietMode) {
+        setQuietMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [quietMode]);
+
+  // Sync contentEditable when switching doc/section/draft
+  useEffect(() => {
+    const safeActiveHtml = sanitizeRichHtml(activeHtml || '<p></p>');
+    if (editorRef.current && editorRef.current.innerHTML !== safeActiveHtml) {
+      editorRef.current.innerHTML = safeActiveHtml || '<p></p>';
+    }
+  }, [docItem.id, activeDraftId, activeSection?.id, continuousReaderMode]);
+
+  const playSprintChime = useCallback(() => {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(528, now);
+      osc.frequency.exponentialRampToValueAtTime(660, now + 0.18);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.16, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 1.15);
+      window.setTimeout(() => {
+        void ctx.close().catch(() => {});
+      }, 1300);
+    } catch {
+      // Audio playback blocked or unavailable
+    }
+  }, []);
 
   // Writing sprint timer tick
   useEffect(() => {
     if (!timerRunning) return;
     const id = window.setInterval(() => {
       setTimerSeconds((prev) => {
+        if (timerMode === 'stopwatch') {
+          return prev + 1;
+        }
         if (prev <= 1) {
           setTimerRunning(false);
+          setTimerCompleted(true);
+          if (timerChime) playSprintChime();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [timerRunning]);
+  }, [playSprintChime, timerChime, timerMode, timerRunning]);
+
+  const applyCustomDuration = (mins: number, secs: number) => {
+    const safeM = Math.max(0, Math.min(180, Math.floor(mins) || 0));
+    const safeS = Math.max(0, Math.min(59, Math.floor(secs) || 0));
+    const total = safeM * 60 + safeS;
+    setConfiguredMinutes(safeM);
+    setConfiguredSeconds(safeS);
+    setTimerRunning(false);
+    setTimerCompleted(false);
+    setTimerMode('countdown');
+    setTimerSeconds(total > 0 ? total : 60);
+    if (total === 0) setConfiguredMinutes(1);
+  };
 
   const formatTimer = (sec: number) => {
-    const m = Math.floor(sec / 60)
+    const total = Math.max(0, Math.floor(sec));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60)
       .toString()
       .padStart(2, '0');
-    const s = (sec % 60).toString().padStart(2, '0');
-    return `${m}:${s}`;
+    const s = (total % 60).toString().padStart(2, '0');
+    return h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`;
+  };
+
+  const commitSections = (nextSections: ManuscriptSection[], extraPatch?: Partial<WritingDocument>) => {
+    const compiled = compileManuscriptStats(nextSections);
+    onUpdateDocument({
+      ...docItem,
+      ...extraPatch,
+      sections: nextSections,
+      contentHtml: compiled.compiledHtml || nextSections[0]?.contentHtml || docItem.contentHtml,
+      wordCount: compiled.totalWords,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handleAddSection = (kind: ManuscriptSectionKind) => {
+    const countOfKind = sections.filter((s) => s.kind === kind).length + 1;
+    const defaultTitle =
+      kind === 'chapter'
+        ? `Chapter ${countOfKind}`
+        : kind === 'scene'
+        ? `Scene ${countOfKind}`
+        : kind === 'research'
+        ? `Research Note ${countOfKind}`
+        : `Author Note ${countOfKind}`;
+    const nextSec: ManuscriptSection = {
+      id: `sec-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      kind,
+      title: defaultTitle,
+      summary: '',
+      status: 'draft',
+      contentHtml:
+        kind === 'chapter' || kind === 'scene'
+          ? `<h1>${defaultTitle}</h1><p></p>`
+          : '<p></p>',
+      wordCount: kind === 'chapter' || kind === 'scene' ? 2 : 0,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    const nextSections = [...sections, nextSec];
+    commitSections(nextSections);
+    setActiveDraftId(null);
+    setActiveSectionId(nextSec.id);
+    setContinuousReaderMode(false);
+    setShowAddSectionMenu(false);
+    pushToast(`Added ${defaultTitle}`);
+  };
+
+  const handleDeleteSection = (secId: string) => {
+    if (sections.length <= 1) return;
+    const nextSections = sections.filter((s) => s.id !== secId);
+    commitSections(nextSections);
+    if (activeSectionId === secId && nextSections[0]) {
+      setActiveSectionId(nextSections[0].id);
+    }
+  };
+
+  const handleReorderSection = (sourceId: string, targetId: string) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    const fromIdx = sections.findIndex((s) => s.id === sourceId);
+    const toIdx = sections.findIndex((s) => s.id === targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const next = [...sections];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    commitSections(next);
+  };
+
+  const handleSaveCutting = (text: string, reason = '') => {
+    const clean = text.trim();
+    if (!clean) return;
+    const item: CutParagraphItem = {
+      id: `cut-${Date.now()}`,
+      sectionId: activeSection?.id,
+      sectionTitle: activeSection?.title || docItem.title,
+      text: clean,
+      reason: reason.trim() || undefined,
+      savedAt: Date.now(),
+    };
+    onUpdateDocument({
+      ...docItem,
+      cuttings: [item, ...(docItem.cuttings || [])],
+      updatedAt: Date.now(),
+    });
+    pushToast('Saved paragraph to Cuttings Archive');
+  };
+
+  const handleDeleteCutting = (cuttingId: string) => {
+    onUpdateDocument({
+      ...docItem,
+      cuttings: (docItem.cuttings || []).filter((c) => c.id !== cuttingId),
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handleMergeParagraphIntoCurrent = (paragraphText: string) => {
+    const nextHtml = sanitizeRichHtml(appendParagraphHtml(activeHtml, paragraphText));
+    if (editorRef.current) {
+      editorRef.current.innerHTML = nextHtml;
+    }
+    if (activeDraft) {
+      onUpdateDraft({
+        ...activeDraft,
+        contentHtml: nextHtml,
+        wordCount: countWordsFromHtml(nextHtml),
+        updatedAt: Date.now(),
+      });
+    } else if (activeSection) {
+      const nextSections = sections.map((s) =>
+        s.id === activeSection.id
+          ? { ...s, contentHtml: nextHtml, wordCount: countWordsFromHtml(nextHtml), updatedAt: Date.now() }
+          : s
+      );
+      commitSections(nextSections);
+    }
+    pushToast('Merged paragraph into current chapter');
+  };
+
+  const handleRestoreWholeHtml = (html: string, label: string) => {
+    const safeHtml = sanitizeRichHtml(html);
+    if (editorRef.current) {
+      editorRef.current.innerHTML = safeHtml;
+    }
+    if (activeDraft) {
+      onUpdateDraft({
+        ...activeDraft,
+        contentHtml: safeHtml,
+        wordCount: countWordsFromHtml(safeHtml),
+        updatedAt: Date.now(),
+      });
+    } else if (activeSection) {
+      const nextSections = sections.map((s) =>
+        s.id === activeSection.id
+          ? { ...s, contentHtml: safeHtml, wordCount: countWordsFromHtml(safeHtml), updatedAt: Date.now() }
+          : s
+      );
+      commitSections(nextSections);
+    }
+    pushToast(`Restored "${label}"`);
+  };
+
+  const handleAcceptSuggestion = (comment: DocumentComment) => {
+    if (!comment.suggestedText) return;
+    let nextHtml = activeHtml;
+    if (comment.quoteText && nextHtml.includes(comment.quoteText)) {
+      handleSaveCutting(comment.quoteText, `Replaced by accepted suggestion from ${comment.authorName}`);
+      nextHtml = nextHtml.replace(comment.quoteText, escapeHtmlText(comment.suggestedText));
+    } else {
+      nextHtml = appendParagraphHtml(nextHtml, comment.suggestedText);
+    }
+    const safeNextHtml = sanitizeRichHtml(nextHtml);
+    if (editorRef.current) {
+      editorRef.current.innerHTML = safeNextHtml;
+    }
+    nextHtml = safeNextHtml;
+    if (activeSection && !activeDraft) {
+      const nextSections = sections.map((s) =>
+        s.id === activeSection.id
+          ? { ...s, contentHtml: nextHtml, wordCount: countWordsFromHtml(nextHtml), updatedAt: Date.now() }
+          : s
+      );
+      commitSections(nextSections);
+    } else if (activeDraft) {
+      onUpdateDraft({
+        ...activeDraft,
+        contentHtml: nextHtml,
+        wordCount: countWordsFromHtml(nextHtml),
+        updatedAt: Date.now(),
+      });
+    }
+    onUpdateComment?.({
+      ...comment,
+      suggestionStatus: 'accepted',
+      resolved: true,
+      updatedAt: Date.now(),
+    });
+    pushToast('Accepted suggestion — original line kept in Cuttings');
+  };
+
+  const handleStartSplitResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    const onMove = (ev: PointerEvent) => {
+      const pct = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+      setSplitPercent(Math.max(34, Math.min(72, Math.round(pct))));
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   };
 
   const handleContentInput = () => {
-    if (!editorRef.current) return;
-    const html = editorRef.current.innerHTML;
+    if (!editorRef.current || betaPreviewMode) return;
+    const html = sanitizeRichHtml(editorRef.current.innerHTML);
     const wc = countWordsFromHtml(html);
     if (activeDraft) {
       onUpdateDraft({
@@ -258,6 +681,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         wordCount: wc,
         updatedAt: Date.now(),
       });
+    } else if (activeSection) {
+      const nextSections = sections.map((s) =>
+        s.id === activeSection.id
+          ? { ...s, contentHtml: html, wordCount: wc, updatedAt: Date.now() }
+          : s
+      );
+      commitSections(nextSections);
     } else {
       onUpdateDocument({
         ...docItem,
@@ -277,7 +707,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   const handleInsertSpoiler = () => {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed) return;
-    const text = sel.toString();
+    const text = escapeHtmlText(sel.toString());
     const span = `<span class="october-spoiler" data-revealed="false" title="Click to reveal spoiler">${text}</span>`;
     window.document.execCommand('insertHTML', false, span);
     handleContentInput();
@@ -382,30 +812,18 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     return matches;
   }, [activeHtml]);
 
-  // Spell & Readability insights
-  const spellInsights = useMemo(() => {
-    const plain = activeHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    const words = plain ? plain.split(' ') : [];
-    const repeated: string[] = [];
-    for (let i = 1; i < words.length; i++) {
-      if (words[i].toLowerCase() === words[i - 1].toLowerCase() && words[i].length > 2) {
-        repeated.push(words[i]);
-      }
-    }
-    const sentences = plain.split(/[.!?]+/).filter((s) => s.trim().length > 0);
-    const avgSentenceLen = sentences.length > 0 ? Math.round(words.length / sentences.length) : 0;
-    return {
-      sentencesCount: sentences.length,
-      avgSentenceLen,
-      repeatedWords: Array.from(new Set(repeated)).slice(0, 6),
-    };
-  }, [activeHtml]);
+  // Spell, Readability & Custom Dictionary insights
+  const spellInsights = useMemo(
+    () => analyzeTextWithDictionary(activeHtml, customDictionary, cards),
+    [activeHtml, customDictionary, cards]
+  );
 
   const handleReplaceAll = () => {
     if (!findQuery) return;
     const flags = matchCase ? 'g' : 'gi';
     const escaped = findQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const nextHtml = activeHtml.replace(new RegExp(escaped, flags), replaceQuery);
+    const safeReplacement = escapeHtmlText(replaceQuery);
+    const nextHtml = sanitizeRichHtml(activeHtml.replace(new RegExp(escaped, flags), safeReplacement));
     if (editorRef.current) {
       editorRef.current.innerHTML = nextHtml;
     }
@@ -456,8 +874,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   };
 
   const copyShareUrl = () => {
-    const url = `${window.location.origin}/?doc=${encodeURIComponent(docItem.id)}&circle=1`;
+    const base = `${window.location.origin}/book/${encodeURIComponent(docItem.slug || docItem.id)}`;
+    const url =
+      docItem.publication?.visibility === 'restricted-link' && docItem.publication.restrictedCode
+        ? `${base}?code=${encodeURIComponent(docItem.publication.restrictedCode)}`
+        : base;
     void navigator.clipboard?.writeText(url);
+    onBookLinkShared?.(docItem.id);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 1800);
   };
@@ -474,6 +897,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
   const showLeft = leftOpen && !quietMode;
   const showRight = rightOpen && !quietMode;
+  const showSplit = splitMode !== 'none' && !quietMode;
+
+  const roomLighting = getWritingRoomLightingStyle(writingRoom.lighting);
+  const roomTextureStyle = getWritingRoomTextureStyle(writingRoom.paperTexture);
 
   const measureClass =
     customization.measureWidth === 'narrow'
@@ -483,27 +910,41 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       : 'max-w-[68ch]';
 
   const typoClass =
-    customization.typography === 'typewriter'
+    writingRoom.typography === 'typewriter' || customization.typography === 'typewriter'
       ? 'font-mono-nums'
-      : customization.typography === 'sans'
+      : writingRoom.typography === 'sans' || customization.typography === 'sans'
       ? 'font-ui'
+      : writingRoom.typography === 'garamond'
+      ? 'font-engraved'
       : 'font-editorial';
+
+  const elevationClass =
+    customization.paperElevation === 'lifted'
+      ? 'shadow-2xl'
+      : customization.paperElevation === 'flat'
+      ? 'shadow-none'
+      : 'shadow-sm';
 
   const sheetSurfaceClass =
     customization.layoutMode === 'sheet'
-      ? 'bg-[var(--paper-surface)]/90 border border-[var(--border-hairline)]/55 p-8 sm:p-12 shadow-sm'
+      ? `bg-[var(--paper-surface)]/92 border border-[var(--border-hairline)]/55 p-8 sm:p-12 ${elevationClass}`
       : customization.layoutMode === 'folio'
-      ? 'bg-[var(--paper-surface)] border border-[var(--border-hairline)] p-8 sm:p-12 shadow-xl'
+      ? `bg-[var(--paper-surface)] border border-[var(--border-hairline)] p-8 sm:p-12 ${
+          customization.paperElevation === 'flat' ? 'shadow-none' : 'shadow-2xl'
+        }`
       : docItem.mood === 'zine'
       ? 'border border-[var(--ink-warm)]/35 p-6 sm:p-10'
-      : 'px-2 sm:px-6 py-4 sm:py-8';
+      : 'px-4 sm:px-8 py-6 sm:py-9';
+
+  const storySections = sections.filter((s) => s.kind === 'chapter' || s.kind === 'scene');
+  const researchSections = sections.filter((s) => s.kind === 'research' || s.kind === 'note');
 
   return (
     <div className="flex-1 h-full flex overflow-hidden relative">
-      {/* LEFT DOCUMENT SIDEBAR (Quiet & Seamless) */}
+      {/* LEFT MANUSCRIPT BINDER (Scrivener-grade, Sketch-clean) */}
       {showLeft && (
-        <aside className="w-[236px] shrink-0 h-full border-r border-[var(--border-hairline)]/35 bg-[var(--bg-sidebar)]/80 flex flex-col justify-between">
-          <div className="p-3 space-y-4 overflow-y-auto">
+        <aside className="w-[248px] shrink-0 h-full border-r border-[var(--border-hairline)]/35 bg-[var(--bg-sidebar)]/85 flex flex-col justify-between">
+          <div className="p-3 space-y-3.5 overflow-y-auto flex-1">
             {/* Top row: <- Notebook, Sync, Music, Cards/Moodboard */}
             <div className="flex items-center justify-between gap-1">
               <button
@@ -531,13 +972,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   }`}
                 >
                   <Music className="w-3.5 h-3.5" />
-                  {musicActive && (
-                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[var(--accent-primary)] animate-pulse" />
-                  )}
                 </button>
                 <button
                   onClick={() => setShowCardsDrawer((v) => !v)}
-                  title="Quick reference: Story Cards & Moodboard"
+                  title="Quick reference strip"
                   className={`p-1.5 rounded-lg transition-colors ${
                     showCardsDrawer
                       ? 'text-[var(--accent-primary)] bg-[var(--bg-elevated)]'
@@ -549,48 +987,66 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               </div>
             </div>
 
-            {/* Active Main Document Item */}
-            <div className="relative">
-              <div
-                onClick={() => setActiveDraftId(null)}
-                className={`p-3 rounded-lg cursor-pointer transition-colors ${
-                  activeDraftId === null
-                    ? 'bg-[var(--bg-elevated)]/85'
-                    : 'hover:bg-[var(--bg-elevated)]/45'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
+            {/* Project Header + Continuous Book Read Toggle */}
+            <div className="relative p-3 rounded-lg bg-[var(--bg-elevated)]/65 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
                   <p className="font-editorial text-sm font-semibold text-[var(--text-primary)] truncate">
                     {docItem.title}
                   </p>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowDocMenu((v) => !v);
-                    }}
-                    className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
-                    <MoreHorizontal className="w-3.5 h-3.5" />
-                  </button>
+                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5 font-mono-nums">
+                    {totalManuscriptStats.totalWords} words · {storySections.length} ch
+                  </p>
                 </div>
-                <p className="text-[11px] text-[var(--text-muted)] mt-1">{docItem.ownerName}</p>
-                <p className="text-[11px] text-[var(--text-muted)] mt-2 flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  {docItem.wordCount} words
-                </p>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowDocMenu((v) => !v);
+                  }}
+                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <MoreHorizontal className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-[var(--bg-canvas)]/70 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setContinuousReaderMode(false)}
+                  className={`py-1 rounded font-medium transition-colors ${
+                    !continuousReaderMode
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Edit Section
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveDraftId(null);
+                    setContinuousReaderMode(true);
+                  }}
+                  className={`py-1 rounded font-medium transition-colors ${
+                    continuousReaderMode
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Full Read
+                </button>
               </div>
 
               {showDocMenu && (
-                <div className="absolute right-0 top-10 z-30 w-44 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-2xl text-xs">
+                <div className="absolute right-0 top-10 z-30 w-48 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-2xl text-xs">
                   <button
                     onClick={() => {
-                      const title = window.prompt('Draft title:', `Draft ${drafts.length + 1}`);
-                      if (title) onCreateDraft(title);
+                      setSplitMode('compare');
                       setShowDocMenu(false);
                     }}
                     className="w-full text-left px-2.5 py-1.5 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                   >
-                    New Draft
+                    Compare Drafts & Cuttings
                   </button>
                   <button
                     onClick={() => {
@@ -614,24 +1070,183 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               )}
             </div>
 
-            {/* Drafts Section */}
-            <div className="space-y-2">
+            {/* Chapters & Scenes (Draggable Reorder) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between px-1 relative">
+                <span className="text-[11px] font-medium text-[var(--text-secondary)] inline-flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  Manuscript ({storySections.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAddSectionMenu((v) => !v)}
+                  title="Add chapter, scene, research, or note"
+                  className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+
+                {showAddSectionMenu && (
+                  <div className="absolute right-0 top-7 z-30 w-44 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-xl text-xs">
+                    {(
+                      [
+                        { kind: 'chapter', label: '+ New Chapter' },
+                        { kind: 'scene', label: '+ New Scene' },
+                        { kind: 'research', label: '+ Research Doc' },
+                        { kind: 'note', label: '+ Story Note' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.kind}
+                        type="button"
+                        onClick={() => handleAddSection(opt.kind)}
+                        className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                {storySections.map((sec) => {
+                  const isActive = !continuousReaderMode && !activeDraftId && activeSection?.id === sec.id;
+                  const isDropTarget = dragOverSectionId === sec.id && dragSectionId !== sec.id;
+                  return (
+                    <div
+                      key={sec.id}
+                      draggable
+                      onDragStart={() => setDragSectionId(sec.id)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dragOverSectionId !== sec.id) setDragOverSectionId(sec.id);
+                      }}
+                      onDragLeave={() => setDragOverSectionId(null)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (dragSectionId) handleReorderSection(dragSectionId, sec.id);
+                        setDragSectionId(null);
+                        setDragOverSectionId(null);
+                      }}
+                      onDragEnd={() => {
+                        setDragSectionId(null);
+                        setDragOverSectionId(null);
+                      }}
+                      onClick={() => {
+                        setActiveDraftId(null);
+                        setContinuousReaderMode(false);
+                        setActiveSectionId(sec.id);
+                      }}
+                      className={`group flex items-center gap-1.5 px-2 py-2 rounded-lg cursor-pointer transition-colors ${
+                        isActive
+                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/45 hover:text-[var(--text-primary)]'
+                      } ${isDropTarget ? 'ring-1 ring-[var(--ink-warm)]' : ''}`}
+                    >
+                      <GripVertical className="w-3 h-3 text-[var(--text-muted)] opacity-45 group-hover:opacity-100 shrink-0 cursor-grab" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium truncate">{sec.title}</p>
+                        <p className="text-[10px] text-[var(--text-muted)] font-mono-nums">
+                          {sec.kind} · {sec.wordCount}w
+                        </p>
+                      </div>
+                      {sections.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteSection(sec.id);
+                          }}
+                          title="Delete section"
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--text-muted)] hover:text-red-400"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Research & Notes Folder */}
+            <div className="space-y-1.5 pt-1 border-t border-[var(--border-hairline)]/40">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-medium text-[var(--text-secondary)] inline-flex items-center gap-1.5">
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  Research & Notes ({researchSections.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleAddSection('research')}
+                  title="Add Research or Note"
+                  className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </div>
+              {researchSections.length === 0 ? (
+                <p className="px-2 text-[11px] text-[var(--text-muted)]">
+                  Keep references & scene notes here.
+                </p>
+              ) : (
+                <div className="space-y-1">
+                  {researchSections.map((sec) => {
+                    const isActive = !continuousReaderMode && !activeDraftId && activeSection?.id === sec.id;
+                    return (
+                      <div
+                        key={sec.id}
+                        onClick={() => {
+                          setActiveDraftId(null);
+                          setContinuousReaderMode(false);
+                          setActiveSectionId(sec.id);
+                        }}
+                        className={`group flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                          isActive
+                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/45'
+                        }`}
+                      >
+                        <FileText className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
+                        <span className="text-xs truncate flex-1">{sec.title}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setReferenceSectionId(sec.id);
+                            setSplitMode('reference');
+                          }}
+                          title="Open side-by-side"
+                          className="opacity-0 group-hover:opacity-100 text-[10px] text-[var(--ink-warm)] hover:underline whitespace-nowrap"
+                        >
+                          Split
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Alternate Drafts & Cuttings */}
+            <div className="space-y-2 pt-1 border-t border-[var(--border-hairline)]/40">
               <div className="flex items-center justify-between px-1">
                 <button
                   onClick={() => setDraftsExpanded((v) => !v)}
-                  className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   <GitBranch className="w-3.5 h-3.5" />
-                  <span>Drafts ({drafts.length})</span>
+                  <span>Alternate Drafts ({drafts.length})</span>
                   {draftsExpanded ? (
-                    <ChevronDown className="w-3.5 h-3.5" />
+                    <ChevronDown className="w-3 h-3" />
                   ) : (
-                    <ChevronRight className="w-3.5 h-3.5" />
+                    <ChevronRight className="w-3 h-3" />
                   )}
                 </button>
                 <button
-                  onClick={() => onCreateDraft(`Draft ${drafts.length + 1}`)}
-                  title="New branching draft"
+                  onClick={() => onCreateDraft(`Alternate ${drafts.length + 1}`)}
+                  title="Branch alternate draft"
                   className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -639,32 +1254,44 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               </div>
 
               {draftsExpanded && (
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {drafts.map((dr) => (
                     <button
                       key={dr.id}
-                      onClick={() => setActiveDraftId(dr.id)}
-                      className={`w-full text-left p-3 rounded-xl border transition-colors ${
+                      onClick={() => {
+                        setContinuousReaderMode(false);
+                        setActiveDraftId(dr.id);
+                      }}
+                      className={`w-full text-left px-2.5 py-2 rounded-lg border transition-colors ${
                         activeDraftId === dr.id
                           ? 'border-[var(--accent-primary)]/70 bg-[var(--bg-elevated)]'
                           : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--text-muted)]/40'
                       }`}
                     >
-                      <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                      <p className="text-xs font-medium text-[var(--text-primary)] truncate">
                         {dr.title}
                       </p>
-                      <p className="text-[11px] text-[var(--text-muted)] mt-1">
-                        {dr.authorName} · {dr.wordCount}w
+                      <p className="text-[10px] text-[var(--text-muted)] mt-0.5 font-mono-nums">
+                        {dr.wordCount}w
                       </p>
                     </button>
                   ))}
+
+                  <button
+                    type="button"
+                    onClick={() => setSplitMode((m) => (m === 'compare' ? 'none' : 'compare'))}
+                    className="w-full py-1.5 px-2.5 rounded-lg border border-dashed border-[var(--border-hairline)] text-[11px] text-[var(--ink-warm)] hover:bg-[var(--bg-elevated)]/60 flex items-center justify-center gap-1.5"
+                  >
+                    <Scissors className="w-3 h-3" />
+                    Compare & Cuttings ({(docItem.cuttings || []).length})
+                  </button>
                 </div>
               )}
             </div>
           </div>
 
           <div className="p-3 border-t border-[var(--border-hairline)]/35 text-[11px] text-[var(--text-muted)] flex items-center justify-between">
-            <span>{activeDraft ? 'Editing Draft' : 'Main Manuscript'}</span>
+            <span>{activeDraft ? 'Alternate Draft' : continuousReaderMode ? 'Continuous Read' : 'Manuscript'}</span>
             <button
               onClick={() => setLeftOpen(false)}
               className="hover:text-[var(--text-primary)]"
@@ -713,8 +1340,41 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             </div>
           </div>
 
-          {/* Right Top Controls: Music (when left collapsed), Words, Goals, Timer, Quiet Mode, Bell, Collapse, Settings */}
-          <div className="flex items-center gap-2 shrink-0 relative">
+          {/* Right Top Controls: Split-Screen, Writing Room, Words, Goals, Timer, Focus Mode, Inspector */}
+          <div className="flex items-center gap-1.5 shrink-0 relative">
+            {/* Split-Screen Writing Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                setQuietMode(false);
+                setSplitMode((m) => (m === 'none' ? 'wiki' : 'none'));
+              }}
+              title="Split-Screen Writing (Wiki, Diff, Timeline, 2nd Section, Feedback)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                showSplit
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
+              }`}
+            >
+              <Columns className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Split</span>
+            </button>
+
+            {/* Per-Project Writing Room Atmosphere */}
+            <button
+              type="button"
+              onClick={() => setShowWritingRoomModal(true)}
+              title="Project Writing Room (paper, lighting, cursor & ambient sound)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                writingRoom.lighting !== 'studio' || writingRoom.ambientSound !== 'none'
+                  ? 'bg-[var(--ink-warm)]/15 text-[var(--ink-warm)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
+              }`}
+            >
+              <LampDesk className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">Room</span>
+            </button>
+
             {!showLeft && (
               <button
                 onClick={() => setShowMusicPopover((v) => !v)}
@@ -726,13 +1386,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 }`}
               >
                 <Music className="w-4 h-4" />
-                {musicActive && (
-                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
-                )}
               </button>
             )}
-            <span className="font-mono-nums text-xs text-[var(--text-secondary)] hidden sm:inline">
-              {activeWordCount} words
+            <span className="font-mono-nums text-xs text-[var(--text-secondary)] hidden sm:inline px-1">
+              {activeWordCount}w
             </span>
 
             <button
@@ -753,20 +1410,27 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 setShowGoalPopover(false);
                 setShowBellPopover(false);
               }}
-              title="Sprint Timer"
-              className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs transition-colors ${
-                timerRunning
+              title="Variable Sprint Timer"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                timerRunning || timerCompleted
                   ? 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
               }`}
             >
               <Hourglass className="w-4 h-4" />
-              {timerRunning && <span className="font-mono-nums">{formatTimer(timerSeconds)}</span>}
+              {(timerRunning ||
+                timerCompleted ||
+                timerSeconds !==
+                  (timerMode === 'countdown'
+                    ? configuredMinutes * 60 + configuredSeconds
+                    : 0)) && (
+                <span className="font-mono-nums">{formatTimer(timerSeconds)}</span>
+              )}
             </button>
 
             <button
               onClick={() => setQuietMode((v) => !v)}
-              title="Quiet Mode (hide sidebars)"
+              title="Focus Mode — hide all panels (Esc to restore)"
               className={`p-2 rounded-lg transition-colors ${
                 quietMode
                   ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
@@ -864,38 +1528,153 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             )}
 
             {showTimerPopover && (
-              <div className="absolute right-8 top-11 z-40 w-60 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-3">
-                <p className="text-xs font-medium text-[var(--text-primary)]">Writing Sprint Timer</p>
-                <p className="font-mono-nums text-2xl font-semibold text-[var(--text-primary)] text-center">
-                  {formatTimer(timerSeconds)}
-                </p>
-                <div className="flex gap-1.5 justify-center">
-                  {[10, 25, 45].map((m) => (
+              <div className="absolute right-8 top-11 z-40 w-72 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-[var(--text-primary)]">Sprint Timer</p>
+                  <div className="flex items-center gap-1 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[10px]">
                     <button
-                      key={m}
+                      type="button"
                       onClick={() => {
                         setTimerRunning(false);
-                        setTimerSeconds(m * 60);
+                        setTimerCompleted(false);
+                        setTimerMode('countdown');
+                        setTimerSeconds(
+                          Math.max(1, configuredMinutes * 60 + configuredSeconds)
+                        );
                       }}
-                      className="px-2.5 py-1 rounded border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      className={`px-2 py-0.5 rounded ${
+                        timerMode === 'countdown'
+                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                          : 'text-[var(--text-muted)]'
+                      }`}
                     >
-                      {m}m
+                      Countdown
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTimerRunning(false);
+                        setTimerCompleted(false);
+                        setTimerMode('stopwatch');
+                        setTimerSeconds(0);
+                      }}
+                      className={`px-2 py-0.5 rounded ${
+                        timerMode === 'stopwatch'
+                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                          : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      Stopwatch
+                    </button>
+                  </div>
                 </div>
+
+                <div className="text-center space-y-0.5">
+                  <p className="font-mono-nums text-3xl font-semibold text-[var(--text-primary)] tracking-tight">
+                    {formatTimer(timerSeconds)}
+                  </p>
+                  {timerCompleted && (
+                    <p className="text-[11px] text-[var(--accent-primary)] font-medium">
+                      Sprint finished · take a breath or restart
+                    </p>
+                  )}
+                </div>
+
+                {timerMode === 'countdown' && (
+                  <>
+                    <div className="grid grid-cols-6 gap-1">
+                      {[5, 10, 15, 25, 45, 60].map((m) => {
+                        const isPreset =
+                          configuredMinutes === m && configuredSeconds === 0;
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => applyCustomDuration(m, 0)}
+                            className={`py-1 rounded border text-[11px] font-mono-nums transition-colors ${
+                              isPreset
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--text-primary)]'
+                                : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {m}m
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-0.5">
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-[var(--text-muted)] block">
+                          Minutes (0–180)
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={180}
+                          value={configuredMinutes}
+                          onChange={(e) =>
+                            applyCustomDuration(Number(e.target.value), configuredSeconds)
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-mono-nums text-[var(--text-primary)]"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-[var(--text-muted)] block">
+                          Seconds (0–59)
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={59}
+                          value={configuredSeconds}
+                          onChange={(e) =>
+                            applyCustomDuration(configuredMinutes, Number(e.target.value))
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-mono-nums text-[var(--text-primary)]"
+                        />
+                      </label>
+                    </div>
+
+                    <label className="flex items-center justify-between text-[11px] text-[var(--text-secondary)] cursor-pointer pt-0.5">
+                      <span>Play soft chime when timer ends</span>
+                      <input
+                        type="checkbox"
+                        checked={timerChime}
+                        onChange={(e) => setTimerChime(e.target.checked)}
+                      />
+                    </label>
+                  </>
+                )}
+
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setTimerRunning((v) => !v)}
+                    type="button"
+                    onClick={() => {
+                      if (!timerRunning && timerMode === 'countdown' && timerSeconds <= 0) {
+                        setTimerSeconds(
+                          Math.max(1, configuredMinutes * 60 + configuredSeconds)
+                        );
+                      }
+                      setTimerCompleted(false);
+                      setTimerRunning((v) => !v);
+                    }}
                     className="flex-1 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
                   >
                     {timerRunning ? 'Pause' : 'Start'}
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setTimerRunning(false);
-                      setTimerSeconds(25 * 60);
+                      setTimerCompleted(false);
+                      setTimerSeconds(
+                        timerMode === 'countdown'
+                          ? Math.max(1, configuredMinutes * 60 + configuredSeconds)
+                          : 0
+                      );
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]"
+                    className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     Reset
                   </button>
@@ -958,196 +1737,668 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           </div>
         )}
 
-        {/* Scrollable Writing Page */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-10 pt-8 pb-28">
+        {/* MAIN RESIZABLE WRITING + SPLIT-SCREEN WORKSPACE */}
+        <div ref={splitContainerRef} className="flex-1 flex min-h-0 overflow-hidden relative">
+          {/* Primary Manuscript Pane */}
           <div
-            style={{ transform: `scale(${zoomPercent / 100})`, transformOrigin: 'top center' }}
-            className={`${measureClass} mx-auto relative rounded-xl transition-all ${sheetSurfaceClass}`}
+            style={{
+              width: showSplit ? `${splitPercent}%` : '100%',
+              background: roomLighting.canvasBg || undefined,
+            }}
+            className="h-full overflow-y-auto px-4 sm:px-10 pt-7 pb-28 transition-[background] duration-300"
           >
-            {/* Placed Stickers on Page */}
-            {(docItem.stickers || []).map((st) => (
+            {continuousReaderMode ? (
+              /* CONTINUOUS COMPLETE MANUSCRIPT READER */
               <div
-                key={st.id}
                 style={{
-                  left: `${st.xPercent}%`,
-                  top: `${st.yPx}px`,
-                  transform: `rotate(${st.rotation}deg)`,
+                  backgroundColor: roomLighting.paperBg || undefined,
+                  color: roomLighting.paperInk || undefined,
+                  ...roomTextureStyle,
                 }}
-                className="group absolute z-20 w-16 h-16 select-none"
+                className={`${measureClass} mx-auto rounded-xl ${sheetSurfaceClass} space-y-10`}
               >
-                <div
-                  className="w-full h-full drop-shadow-md"
-                  dangerouslySetInnerHTML={{ __html: st.svgMarkup }}
-                />
-                <button
-                  onClick={() => handleRemoveSticker(st.id)}
-                  title="Remove sticker"
-                  className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-2 -right-2 w-5 h-5 rounded-full bg-black/80 text-white flex items-center justify-center"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-
-            {/* Mood-specific Headers */}
-            {docItem.mood === 'diary' && (
-              <div className="mb-6 pb-4 border-b border-[var(--border-hairline)] flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
-                <input
-                  type="text"
-                  value={docItem.diaryMeta?.date || 'December 7, 2026'}
-                  onChange={(e) =>
-                    onUpdateDocument({
-                      ...docItem,
-                      diaryMeta: {
-                        date: e.target.value,
-                        weather: docItem.diaryMeta?.weather || 'Overcast',
-                        feeling: docItem.diaryMeta?.feeling || 'Reflective',
-                      },
-                    })
-                  }
-                  className="bg-transparent font-mono-nums focus:outline-none text-[var(--text-primary)] w-36"
-                />
-                <span>·</span>
-                <input
-                  type="text"
-                  value={docItem.diaryMeta?.weather || 'Crisp & Overcast'}
-                  onChange={(e) =>
-                    onUpdateDocument({
-                      ...docItem,
-                      diaryMeta: {
-                        date: docItem.diaryMeta?.date || 'December 7, 2026',
-                        weather: e.target.value,
-                        feeling: docItem.diaryMeta?.feeling || 'Reflective',
-                      },
-                    })
-                  }
-                  className="bg-transparent focus:outline-none w-32"
-                />
-                <span>·</span>
-                <input
-                  type="text"
-                  value={docItem.diaryMeta?.feeling || 'Grounded'}
-                  onChange={(e) =>
-                    onUpdateDocument({
-                      ...docItem,
-                      diaryMeta: {
-                        date: docItem.diaryMeta?.date || 'December 7, 2026',
-                        weather: docItem.diaryMeta?.weather || 'Crisp & Overcast',
-                        feeling: e.target.value,
-                      },
-                    })
-                  }
-                  className="bg-transparent focus:outline-none text-[var(--accent-primary)] w-28"
-                />
-              </div>
-            )}
-
-            {docItem.mood === 'letter' && (
-              <div className="mb-6 pb-5 border-b border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
-                  <div>
-                    <span className="text-[var(--text-muted)] block">To</span>
-                    <input
-                      type="text"
-                      value={docItem.letterMeta?.to || 'Dear Friend,'}
-                      onChange={(e) =>
-                        onUpdateDocument({
-                          ...docItem,
-                          letterMeta: {
-                            to: e.target.value,
-                            from: docItem.letterMeta?.from || currentUserName,
-                            date: docItem.letterMeta?.date || 'December 7, 2026',
-                          },
-                        })
-                      }
-                      className="w-full bg-transparent text-[var(--text-primary)] font-editorial text-sm focus:outline-none mt-0.5"
-                    />
-                  </div>
-                  <div>
-                    <span className="text-[var(--text-muted)] block">From</span>
-                    <input
-                      type="text"
-                      value={docItem.letterMeta?.from || currentUserName}
-                      onChange={(e) =>
-                        onUpdateDocument({
-                          ...docItem,
-                          letterMeta: {
-                            to: docItem.letterMeta?.to || 'Dear Friend,',
-                            from: e.target.value,
-                            date: docItem.letterMeta?.date || 'December 7, 2026',
-                          },
-                        })
-                      }
-                      className="w-full bg-transparent text-[var(--text-primary)] text-sm focus:outline-none mt-0.5"
-                    />
-                  </div>
-                  <div>
-                    <span className="text-[var(--text-muted)] block">Date</span>
-                    <input
-                      type="text"
-                      value={docItem.letterMeta?.date || 'December 7, 2026'}
-                      onChange={(e) =>
-                        onUpdateDocument({
-                          ...docItem,
-                          letterMeta: {
-                            to: docItem.letterMeta?.to || 'Dear Friend,',
-                            from: docItem.letterMeta?.from || currentUserName,
-                            date: e.target.value,
-                          },
-                        })
-                      }
-                      className="w-full bg-transparent font-mono-nums text-[var(--text-secondary)] text-xs focus:outline-none mt-1"
-                    />
-                  </div>
+                <div className="pb-6 border-b border-[var(--border-hairline)] space-y-2">
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Complete Manuscript · {storySections.length} sections · {totalManuscriptStats.totalWords} words
+                  </p>
+                  <h1 className="font-editorial text-3xl sm:text-4xl font-medium tracking-tight">
+                    {docItem.title}
+                  </h1>
+                  {docItem.synopsis && (
+                    <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                      {docItem.synopsis}
+                    </p>
+                  )}
                 </div>
-                <SketchWaxLetter className="w-12 h-8 text-[var(--ink-warm)] shrink-0 opacity-80 hidden sm:block" />
+
+                {storySections.map((sec, idx) => (
+                  <article key={sec.id} className="space-y-3 pb-8 border-b border-[var(--border-hairline)]/45 last:border-b-0">
+                    <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+                      <span>
+                        {String(idx + 1).padStart(2, '0')}. {sec.title} · {sec.wordCount} words
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveSectionId(sec.id);
+                          setContinuousReaderMode(false);
+                        }}
+                        className="text-[var(--ink-warm)] hover:underline font-medium"
+                      >
+                        Edit Section
+                      </button>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: `${writingRoom.fontSizePx}px`,
+                        lineHeight: writingRoom.lineHeight,
+                      }}
+                      className={`october-editor ${typoClass}`}
+                      dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(sec.contentHtml) }}
+                    />
+                  </article>
+                ))}
+              </div>
+            ) : (
+              /* SINGLE CHAPTER / SCENE / DRAFT EDITOR */
+              <div
+                style={{
+                  transform: `scale(${zoomPercent / 100})`,
+                  transformOrigin: 'top center',
+                  backgroundColor: roomLighting.paperBg || undefined,
+                  color: roomLighting.paperInk || undefined,
+                  ...roomTextureStyle,
+                }}
+                className={`${measureClass} mx-auto relative rounded-xl transition-all ${sheetSurfaceClass}`}
+              >
+                {/* Placed Stickers on Page */}
+                {(docItem.stickers || []).map((st) => (
+                  <div
+                    key={st.id}
+                    style={{
+                      left: `${st.xPercent}%`,
+                      top: `${st.yPx}px`,
+                      transform: `rotate(${st.rotation}deg)`,
+                    }}
+                    className="group absolute z-20 w-16 h-16 select-none"
+                  >
+                    <div
+                      className="w-full h-full drop-shadow-md"
+                      dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(st.svgMarkup) }}
+                    />
+                    <button
+                      onClick={() => handleRemoveSticker(st.id)}
+                      title="Remove sticker"
+                      className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-2 -right-2 w-5 h-5 rounded-full bg-black/80 text-white flex items-center justify-center"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+
+                {/* Beta Reader Mode Notice */}
+                {betaPreviewMode && (
+                  <div className="mb-4 px-3.5 py-2 rounded-lg border border-[var(--ink-warm)]/40 bg-[var(--ink-warm)]/10 text-xs flex items-center justify-between gap-2">
+                    <span>
+                      Beta Reader Preview — highlight any sentence to leave feedback or suggest edits without changing the original draft.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setBetaPreviewMode(false)}
+                      className="font-medium text-[var(--ink-warm)] hover:underline whitespace-nowrap"
+                    >
+                      Exit Preview
+                    </button>
+                  </div>
+                )}
+
+                {/* Live Clickable In-Manuscript Character & World Wiki Strip */}
+                {mentionedWikiCards.length > 0 && (
+                  <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">
+                    <span>Mentioned here:</span>
+                    {mentionedWikiCards.slice(0, 6).map(({ card: wCard }, idx) => (
+                      <React.Fragment key={wCard.id}>
+                        {idx > 0 && <span aria-hidden="true">·</span>}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFocusedWikiCardId(wCard.id);
+                            setQuietMode(false);
+                            setSplitMode('wiki');
+                          }}
+                          className="text-[var(--ink-warm)] hover:underline font-medium"
+                        >
+                          {wCard.title}
+                        </button>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                )}
+
+                {/* Mood-specific Headers */}
+                {docItem.mood === 'diary' && (
+                  <div className="mb-6 pb-4 border-b border-[var(--border-hairline)] flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+                    <input
+                      type="text"
+                      value={docItem.diaryMeta?.date || 'December 7, 2026'}
+                      onChange={(e) =>
+                        onUpdateDocument({
+                          ...docItem,
+                          diaryMeta: {
+                            date: e.target.value,
+                            weather: docItem.diaryMeta?.weather || 'Overcast',
+                            feeling: docItem.diaryMeta?.feeling || 'Reflective',
+                          },
+                        })
+                      }
+                      className="bg-transparent font-mono-nums focus:outline-none text-current w-36"
+                    />
+                    <span>·</span>
+                    <input
+                      type="text"
+                      value={docItem.diaryMeta?.weather || 'Crisp & Overcast'}
+                      onChange={(e) =>
+                        onUpdateDocument({
+                          ...docItem,
+                          diaryMeta: {
+                            date: docItem.diaryMeta?.date || 'December 7, 2026',
+                            weather: e.target.value,
+                            feeling: docItem.diaryMeta?.feeling || 'Reflective',
+                          },
+                        })
+                      }
+                      className="bg-transparent focus:outline-none w-32"
+                    />
+                    <span>·</span>
+                    <input
+                      type="text"
+                      value={docItem.diaryMeta?.feeling || 'Grounded'}
+                      onChange={(e) =>
+                        onUpdateDocument({
+                          ...docItem,
+                          diaryMeta: {
+                            date: docItem.diaryMeta?.date || 'December 7, 2026',
+                            weather: docItem.diaryMeta?.weather || 'Crisp & Overcast',
+                            feeling: e.target.value,
+                          },
+                        })
+                      }
+                      className="bg-transparent focus:outline-none text-[var(--accent-primary)] w-28"
+                    />
+                  </div>
+                )}
+
+                {docItem.mood === 'letter' && (
+                  <div className="mb-6 pb-5 border-b border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                      <div>
+                        <span className="text-[var(--text-muted)] block">To</span>
+                        <input
+                          type="text"
+                          value={docItem.letterMeta?.to || 'Dear Friend,'}
+                          onChange={(e) =>
+                            onUpdateDocument({
+                              ...docItem,
+                              letterMeta: {
+                                to: e.target.value,
+                                from: docItem.letterMeta?.from || currentUserName,
+                                date: docItem.letterMeta?.date || 'December 7, 2026',
+                              },
+                            })
+                          }
+                          className="w-full bg-transparent text-current font-editorial text-sm focus:outline-none mt-0.5"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-muted)] block">From</span>
+                        <input
+                          type="text"
+                          value={docItem.letterMeta?.from || currentUserName}
+                          onChange={(e) =>
+                            onUpdateDocument({
+                              ...docItem,
+                              letterMeta: {
+                                to: docItem.letterMeta?.to || 'Dear Friend,',
+                                from: e.target.value,
+                                date: docItem.letterMeta?.date || 'December 7, 2026',
+                              },
+                            })
+                          }
+                          className="w-full bg-transparent text-current text-sm focus:outline-none mt-0.5"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-muted)] block">Date</span>
+                        <input
+                          type="text"
+                          value={docItem.letterMeta?.date || 'December 7, 2026'}
+                          onChange={(e) =>
+                            onUpdateDocument({
+                              ...docItem,
+                              letterMeta: {
+                                to: docItem.letterMeta?.to || 'Dear Friend,',
+                                from: docItem.letterMeta?.from || currentUserName,
+                                date: e.target.value,
+                              },
+                            })
+                          }
+                          className="w-full bg-transparent font-mono-nums text-[var(--text-secondary)] text-xs focus:outline-none mt-1"
+                        />
+                      </div>
+                    </div>
+                    <SketchWaxLetter className="w-12 h-8 text-[var(--ink-warm)] shrink-0 opacity-80 hidden sm:block" />
+                  </div>
+                )}
+
+                {/* Active Chapter / Draft Title Input */}
+                <input
+                  type="text"
+                  value={
+                    activeDraft
+                      ? activeDraft.title
+                      : sections.length > 1 && activeSection
+                      ? activeSection.title
+                      : docItem.title
+                  }
+                  onChange={(e) => {
+                    if (activeDraft) {
+                      onUpdateDraft({ ...activeDraft, title: e.target.value, updatedAt: Date.now() });
+                    } else if (sections.length > 1 && activeSection) {
+                      const nextSections = sections.map((s) =>
+                        s.id === activeSection.id
+                          ? { ...s, title: e.target.value, updatedAt: Date.now() }
+                          : s
+                      );
+                      commitSections(nextSections);
+                    } else {
+                      onUpdateDocument({ ...docItem, title: e.target.value, updatedAt: Date.now() });
+                    }
+                  }}
+                  placeholder="Chapter or Document Title"
+                  className="w-full bg-transparent font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-current placeholder:opacity-45 focus:outline-none mb-2"
+                />
+                <SketchDivider className="w-28 h-4 text-[var(--ink-warm)] opacity-55 mb-5" />
+
+                {/* Main Rich Writing Area */}
+                <div
+                  ref={editorRef}
+                  contentEditable={!betaPreviewMode}
+                  suppressContentEditableWarning
+                  onInput={handleContentInput}
+                  onMouseUp={handleEditorMouseUp}
+                  style={{
+                    fontSize: `${writingRoom.fontSizePx}px`,
+                    lineHeight: writingRoom.lineHeight,
+                    fontFamily: activeCustomFont
+                      ? `'${activeCustomFont.familyName}', var(--font-editorial)`
+                      : undefined,
+                    caretColor:
+                      writingRoom.cursorStyle === 'ink-bar' || writingRoom.cursorStyle === 'block'
+                        ? roomLighting.accent || '#E5A93B'
+                        : undefined,
+                  }}
+                  className={`october-editor min-h-[420px] ${typoClass} ${
+                    docItem.mood === 'diary'
+                      ? 'mood-diary-paper'
+                      : docItem.mood === 'novel'
+                      ? 'mood-novel-prose'
+                      : ''
+                  }`}
+                />
               </div>
             )}
-
-            {/* Document Title Input */}
-            <input
-              type="text"
-              value={activeDraft ? activeDraft.title : docItem.title}
-              onChange={(e) => {
-                if (activeDraft) {
-                  onUpdateDraft({ ...activeDraft, title: e.target.value, updatedAt: Date.now() });
-                } else {
-                  onUpdateDocument({ ...docItem, title: e.target.value, updatedAt: Date.now() });
-                }
-              }}
-              placeholder="Document Title"
-              className="w-full bg-transparent font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none mb-2"
-            />
-            <SketchDivider className="w-28 h-4 text-[var(--ink-warm)] opacity-55 mb-5" />
-
-            {/* Main Rich Writing Area */}
-            <div
-              ref={editorRef}
-              contentEditable
-              suppressContentEditableWarning
-              onInput={handleContentInput}
-              onMouseUp={handleEditorMouseUp}
-              className={`october-editor min-h-[420px] text-[15.5px] ${typoClass} ${
-                docItem.mood === 'diary'
-                  ? 'mood-diary-paper'
-                  : docItem.mood === 'novel'
-                  ? 'mood-novel-prose'
-                  : ''
-              }`}
-            />
           </div>
+
+          {/* DRAGGABLE RESIZE HANDLE + SPLIT-SCREEN COMPANION PANE */}
+          {showSplit && (
+            <>
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize split-screen workspace"
+                onPointerDown={handleStartSplitResize}
+                className="w-1.5 shrink-0 cursor-col-resize bg-[var(--border-hairline)]/60 hover:bg-[var(--ink-warm)] transition-colors"
+              />
+              <div
+                style={{ width: `${100 - splitPercent}%` }}
+                className="h-full min-w-[280px] flex flex-col bg-[var(--bg-surface)] overflow-hidden"
+              >
+                {/* Split-Screen Mode Tabs */}
+                <div className="px-3 py-2 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 shrink-0 bg-[var(--bg-sidebar)]/60">
+                  <div className="flex items-center gap-1 overflow-x-auto">
+                    {(
+                      [
+                        { id: 'wiki', label: 'Wiki' },
+                        { id: 'compare', label: 'Drafts & Diff' },
+                        { id: 'timeline', label: 'Timeline' },
+                        { id: 'reference', label: '2nd Pane' },
+                        { id: 'feedback', label: 'Feedback' },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSplitMode(m.id)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors ${
+                          splitMode === m.id
+                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSplitMode('none')}
+                    title="Close split-screen"
+                    className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Split-Screen Content */}
+                <div className="flex-1 min-h-0 overflow-hidden">
+                  {splitMode === 'wiki' && (
+                    <WikiReferencePane
+                      activeHtml={activeHtml}
+                      cards={cards}
+                      focusedCardId={focusedWikiCardId}
+                      onSelectCard={(id) => setFocusedWikiCardId(id)}
+                      onQuickCreateWikiEntry={({ title, subtitle, notes, wikiCategory }) => {
+                        const cardType: StoryCard['cardType'] =
+                          wikiCategory === 'character'
+                            ? 'character'
+                            : wikiCategory === 'object'
+                            ? 'item'
+                            : wikiCategory === 'location' || wikiCategory === 'scene'
+                            ? 'scene'
+                            : 'lore';
+                        const now = Date.now();
+                        const created: StoryCard = {
+                          id: `card-${now}`,
+                          ownerId: currentUserId,
+                          cardType,
+                          wikiCategory,
+                          customTypeLabel: wikiCategory.charAt(0).toUpperCase() + wikiCategory.slice(1),
+                          title,
+                          subtitle,
+                          notes,
+                          accentHex: '#D4A359',
+                          traits: [],
+                          stats: [],
+                          createdAt: now,
+                          updatedAt: now,
+                        };
+                        onAddCard(created);
+                        setFocusedWikiCardId(created.id);
+                      }}
+                      onOpenFullWikiCard={(c) => onOpenWikiCardInStudio?.(c.id)}
+                    />
+                  )}
+
+                  {splitMode === 'compare' && (
+                    <DraftCompareWorkbench
+                      sectionTitle={activeSection?.title || docItem.title}
+                      currentHtml={activeHtml}
+                      drafts={drafts}
+                      versions={versions}
+                      cuttings={docItem.cuttings || []}
+                      onCreateAlternateDraft={(title) => onCreateDraft(title)}
+                      onSelectDraftForEdit={(id) => {
+                        setContinuousReaderMode(false);
+                        setActiveDraftId(id);
+                      }}
+                      onSaveCheckpoint={(label) => {
+                        onSaveVersion(label);
+                        pushToast(`Saved snapshot "${label}"`);
+                      }}
+                      onRestoreWholeHtml={handleRestoreWholeHtml}
+                      onMergeParagraphIntoCurrent={handleMergeParagraphIntoCurrent}
+                      onSaveCutting={handleSaveCutting}
+                      onDeleteCutting={handleDeleteCutting}
+                    />
+                  )}
+
+                  {splitMode === 'timeline' && (
+                    <TimelineView
+                      documents={[docItem]}
+                      cards={cards}
+                      events={timelineEvents}
+                      defaultDocId={docItem.id}
+                      compact
+                      onAddEvent={onAddTimelineEvent}
+                      onUpdateEvent={onUpdateTimelineEvent}
+                      onDeleteEvent={onDeleteTimelineEvent}
+                      onOpenManuscriptSection={(_docId, secId) => {
+                        if (secId && sections.some((s) => s.id === secId)) {
+                          setActiveDraftId(null);
+                          setContinuousReaderMode(false);
+                          setActiveSectionId(secId);
+                        }
+                      }}
+                    />
+                  )}
+
+                  {splitMode === 'reference' && (
+                    <div className="h-full flex flex-col overflow-hidden">
+                      <div className="px-4 py-2.5 border-b border-[var(--border-hairline)] flex items-center gap-2 shrink-0">
+                        <span className="text-[11px] text-[var(--text-muted)] whitespace-nowrap">
+                          Reading:
+                        </span>
+                        <select
+                          value={referenceSectionId}
+                          onChange={(e) => setReferenceSectionId(e.target.value)}
+                          className="flex-1 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs focus:outline-none"
+                        >
+                          {sections.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.title} ({s.kind})
+                            </option>
+                          ))}
+                          {drafts.map((d) => (
+                            <option key={`ref-draft-${d.id}`} value={`draft:${d.id}`}>
+                              Alternate Draft: {d.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex-1 overflow-y-auto p-5">
+                        {(() => {
+                          if (referenceSectionId.startsWith('draft:')) {
+                            const dr = drafts.find(
+                              (d) => d.id === referenceSectionId.replace('draft:', '')
+                            );
+                            if (!dr) return null;
+                            return (
+                              <div className="space-y-3">
+                                <h4 className="font-editorial text-xl font-medium">{dr.title}</h4>
+                                <div
+                                  className="october-editor font-editorial text-sm leading-relaxed text-[var(--text-secondary)]"
+                                  dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(dr.contentHtml) }}
+                                />
+                              </div>
+                            );
+                          }
+                          const refSec =
+                            sections.find((s) => s.id === referenceSectionId) || sections[0];
+                          if (!refSec) return null;
+                          return (
+                            <div className="space-y-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <h4 className="font-editorial text-xl font-medium">
+                                  {refSec.title}
+                                </h4>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveDraftId(null);
+                                    setContinuousReaderMode(false);
+                                    setActiveSectionId(refSec.id);
+                                  }}
+                                  className="text-xs text-[var(--ink-warm)] hover:underline whitespace-nowrap"
+                                >
+                                  Edit in Main Pane
+                                </button>
+                              </div>
+                              <div
+                                className="october-editor font-editorial text-sm leading-relaxed text-[var(--text-secondary)]"
+                                dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(refSec.contentHtml) }}
+                              />
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  )}
+
+                  {splitMode === 'feedback' && activeSection && (
+                    <BetaFeedbackPane
+                      docTitle={docItem.title}
+                      activeSection={activeSection}
+                      comments={comments}
+                      betaInvites={docItem.betaInvites || []}
+                      selectionQuote={selectionQuote}
+                      betaPreviewMode={betaPreviewMode}
+                      onToggleBetaPreview={() => setBetaPreviewMode((v) => !v)}
+                      onAddFeedback={(payload) => {
+                        onAddComment({
+                          ...payload,
+                          pageIndex: -1,
+                          sectionId: activeSection.id,
+                          sectionTitle: activeSection.title,
+                        });
+                        setSelectionQuote('');
+                        pushToast(
+                          payload.commentKind === 'suggestion'
+                            ? 'Suggested edit added'
+                            : 'Feedback posted'
+                        );
+                      }}
+                      onAcceptSuggestion={handleAcceptSuggestion}
+                      onDismissSuggestion={(cid) => {
+                        const target = comments.find((c) => c.id === cid);
+                        if (target) {
+                          onUpdateComment?.({
+                            ...target,
+                            suggestionStatus: 'dismissed',
+                            resolved: true,
+                            updatedAt: Date.now(),
+                          });
+                        }
+                      }}
+                      onReplyComment={onReplyComment}
+                      onResolveComment={onResolveComment}
+                      onCreateBetaInvite={(name, role, expiresInDays) => {
+                        const safeDays = clampInviteExpiryDays(expiresInDays ?? 14);
+                        const now = Date.now();
+                        const invite: BetaReaderInvite = {
+                          id: `inv-${now}`,
+                          name,
+                          role,
+                          targetSectionId: activeSection.id,
+                          inviteCode: generateSecureInviteCode(),
+                          createdAt: now,
+                          expiresAt: now + safeDays * 86_400_000,
+                          revoked: false,
+                        };
+                        const updatedDoc: WritingDocument = {
+                          ...docItem,
+                          readingCircleEnabled: true,
+                          betaInvites: [invite, ...(docItem.betaInvites || [])],
+                          updatedAt: now,
+                        };
+                        onUpdateDocument(updatedDoc);
+                        onSyncRestrictedInvite?.(updatedDoc, invite.inviteCode, name, {
+                          expiresInDays: safeDays,
+                          role,
+                        });
+                        pushToast(`Created ${safeDays}-day review invite for ${name}`);
+                      }}
+                      onRevokeBetaInvite={(invite) => {
+                        const updatedDoc: WritingDocument = {
+                          ...docItem,
+                          betaInvites: (docItem.betaInvites || []).map((item) =>
+                            item.id === invite.id ? { ...item, revoked: true } : item
+                          ),
+                          updatedAt: Date.now(),
+                        };
+                        onUpdateDocument(updatedDoc);
+                        onRevokeRestrictedInvite?.(invite.inviteCode);
+                        pushToast(`Revoked invite for ${invite.name}`);
+                      }}
+                      onShareToForum={
+                        onShareExcerptToForum
+                          ? () => {
+                              const plain = activeHtml
+                                .replace(/<[^>]+>/g, ' ')
+                                .replace(/\s+/g, ' ')
+                                .trim()
+                                .slice(0, 1400);
+                              onShareExcerptToForum({
+                                title: `Beta Critique Request: ${docItem.title} — ${activeSection.title}`,
+                                body: `Looking for human beta reader feedback on pacing, voice, and clarity.\n\n---\n\n${plain}`,
+                              });
+                              pushToast('Shared excerpt to Critique Forum');
+                            }
+                          : undefined
+                      }
+                    />
+                  )}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Google Docs-style Floating Selection "Add Comment" Button */}
+        {/* Highlight Selection Floating Action Bar: Comment · Suggest Edit · Save Cutting */}
         {selectionRect && (
-          <button
-            onClick={handleStartCommentFromSelection}
+          <div
             style={{ top: selectionRect.top, left: selectionRect.left }}
-            className="fixed z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--accent-primary)] text-xs font-medium text-[var(--text-primary)] shadow-xl hover:bg-[var(--accent-primary)] hover:text-[var(--accent-contrast)] transition-colors"
+            className="fixed z-40 flex items-center gap-1 p-1 rounded-lg bg-[var(--bg-elevated)] border border-[var(--accent-primary)]/75 shadow-xl text-xs font-medium"
           >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span>Comment</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleStartCommentFromSelection}
+              className="flex items-center gap-1 px-2.5 py-1 rounded text-[var(--text-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Comment</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuietMode(false);
+                setSplitMode('feedback');
+                setSelectionRect(null);
+              }}
+              className="flex items-center gap-1 px-2.5 py-1 rounded text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors whitespace-nowrap"
+            >
+              <GitBranch className="w-3.5 h-3.5" />
+              <span>Suggest Edit</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                handleSaveCutting(selectionQuote, 'Saved from editor selection');
+                setSelectionRect(null);
+              }}
+              className="flex items-center gap-1 px-2.5 py-1 rounded text-[var(--ink-warm)] hover:bg-[var(--bg-surface)] transition-colors whitespace-nowrap"
+            >
+              <Scissors className="w-3.5 h-3.5" />
+              <span>Keep Cutting</span>
+            </button>
+          </div>
+        )}
+
+        {/* Quiet Toast Notification */}
+        {editorToast && (
+          <div className="absolute bottom-16 right-5 z-50 px-3.5 py-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium shadow-xl flex items-center gap-2 pointer-events-none">
+            <Check className="w-3.5 h-3.5" />
+            <span>{editorToast}</span>
+          </div>
         )}
 
         {/* Customizable Formatting Bar (Bottom Dock / Top Strip / Minimal) */}
@@ -1506,9 +2757,9 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   </div>
                 )}
 
-                {/* SPELL CHECK */}
+                {/* SPELL CHECK & CUSTOM DICTIONARY */}
                 {rightTool === 'spell' && (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     <div className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-1.5">
                       <div className="flex justify-between">
                         <span className="text-[var(--text-muted)]">Sentences</span>
@@ -1522,7 +2773,14 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           {spellInsights.avgSentenceLen} words
                         </span>
                       </div>
+                      <div className="flex justify-between">
+                        <span className="text-[var(--text-muted)]">Custom Dictionary Terms</span>
+                        <span className="font-mono-nums text-[var(--ink-warm)]">
+                          {customDictionary.length} saved
+                        </span>
+                      </div>
                     </div>
+
                     <div>
                       <p className="text-[var(--text-muted)] mb-1.5">Repeated Adjacent Words</p>
                       {spellInsights.repeatedWords.length === 0 ? (
@@ -1540,6 +2798,55 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         </div>
                       )}
                     </div>
+
+                    <div className="space-y-2 pt-2 border-t border-[var(--border-hairline)]">
+                      <p className="text-[var(--text-muted)]">
+                        Unfamiliar Names &amp; Terms ({spellInsights.unfamiliarWords.length})
+                      </p>
+                      {spellInsights.unfamiliarWords.length === 0 ? (
+                        <p className="text-[var(--text-secondary)]">
+                          All detected proper nouns and coined terms are recognized.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {spellInsights.unfamiliarWords.map((item) => (
+                            <div
+                              key={item.word}
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+                            >
+                              <span className="text-[var(--text-primary)] truncate">
+                                {item.word}
+                                {item.count > 1 && (
+                                  <span className="ml-1.5 text-[10px] font-mono-nums text-[var(--text-muted)]">
+                                    ×{item.count}
+                                  </span>
+                                )}
+                              </span>
+                              {onAddDictionaryWord && (
+                                <button
+                                  type="button"
+                                  onClick={() => onAddDictionaryWord(item.word, 'term')}
+                                  className="text-[11px] font-medium text-[var(--ink-warm)] hover:underline shrink-0"
+                                >
+                                  + Dictionary
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {spellInsights.recognizedCustomWords.length > 0 && (
+                      <div className="space-y-1.5 pt-2 border-t border-[var(--border-hairline)]">
+                        <p className="text-[var(--text-muted)]">
+                          Recognized from Dictionary &amp; Wiki
+                        </p>
+                        <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                          {spellInsights.recognizedCustomWords.join(' · ')}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1566,7 +2873,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         >
                           <div
                             className="w-12 h-12"
-                            dangerouslySetInnerHTML={{ __html: stk.svgMarkup }}
+                            dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(stk.svgMarkup) }}
                           />
                           <span className="text-[10px] text-[var(--text-secondary)] truncate w-full text-center">
                             {stk.name}
@@ -1619,7 +2926,9 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                             <button
                               onClick={() => {
                                 onRestoreVersion(v);
-                                if (editorRef.current) editorRef.current.innerHTML = v.contentHtml;
+                                if (editorRef.current) {
+                                  editorRef.current.innerHTML = sanitizeRichHtml(v.contentHtml);
+                                }
                               }}
                               className="text-[var(--ink-warm)] hover:underline"
                             >
@@ -1760,15 +3069,50 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         <input
                           type="checkbox"
                           checked={docItem.isPublic}
-                          onChange={() =>
-                            onUpdateDocument({
-                              ...docItem,
-                              isPublic: !docItem.isPublic,
-                              updatedAt: Date.now(),
-                            })
-                          }
+                          onChange={() => {
+                            if (onTogglePublish) {
+                              void onTogglePublish(docItem.id);
+                            } else {
+                              onUpdateDocument({
+                                ...docItem,
+                                isPublic: !docItem.isPublic,
+                                updatedAt: Date.now(),
+                              });
+                            }
+                          }}
                         />
                       </label>
+                      {docItem.isPublic && onPublishNewEdition && (
+                        <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-[var(--text-muted)]">
+                              {docItem.publishedRevision
+                                ? `Published Edition v${docItem.publishedRevision}`
+                                : 'Published Edition'}
+                            </span>
+                            {((docItem.publishedContentHash &&
+                              docItem.contentHash &&
+                              docItem.contentHash !== docItem.publishedContentHash) ||
+                              (typeof docItem.revision === 'number' &&
+                                typeof docItem.publishedRevision === 'number' &&
+                                docItem.revision > docItem.publishedRevision)) && (
+                              <span className="text-[10px] text-[var(--ink-warm)]">
+                                Unpublished private edits
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void onPublishNewEdition(docItem.id)}
+                            className="w-full py-1.5 px-2.5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90 transition-opacity"
+                          >
+                            Publish New Edition
+                          </button>
+                          <p className="text-[10px] text-[var(--text-muted)]">
+                            Private edits stay private until you publish a new edition.
+                          </p>
+                        </div>
+                      )}
                       <label className="flex items-center justify-between cursor-pointer">
                         <span className="text-[var(--text-primary)] font-medium">Reading Circle Annotations</span>
                         <input
@@ -1836,11 +3180,30 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
                     <button
                       onClick={handleExportMarkdown}
-                      className="w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                      className="w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Download Markdown (.md)
                     </button>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void exportDocumentAsDocx(docItem)}
+                        className="flex items-center justify-center gap-1.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+                        Word (.docx)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void exportDocumentAsEpub(docItem)}
+                        className="flex items-center justify-center gap-1.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+                        eBook (.epub)
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -1989,6 +3352,21 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           />
         )}
       </AnimatePresence>
+
+      {showWritingRoomModal && (
+        <WritingRoomModal
+          projectTitle={docItem.title}
+          config={writingRoom}
+          onChange={(nextRoom) =>
+            onUpdateDocument({
+              ...docItem,
+              writingRoom: nextRoom,
+              updatedAt: Date.now(),
+            })
+          }
+          onClose={() => setShowWritingRoomModal(false)}
+        />
+      )}
     </div>
   );
 };

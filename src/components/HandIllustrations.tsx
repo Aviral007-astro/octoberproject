@@ -2,46 +2,8 @@ import React from 'react';
 
 /**
  * Hand-drawn pen-and-ink SVG illustrations crafted for October.
- * Uses currentColor so sketches adapt cleanly across Obsidian, Warm Paper, Matcha, and Twilight themes.
+ * Uses currentColor so sketches adapt cleanly across all October themes.
  */
-
-export const SketchQuillStamp: React.FC<{ className?: string }> = ({ className = 'w-16 h-16' }) => (
-  <svg viewBox="0 0 120 120" fill="none" className={className} aria-hidden="true">
-    {/* Stamp perforated border */}
-    <path
-      d="M16 14 L104 16 L106 104 L14 106 Z"
-      stroke="currentColor"
-      strokeWidth="1.2"
-      strokeDasharray="3 4"
-      opacity="0.55"
-    />
-    <rect x="22" y="21" width="76" height="78" rx="2" stroke="currentColor" strokeWidth="1" opacity="0.28" />
-    {/* Feather Quill */}
-    <path
-      d="M36 90 C44 74, 60 54, 86 30 C82 46, 74 62, 56 76 C49 81, 42 86, 36 90 Z"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M32 94 L84 32"
-      stroke="currentColor"
-      strokeWidth="1.2"
-      strokeLinecap="round"
-    />
-    {/* Ink feather barbs */}
-    <path
-      d="M58 55 L49 52 M65 48 L56 44 M72 41 L64 36 M60 63 L69 65 M52 70 L61 72"
-      stroke="currentColor"
-      strokeWidth="1"
-      strokeLinecap="round"
-      opacity="0.7"
-    />
-    {/* Tiny ink drop */}
-    <path d="M31 97 C30 99, 33 101, 34 99 C35 97, 32 95, 31 97 Z" fill="currentColor" opacity="0.65" />
-  </svg>
-);
 
 export const SketchOpenNotebook: React.FC<{ className?: string }> = ({ className = 'w-28 h-24' }) => (
   <svg viewBox="0 0 160 120" fill="none" className={className} aria-hidden="true">

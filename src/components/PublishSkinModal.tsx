@@ -103,7 +103,11 @@ export const PublishSkinModal: React.FC<PublishSkinModalProps> = ({
         </div>
 
         <div className="p-6 space-y-4">
-          <SkinMiniDeskPreview customization={customization} title={title || 'My October'} />
+          <SkinMiniDeskPreview
+            customization={customization}
+            title={title || 'My October'}
+            showTelemetry
+          />
 
           <div className="space-y-1">
             <label className="text-xs font-medium text-[var(--text-secondary)]">

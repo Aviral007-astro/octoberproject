@@ -1,8 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowDown,
   ArrowUp,
+  Copy,
   ImagePlus,
   Layers,
   Loader2,
@@ -13,11 +14,15 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  UserRound,
   X,
 } from 'lucide-react';
 import { DEFAULT_COVERS } from '../data/seedData';
 import {
+  CardArtHeight,
   CardArtLayout,
+  CardArtShape,
+  CardCornerRadius,
   CardCustomField,
   CardFontStyle,
   CardFrameStyle,
@@ -25,16 +30,23 @@ import {
   CardPaperTone,
   CardSensoryItem,
   CardTemplateStyle,
+  CardTexture,
   StoryCard,
+  WikiCategory,
 } from '../types';
+import { buildDefaultCharacterSheet } from '../utils/characterSheetTemplates';
 import { sanitizeMediaUrl } from '../utils/notebookCustomizer';
 import { CardSketchCanvas } from './CardSketchCanvas';
+import { CharacterSheetBuilder } from './CharacterSheetBuilder';
 import { SketchOpenNotebook } from './HandIllustrations';
 import { StoryCardRenderer } from './StoryCardRenderer';
+import { resolveWikiCategory } from './WikiReferencePane';
 
 interface CardsViewProps {
   cards: StoryCard[];
   ownerId: string;
+  initialFocusedCardId?: string | null;
+  onConsumeFocusedCardId?: () => void;
   onAddCard: (card: StoryCard) => void;
   onUpdateCard: (card: StoryCard) => void;
   onDeleteCard: (cardId: string) => void;
@@ -80,6 +92,42 @@ const FONT_OPTIONS: { id: CardFontStyle; label: string }[] = [
   { id: 'editorial', label: 'Editorial' },
   { id: 'engraved', label: 'Engraved' },
   { id: 'typewriter', label: 'Typewriter' },
+  { id: 'sans', label: 'Modern Sans' },
+];
+
+const TEXTURE_OPTIONS: { id: CardTexture; label: string }[] = [
+  { id: 'none', label: 'Smooth' },
+  { id: 'dots', label: 'Dotted' },
+  { id: 'grain', label: 'Paper Grain' },
+  { id: 'ruled', label: 'Ruled' },
+  { id: 'grid', label: 'Graph Grid' },
+];
+
+const CORNER_OPTIONS: { id: CardCornerRadius; label: string }[] = [
+  { id: 'sharp', label: 'Sharp' },
+  { id: 'soft', label: 'Soft' },
+  { id: 'rounded', label: 'Rounded' },
+  { id: 'pill', label: 'Arch Pill' },
+];
+
+const BORDER_OPTIONS: { id: NonNullable<StoryCard['borderStyle']>; label: string }[] = [
+  { id: 'solid', label: 'Solid' },
+  { id: 'double', label: 'Double' },
+  { id: 'dashed', label: 'Dashed' },
+  { id: 'none', label: 'None' },
+];
+
+const ART_SHAPE_OPTIONS: { id: CardArtShape; label: string }[] = [
+  { id: 'rounded', label: 'Frame' },
+  { id: 'arch', label: 'Arch' },
+  { id: 'circle', label: 'Medallion' },
+  { id: 'polaroid', label: 'Polaroid' },
+];
+
+const ART_HEIGHT_OPTIONS: { id: CardArtHeight; label: string }[] = [
+  { id: 'compact', label: 'Compact' },
+  { id: 'standard', label: 'Standard' },
+  { id: 'tall', label: 'Tall' },
 ];
 
 const AI_STYLE_OPTIONS = [
@@ -155,27 +203,98 @@ function defaultTemplateForType(t: StoryCard['cardType']): CardTemplateStyle {
 export const CardsView: React.FC<CardsViewProps> = ({
   cards,
   ownerId,
+  initialFocusedCardId,
+  onConsumeFocusedCardId,
   onAddCard,
   onUpdateCard,
   onDeleteCard,
 }) => {
-  const [filterType, setFilterType] = useState<StoryCard['cardType'] | 'all'>('all');
+  const [filterType, setFilterType] = useState<'all' | WikiCategory>('all');
+  const [activeCharacterSheetId, setActiveCharacterSheetId] = useState<string | null>(null);
   const [showStudio, setShowStudio] = useState(false);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [studioTab, setStudioTab] = useState<StudioTab>('front');
   const [previewFlipped, setPreviewFlipped] = useState(false);
 
+  const characterCards = useMemo(
+    () => cards.filter((c) => c.cardType === 'character'),
+    [cards]
+  );
+
+  const activeCharacterCard = useMemo(
+    () => (activeCharacterSheetId ? cards.find((c) => c.id === activeCharacterSheetId) || null : null),
+    [activeCharacterSheetId, cards]
+  );
+
+  const handleCreateAndOpenCharacterSheet = () => {
+    const now = Date.now();
+    const baseCard: StoryCard = {
+      id: `card-char-${now}`,
+      ownerId,
+      cardType: 'character',
+      templateStyle: 'profile',
+      frameStyle: 'parchment',
+      paperTone: 'aged-cream',
+      cardFont: 'engraved',
+      artLayout: 'framed',
+      artMode: 'image',
+      title: 'New Character',
+      subtitle: 'Protagonist',
+      notes: 'Write a short logline describing who this character is and where their story begins.',
+      imageUrl: DEFAULT_COVERS[1].url,
+      accentHex: '#D4A359',
+      traits: ['Charming', 'Imaginative', 'Curious', 'Artistic'],
+      stats: [
+        { label: 'Resolve', value: 78 },
+        { label: 'Intuition', value: 84 },
+        { label: 'Presence', value: 72 },
+        { label: 'Lore', value: 65 },
+      ],
+      showRadarChart: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const fullCard: StoryCard = {
+      ...baseCard,
+      characterSheet: buildDefaultCharacterSheet(baseCard),
+    };
+    onAddCard(fullCard);
+    setActiveCharacterSheetId(fullCard.id);
+  };
+
+  const handleOpenCharacterBuilder = () => {
+    if (characterCards.length > 0) {
+      setActiveCharacterSheetId(characterCards[0].id);
+    } else {
+      handleCreateAndOpenCharacterSheet();
+    }
+  };
+
   const [cardType, setCardType] = useState<StoryCard['cardType']>('character');
+  const [wikiCategory, setWikiCategory] = useState<WikiCategory>('character');
+  const [aliasesInput, setAliasesInput] = useState('');
+  const [customTypeLabel, setCustomTypeLabel] = useState('');
   const [templateStyle, setTemplateStyle] = useState<CardTemplateStyle>('rpg');
   const [frameStyle, setFrameStyle] = useState<CardFrameStyle>('woodcut');
   const [paperTone, setPaperTone] = useState<CardPaperTone>('aged-cream');
   const [paperHex, setPaperHex] = useState('#F4EDE0');
   const [inkHex, setInkHex] = useState('#1E1A16');
+  const [bgMode, setBgMode] = useState<'solid' | 'gradient'>('solid');
+  const [gradientEndHex, setGradientEndHex] = useState('#E5D3A3');
+  const [gradientAngle, setGradientAngle] = useState(145);
+  const [cardTexture, setCardTexture] = useState<CardTexture>('none');
+  const [cornerRadius, setCornerRadius] = useState<CardCornerRadius>('soft');
+  const [borderStyle, setBorderStyle] = useState<NonNullable<StoryCard['borderStyle']>>('solid');
+  const [textAlign, setTextAlign] = useState<NonNullable<StoryCard['textAlign']>>('left');
+  const [outerRimEnabled, setOuterRimEnabled] = useState(true);
   const [cardFont, setCardFont] = useState<CardFontStyle>('engraved');
   const [artLayout, setArtLayout] = useState<CardArtLayout>('framed');
+  const [artShape, setArtShape] = useState<CardArtShape>('rounded');
+  const [artHeight, setArtHeight] = useState<CardArtHeight>('standard');
   const [cardCode, setCardCode] = useState('ARCANA I');
   const [showHeaderBadge, setShowHeaderBadge] = useState(true);
   const [showTraitsRow, setShowTraitsRow] = useState(true);
+  const [showSummaryNotes, setShowSummaryNotes] = useState(true);
 
   const [artMode, setArtMode] = useState<'image' | 'drawing'>('image');
   const [title, setTitle] = useState('');
@@ -223,7 +342,9 @@ export const CardsView: React.FC<CardsViewProps> = ({
   const traitsInputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = useMemo(() => {
-    return filterType === 'all' ? cards : cards.filter((c) => c.cardType === filterType);
+    return filterType === 'all'
+      ? cards
+      : cards.filter((c) => resolveWikiCategory(c) === filterType);
   }, [cards, filterType]);
 
   const parsedTraits = useMemo(
@@ -237,19 +358,49 @@ export const CardsView: React.FC<CardsViewProps> = ({
   );
 
   const openNewStudio = () => {
-    const startType: StoryCard['cardType'] = filterType === 'all' ? 'character' : filterType;
+    const startWiki: WikiCategory = filterType === 'all' ? 'character' : filterType;
+    const startType: StoryCard['cardType'] =
+      startWiki === 'character'
+        ? 'character'
+        : startWiki === 'location'
+        ? 'scene'
+        : startWiki === 'object'
+        ? 'item'
+        : 'lore';
     setEditingCardId(null);
     setCardType(startType);
+    setWikiCategory(startWiki);
+    setAliasesInput('');
+    setCustomTypeLabel(
+      startWiki === 'language'
+        ? 'LANGUAGE'
+        : startWiki === 'event'
+        ? 'HISTORICAL EVENT'
+        : startWiki === 'location'
+        ? 'LOCATION'
+        : ''
+    );
     setTemplateStyle(defaultTemplateForType(startType));
     setFrameStyle(startType === 'character' ? 'celestial' : 'woodcut');
     setPaperTone(startType === 'character' ? 'sage-folio' : 'aged-cream');
     setPaperHex('#F4EDE0');
     setInkHex('#1E1A16');
+    setBgMode('solid');
+    setGradientEndHex('#E5D3A3');
+    setGradientAngle(145);
+    setCardTexture('none');
+    setCornerRadius('soft');
+    setBorderStyle('solid');
+    setTextAlign('left');
+    setOuterRimEnabled(true);
     setCardFont('engraved');
     setArtLayout('framed');
+    setArtShape('rounded');
+    setArtHeight('standard');
     setCardCode(`FOLIO ${String(cards.length + 1).padStart(2, '0')}`);
     setShowHeaderBadge(true);
     setShowTraitsRow(true);
+    setShowSummaryNotes(true);
     setArtMode('image');
     setTitle('');
     setSubtitle('');
@@ -270,10 +421,7 @@ export const CardsView: React.FC<CardsViewProps> = ({
       { id: `cf-${Date.now()}-2`, label: 'Likes', value: '' },
       { id: `cf-${Date.now()}-3`, label: 'Personality', value: '' },
     ]);
-    setCustomBlocks([
-      { id: `cb-${Date.now()}-1`, kind: 'quote', label: 'Epigraph', value: '' },
-      { id: `cb-${Date.now()}-2`, kind: 'paragraph', label: 'Archive Entry', value: '' },
-    ]);
+    setCustomBlocks([]);
     setSensoryPrompts(DEFAULT_SENSES.map((s) => ({ ...s })));
     setBackTitle('Backstory & Hidden Notes');
     setBackNotes('');
@@ -291,16 +439,30 @@ export const CardsView: React.FC<CardsViewProps> = ({
   const openEditStudio = (card: StoryCard) => {
     setEditingCardId(card.id);
     setCardType(card.cardType);
+    setWikiCategory(resolveWikiCategory(card));
+    setAliasesInput((card.aliases || []).join(', '));
+    setCustomTypeLabel(card.customTypeLabel || '');
     setTemplateStyle(card.templateStyle || defaultTemplateForType(card.cardType));
     setFrameStyle(card.frameStyle || 'woodcut');
     setPaperTone(card.paperTone || 'aged-cream');
     setPaperHex(card.paperHex || '#F4EDE0');
     setInkHex(card.inkHex || '#1E1A16');
+    setBgMode(card.bgMode || 'solid');
+    setGradientEndHex(card.gradientEndHex || '#E5D3A3');
+    setGradientAngle(Number.isFinite(card.gradientAngle) ? Number(card.gradientAngle) : 145);
+    setCardTexture(card.cardTexture || 'none');
+    setCornerRadius(card.cornerRadius || 'soft');
+    setBorderStyle(card.borderStyle || 'solid');
+    setTextAlign(card.textAlign || 'left');
+    setOuterRimEnabled(card.outerRimEnabled !== false);
     setCardFont(card.cardFont || 'engraved');
     setArtLayout(card.artLayout || 'framed');
+    setArtShape(card.artShape || 'rounded');
+    setArtHeight(card.artHeight || 'standard');
     setCardCode(card.cardCode || 'NO. 01');
     setShowHeaderBadge(card.showHeaderBadge !== false);
     setShowTraitsRow(card.showTraitsRow !== false);
+    setShowSummaryNotes(card.showSummaryNotes !== false);
     setArtMode(card.artMode || (card.drawingDataUrl ? 'drawing' : 'image'));
     setTitle(card.title);
     setSubtitle(card.subtitle || '');
@@ -328,16 +490,7 @@ export const CardsView: React.FC<CardsViewProps> = ({
           ]
     );
     setCustomBlocks(
-      card.customBlocks && card.customBlocks.length > 0
-        ? card.customBlocks.map((b) => ({ ...b }))
-        : [
-            {
-              id: `cb-${Date.now()}-1`,
-              kind: 'paragraph',
-              label: 'Field Notes',
-              value: card.notes || '',
-            },
-          ]
+      card.customBlocks ? card.customBlocks.map((b) => ({ ...b })) : []
     );
     setSensoryPrompts(
       card.sensoryPrompts && card.sensoryPrompts.length > 0
@@ -356,6 +509,32 @@ export const CardsView: React.FC<CardsViewProps> = ({
     setPreviewFlipped(false);
     setStudioTab('front');
     setShowStudio(true);
+  };
+
+  useEffect(() => {
+    if (!initialFocusedCardId) return;
+    const target = cards.find((c) => c.id === initialFocusedCardId);
+    if (target) {
+      if (target.cardType === 'character') {
+        setActiveCharacterSheetId(target.id);
+      } else {
+        openEditStudio(target);
+      }
+    }
+    onConsumeFocusedCardId?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFocusedCardId]);
+
+  const handleDuplicateCard = (source: StoryCard) => {
+    const now = Date.now();
+    onAddCard({
+      ...source,
+      id: `card-${now}`,
+      ownerId,
+      title: `${source.title} (Copy)`,
+      createdAt: now,
+      updatedAt: now,
+    });
   };
 
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -465,16 +644,34 @@ export const CardsView: React.FC<CardsViewProps> = ({
       id: existing?.id || `card-${now}`,
       ownerId: existing?.ownerId || ownerId,
       cardType,
+      wikiCategory,
+      aliases: aliasesInput
+        .split(',')
+        .map((a) => a.trim())
+        .filter(Boolean)
+        .slice(0, 8),
+      customTypeLabel: customTypeLabel.trim() || undefined,
       templateStyle,
       frameStyle,
       paperTone,
       paperHex: paperTone === 'custom' ? paperHex : undefined,
       inkHex: paperTone === 'custom' ? inkHex : undefined,
+      bgMode,
+      gradientEndHex: bgMode === 'gradient' ? gradientEndHex : undefined,
+      gradientAngle: bgMode === 'gradient' ? gradientAngle : undefined,
+      cardTexture,
+      cornerRadius,
+      borderStyle,
+      textAlign,
+      outerRimEnabled,
       cardFont,
       artLayout,
+      artShape,
+      artHeight,
       cardCode: cardCode.trim() || undefined,
       showHeaderBadge,
       showTraitsRow,
+      showSummaryNotes,
       artMode,
       title: title.trim(),
       subtitle:
@@ -490,7 +687,7 @@ export const CardsView: React.FC<CardsViewProps> = ({
         .filter((f) => f.label.trim() || f.value.trim())
         .slice(0, 12),
       customBlocks: customBlocks
-        .filter((b) => b.label.trim() || b.value.trim())
+        .filter((b) => b.kind === 'divider' || b.label.trim() || b.value.trim())
         .slice(0, 12),
       sensoryPrompts: sensoryPrompts
         .filter((s) => s.sense.trim() || s.detail.trim())
@@ -500,6 +697,7 @@ export const CardsView: React.FC<CardsViewProps> = ({
       backFields: backFields
         .filter((f) => f.label.trim() || f.value.trim())
         .slice(0, 12),
+      characterSheet: existing?.characterSheet,
       createdAt: existing?.createdAt || now,
       updatedAt: now,
     };
@@ -517,16 +715,28 @@ export const CardsView: React.FC<CardsViewProps> = ({
     () => ({
       id: editingCardId || 'preview-card',
       cardType,
+      customTypeLabel: customTypeLabel.trim() || undefined,
       templateStyle,
       frameStyle,
       paperTone,
       paperHex: paperTone === 'custom' ? paperHex : undefined,
       inkHex: paperTone === 'custom' ? inkHex : undefined,
+      bgMode,
+      gradientEndHex: bgMode === 'gradient' ? gradientEndHex : undefined,
+      gradientAngle: bgMode === 'gradient' ? gradientAngle : undefined,
+      cardTexture,
+      cornerRadius,
+      borderStyle,
+      textAlign,
+      outerRimEnabled,
       cardFont,
       artLayout,
+      artShape,
+      artHeight,
       cardCode,
       showHeaderBadge,
       showTraitsRow,
+      showSummaryNotes,
       artMode,
       title: title || 'Untitled Card',
       subtitle: subtitle || `${cardType.charAt(0).toUpperCase() + cardType.slice(1)} Card`,
@@ -547,16 +757,28 @@ export const CardsView: React.FC<CardsViewProps> = ({
     [
       editingCardId,
       cardType,
+      customTypeLabel,
       templateStyle,
       frameStyle,
       paperTone,
       paperHex,
       inkHex,
+      bgMode,
+      gradientEndHex,
+      gradientAngle,
+      cardTexture,
+      cornerRadius,
+      borderStyle,
+      textAlign,
+      outerRimEnabled,
       cardFont,
       artLayout,
+      artShape,
+      artHeight,
       cardCode,
       showHeaderBadge,
       showTraitsRow,
+      showSummaryNotes,
       artMode,
       title,
       subtitle,
@@ -584,36 +806,69 @@ export const CardsView: React.FC<CardsViewProps> = ({
     Math.max(1, filtered.length + (editingCardId ? 0 : 1))
   ).padStart(2, '0');
 
+  if (activeCharacterCard && !showStudio) {
+    return (
+      <CharacterSheetBuilder
+        card={activeCharacterCard}
+        allCharacterCards={characterCards}
+        onUpdateCard={onUpdateCard}
+        onSelectCharacter={(id) => setActiveCharacterSheetId(id)}
+        onCreateNewCharacter={handleCreateAndOpenCharacterSheet}
+        onOpenCardStudio={(c) => openEditStudio(c)}
+        onClose={() => setActiveCharacterSheetId(null)}
+      />
+    );
+  }
+
   return (
     <div className="flex-1 h-full overflow-y-auto px-6 md:px-10 py-8">
       <div className="max-w-6xl mx-auto space-y-7">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="font-editorial text-2xl md:text-3xl font-medium tracking-tight text-[var(--text-primary)]">
-              Story Cards
+              Story Wiki & Character Sheets
             </h1>
             <p className="text-sm text-[var(--text-secondary)] mt-0.5">
-              Old-school tarot, celestial, archival, and completely unbound cards—draw inside, customize paper & frames, or generate card art with October AI.
+              Your personal encyclopedia of characters, locations, fictional languages, relics, and lore—auto-linked inside your manuscript.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-              {(['all', 'character', 'scene', 'item', 'lore'] as const).map((t) => (
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] flex-wrap">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'character', label: 'Characters' },
+                  { id: 'location', label: 'Locations' },
+                  { id: 'language', label: 'Languages' },
+                  { id: 'object', label: 'Objects' },
+                  { id: 'event', label: 'Events' },
+                  { id: 'lore', label: 'Lore' },
+                ] as const
+              ).map((t) => (
                 <button
-                  key={t}
+                  key={t.id}
                   type="button"
-                  onClick={() => setFilterType(t)}
-                  className={`px-3 py-1 rounded-md text-xs font-medium capitalize transition-colors whitespace-nowrap shrink-0 ${
-                    filterType === t
+                  onClick={() => setFilterType(t.id)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    filterType === t.id
                       ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {t}
+                  {t.label}
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={handleOpenCharacterBuilder}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] whitespace-nowrap shrink-0"
+            >
+              <UserRound className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+              Character Builder
+            </button>
 
             <button
               type="button"
@@ -631,7 +886,7 @@ export const CardsView: React.FC<CardsViewProps> = ({
             <SketchOpenNotebook className="w-24 h-18 mx-auto text-[var(--text-muted)]" />
             <p className="font-editorial text-lg text-[var(--text-primary)]">No story cards yet</p>
             <p className="text-xs text-[var(--text-muted)]">
-              Create an unbound freeform card, old-school tarot portrait, sensory scene, or lore folio.
+              Open the Character Builder to craft a modular parchment sheet, or create a custom story card.
             </p>
           </div>
         ) : (
@@ -642,8 +897,15 @@ export const CardsView: React.FC<CardsViewProps> = ({
                 card={card}
                 cardNo={String(idx + 1).padStart(2, '0')}
                 totalNo={String(filtered.length).padStart(2, '0')}
-                onClickCard={() => openEditStudio(card)}
+                onClickCard={() => {
+                  if (card.cardType === 'character') {
+                    setActiveCharacterSheetId(card.id);
+                  } else {
+                    openEditStudio(card);
+                  }
+                }}
                 onEditClick={() => openEditStudio(card)}
+                onDuplicateClick={() => handleDuplicateCard(card)}
                 onDeleteClick={() => onDeleteCard(card.id)}
               />
             ))}
@@ -950,7 +1212,7 @@ export const CardsView: React.FC<CardsViewProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-3 pt-1 text-xs text-[var(--text-secondary)]">
+                          <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-[var(--text-secondary)]">
                             <label className="flex items-center gap-1.5 cursor-pointer">
                               <input
                                 type="checkbox"
@@ -967,38 +1229,218 @@ export const CardsView: React.FC<CardsViewProps> = ({
                               />
                               Traits Footer
                             </label>
+                            <label className="flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={showSummaryNotes}
+                                onChange={(e) => setShowSummaryNotes(e.target.checked)}
+                              />
+                              Summary Notes
+                            </label>
+                            <label className="flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={outerRimEnabled}
+                                onChange={(e) => setOuterRimEnabled(e.target.checked)}
+                              />
+                              Metallic Rim
+                            </label>
                           </div>
                         </div>
                       </div>
 
-                      {/* Category, Card Code, Title & Subtitle */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {/* Surface Fill, Texture, Geometry & Alignment */}
+                      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 p-3.5 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                              Background Mode
+                            </label>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {(['solid', 'gradient'] as const).map((mode) => (
+                                <button
+                                  key={mode}
+                                  type="button"
+                                  onClick={() => setBgMode(mode)}
+                                  className={`px-2.5 py-1 rounded-lg border text-[11px] capitalize ${
+                                    bgMode === mode
+                                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                                  }`}
+                                >
+                                  {mode}
+                                </button>
+                              ))}
+                              {bgMode === 'gradient' && (
+                                <div className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+                                  <input
+                                    type="color"
+                                    aria-label="Gradient second color"
+                                    value={gradientEndHex}
+                                    onChange={(e) => setGradientEndHex(e.target.value)}
+                                    className="w-6 h-6 rounded cursor-pointer bg-transparent"
+                                  />
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={360}
+                                    value={gradientAngle}
+                                    onChange={(e) => setGradientAngle(Number(e.target.value))}
+                                    className="w-20 accent-[var(--accent-primary)]"
+                                  />
+                                  <span className="font-mono-nums">{gradientAngle}°</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                              Paper Texture
+                            </label>
+                            <div className="flex flex-wrap gap-1">
+                              {TEXTURE_OPTIONS.map((tx) => (
+                                <button
+                                  key={tx.id}
+                                  type="button"
+                                  onClick={() => setCardTexture(tx.id)}
+                                  className={`px-2 py-1 rounded-lg border text-[11px] ${
+                                    cardTexture === tx.id
+                                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                                  }`}
+                                >
+                                  {tx.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                              Corners
+                            </label>
+                            <div className="flex flex-wrap gap-1">
+                              {CORNER_OPTIONS.map((cr) => (
+                                <button
+                                  key={cr.id}
+                                  type="button"
+                                  onClick={() => setCornerRadius(cr.id)}
+                                  className={`px-2 py-1 rounded-md border text-[10.5px] ${
+                                    cornerRadius === cr.id
+                                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                                  }`}
+                                >
+                                  {cr.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                              Border Line
+                            </label>
+                            <div className="flex flex-wrap gap-1">
+                              {BORDER_OPTIONS.map((bd) => (
+                                <button
+                                  key={bd.id}
+                                  type="button"
+                                  onClick={() => setBorderStyle(bd.id)}
+                                  className={`px-2 py-1 rounded-md border text-[10.5px] ${
+                                    borderStyle === bd.id
+                                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                                  }`}
+                                >
+                                  {bd.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                              Text Align
+                            </label>
+                            <div className="flex gap-1">
+                              {(['left', 'center', 'right'] as const).map((al) => (
+                                <button
+                                  key={al}
+                                  type="button"
+                                  onClick={() => setTextAlign(al)}
+                                  className={`px-2.5 py-1 rounded-md border text-[10.5px] capitalize ${
+                                    textAlign === al
+                                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                                  }`}
+                                >
+                                  {al}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Category, Custom Label, Card Code, Aliases */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Category
+                            Wiki Category
                           </label>
                           <select
-                            value={cardType}
-                            onChange={(e) => setCardType(e.target.value as StoryCard['cardType'])}
-                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] capitalize"
+                            value={wikiCategory}
+                            onChange={(e) => {
+                              const nextWiki = e.target.value as WikiCategory;
+                              setWikiCategory(nextWiki);
+                              setCardType(
+                                nextWiki === 'character'
+                                  ? 'character'
+                                  : nextWiki === 'location'
+                                  ? 'scene'
+                                  : nextWiki === 'object'
+                                  ? 'item'
+                                  : 'lore'
+                              );
+                            }}
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
                           >
                             <option value="character">Character</option>
-                            <option value="scene">Scene / Location</option>
-                            <option value="item">Relic / Item</option>
+                            <option value="location">Location / Setting</option>
+                            <option value="language">Fictional Language</option>
+                            <option value="object">Object / Relic</option>
+                            <option value="event">Important Event</option>
                             <option value="lore">Lore / World</option>
                           </select>
                         </div>
 
                         <div className="space-y-1">
                           <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Card Code / Number
+                            Custom Badge Label
                           </label>
                           <input
                             type="text"
-                            value={cardCode}
-                            onChange={(e) => setCardCode(e.target.value)}
-                            placeholder="e.g., ARCANA I or LOC 04"
-                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-mono-nums text-[var(--text-primary)]"
+                            value={customTypeLabel}
+                            onChange={(e) => setCustomTypeLabel(e.target.value)}
+                            placeholder="e.g., VILLAIN, FACTION, DIALECT"
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                            Aliases (auto-linked in text)
+                          </label>
+                          <input
+                            type="text"
+                            value={aliasesInput}
+                            onChange={(e) => setAliasesInput(e.target.value)}
+                            placeholder="e.g., The Keeper, Vance"
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
                           />
                         </div>
 
@@ -1060,141 +1502,174 @@ export const CardsView: React.FC<CardsViewProps> = ({
                         />
                       </div>
 
-                      {/* Unbound Freeform Blocks Builder */}
-                      {templateStyle === 'freeform' && (
-                        <div className="space-y-2.5 pt-2 border-t border-[var(--border-hairline)]">
-                          <div className="flex items-center justify-between flex-wrap gap-2">
-                            <div>
-                              <label className="text-xs font-medium text-[var(--text-primary)]">
-                                Unbound Freeform Blocks
-                              </label>
-                              <p className="text-[11px] text-[var(--text-muted)]">
-                                Stack paragraphs, epigraph quotes, stat bars, or key/value plaques in any order.
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {(
-                                [
-                                  { kind: 'key-value', label: '+ Key/Value' },
-                                  { kind: 'paragraph', label: '+ Note' },
-                                  { kind: 'quote', label: '+ Quote' },
-                                  { kind: 'stat', label: '+ Stat Bar' },
-                                ] as const
-                              ).map((btn) => (
-                                <button
-                                  key={btn.kind}
-                                  type="button"
-                                  onClick={() =>
-                                    setCustomBlocks((prev) => [
-                                      ...prev,
-                                      {
-                                        id: `cb-${Date.now()}-${prev.length}`,
-                                        kind: btn.kind,
-                                        label:
-                                          btn.kind === 'quote'
-                                            ? 'Source'
-                                            : btn.kind === 'stat'
-                                            ? 'Attribute'
-                                            : 'Label',
-                                        value: '',
-                                        numValue: btn.kind === 'stat' ? 75 : undefined,
-                                      },
-                                    ])
-                                  }
-                                  className="px-2 py-1 rounded-md border border-[var(--border-hairline)] text-[11px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                                >
-                                  {btn.label}
-                                </button>
-                              ))}
-                            </div>
+                      {/* Universal Modular Blocks Builder (Works on every card template) */}
+                      <div className="space-y-2.5 pt-2 border-t border-[var(--border-hairline)]">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <div>
+                            <label className="text-xs font-medium text-[var(--text-primary)]">
+                              Modular Card Blocks (Works on All Layouts)
+                            </label>
+                            <p className="text-[11px] text-[var(--text-muted)]">
+                              Stack notes, quotes, stat bars, star ratings, checklists, tags, or dividers in any order.
+                            </p>
                           </div>
-
-                          <div className="space-y-2">
-                            {customBlocks.map((blk, idx) => (
-                              <div
-                                key={blk.id}
-                                className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70"
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {(
+                              [
+                                { kind: 'key-value', label: '+ Key/Value' },
+                                { kind: 'paragraph', label: '+ Note' },
+                                { kind: 'quote', label: '+ Quote' },
+                                { kind: 'stat', label: '+ Stat Bar' },
+                                { kind: 'rating', label: '+ Rating' },
+                                { kind: 'checklist', label: '+ Checklist' },
+                                { kind: 'tags', label: '+ Tags' },
+                                { kind: 'divider', label: '+ Divider' },
+                              ] as const
+                            ).map((btn) => (
+                              <button
+                                key={btn.kind}
+                                type="button"
+                                onClick={() =>
+                                  setCustomBlocks((prev) => [
+                                    ...prev,
+                                    {
+                                      id: `cb-${Date.now()}-${prev.length}`,
+                                      kind: btn.kind,
+                                      label:
+                                        btn.kind === 'quote'
+                                          ? 'Source'
+                                          : btn.kind === 'stat'
+                                          ? 'Attribute'
+                                          : btn.kind === 'rating'
+                                          ? 'Intensity'
+                                          : btn.kind === 'checklist'
+                                          ? 'Goals'
+                                          : btn.kind === 'tags'
+                                          ? 'Motifs'
+                                          : btn.kind === 'divider'
+                                          ? 'Section'
+                                          : 'Label',
+                                      value:
+                                        btn.kind === 'checklist'
+                                          ? '[x] First beat, Second beat'
+                                          : btn.kind === 'tags'
+                                          ? 'velvet, rain, secret'
+                                          : '',
+                                      numValue:
+                                        btn.kind === 'stat'
+                                          ? 75
+                                          : btn.kind === 'rating'
+                                          ? 4
+                                          : undefined,
+                                    },
+                                  ])
+                                }
+                                className="px-2 py-1 rounded-md border border-[var(--border-hairline)] text-[11px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                               >
-                                <input
-                                  type="text"
-                                  value={blk.label}
-                                  onChange={(e) =>
-                                    setCustomBlocks((prev) =>
-                                      prev.map((b) =>
-                                        b.id === blk.id ? { ...b, label: e.target.value } : b
-                                      )
-                                    )
-                                  }
-                                  placeholder="Label"
-                                  className="sm:w-28 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)]"
-                                />
-                                {blk.kind === 'stat' ? (
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    max={100}
-                                    value={blk.numValue ?? 75}
-                                    onChange={(e) =>
-                                      setCustomBlocks((prev) =>
-                                        prev.map((b) =>
-                                          b.id === blk.id
-                                            ? { ...b, numValue: Number(e.target.value) }
-                                            : b
-                                        )
-                                      )
-                                    }
-                                    className="w-20 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-mono-nums text-[var(--text-primary)]"
-                                  />
-                                ) : (
-                                  <input
-                                    type="text"
-                                    value={blk.value}
-                                    onChange={(e) =>
-                                      setCustomBlocks((prev) =>
-                                        prev.map((b) =>
-                                          b.id === blk.id ? { ...b, value: e.target.value } : b
-                                        )
-                                      )
-                                    }
-                                    placeholder={`Enter ${blk.kind} content...`}
-                                    className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
-                                  />
-                                )}
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => moveItem(setCustomBlocks, idx, -1)}
-                                    disabled={idx === 0}
-                                    aria-label="Move block up"
-                                    className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                                  >
-                                    <ArrowUp className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => moveItem(setCustomBlocks, idx, 1)}
-                                    disabled={idx === customBlocks.length - 1}
-                                    aria-label="Move block down"
-                                    className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                                  >
-                                    <ArrowDown className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setCustomBlocks((prev) => prev.filter((b) => b.id !== blk.id))
-                                    }
-                                    aria-label="Remove block"
-                                    className="p-1 text-[var(--text-muted)] hover:text-red-400"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
+                                {btn.label}
+                              </button>
                             ))}
                           </div>
                         </div>
-                      )}
+
+                        <div className="space-y-2">
+                          {customBlocks.map((blk, idx) => (
+                            <div
+                              key={blk.id}
+                              className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70"
+                            >
+                              <span className="text-[10px] font-mono-nums uppercase text-[var(--text-muted)] w-16 shrink-0">
+                                {blk.kind}
+                              </span>
+                              <input
+                                type="text"
+                                value={blk.label}
+                                onChange={(e) =>
+                                  setCustomBlocks((prev) =>
+                                    prev.map((b) =>
+                                      b.id === blk.id ? { ...b, label: e.target.value } : b
+                                    )
+                                  )
+                                }
+                                placeholder="Label"
+                                className="sm:w-28 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)]"
+                              />
+                              {blk.kind === 'stat' || blk.kind === 'rating' ? (
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={blk.kind === 'rating' ? 5 : 100}
+                                  value={blk.numValue ?? (blk.kind === 'rating' ? 4 : 75)}
+                                  onChange={(e) =>
+                                    setCustomBlocks((prev) =>
+                                      prev.map((b) =>
+                                        b.id === blk.id
+                                          ? { ...b, numValue: Number(e.target.value) }
+                                          : b
+                                      )
+                                    )
+                                  }
+                                  className="w-20 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-mono-nums text-[var(--text-primary)]"
+                                />
+                              ) : blk.kind === 'divider' ? (
+                                <span className="flex-1 text-[11px] text-[var(--text-muted)]">
+                                  Horizontal rule with optional label
+                                </span>
+                              ) : (
+                                <input
+                                  type="text"
+                                  value={blk.value}
+                                  onChange={(e) =>
+                                    setCustomBlocks((prev) =>
+                                      prev.map((b) =>
+                                        b.id === blk.id ? { ...b, value: e.target.value } : b
+                                      )
+                                    )
+                                  }
+                                  placeholder={
+                                    blk.kind === 'checklist'
+                                      ? 'Comma items ([x] Done, Next item)'
+                                      : blk.kind === 'tags'
+                                      ? 'Comma separated tags'
+                                      : `Enter ${blk.kind} content...`
+                                  }
+                                  className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
+                                />
+                              )}
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => moveItem(setCustomBlocks, idx, -1)}
+                                  disabled={idx === 0}
+                                  aria-label="Move block up"
+                                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => moveItem(setCustomBlocks, idx, 1)}
+                                  disabled={idx === customBlocks.length - 1}
+                                  aria-label="Move block down"
+                                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCustomBlocks((prev) => prev.filter((b) => b.id !== blk.id))
+                                  }
+                                  aria-label="Remove block"
+                                  className="p-1 text-[var(--text-muted)] hover:text-red-400"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
 
                       {/* Custom Editable & Reorderable Fields */}
                       <div className="space-y-2 pt-2 border-t border-[var(--border-hairline)]">
@@ -1291,6 +1766,51 @@ export const CardsView: React.FC<CardsViewProps> = ({
 
                   {studioTab === 'art' && (
                     <div className="space-y-5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 p-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                            Artwork Frame Shape
+                          </label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ART_SHAPE_OPTIONS.map((sh) => (
+                              <button
+                                key={sh.id}
+                                type="button"
+                                onClick={() => setArtShape(sh.id)}
+                                className={`px-2.5 py-1 rounded-md border text-[11px] ${
+                                  artShape === sh.id
+                                    ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                                    : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                                }`}
+                              >
+                                {sh.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                            Artwork Height
+                          </label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ART_HEIGHT_OPTIONS.map((ht) => (
+                              <button
+                                key={ht.id}
+                                type="button"
+                                onClick={() => setArtHeight(ht.id)}
+                                className={`px-2.5 py-1 rounded-md border text-[11px] ${
+                                  artHeight === ht.id
+                                    ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                                    : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                                }`}
+                              >
+                                {ht.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
                       <div className="flex items-center justify-between gap-3 flex-wrap">
                         <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
                           <button
@@ -1752,18 +2272,33 @@ export const CardsView: React.FC<CardsViewProps> = ({
                 {/* Footer */}
                 <div className="px-6 py-3.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] flex items-center justify-between gap-3 shrink-0">
                   {editingCardId ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onDeleteCard(editingCardId);
-                        setShowStudio(false);
-                        setEditingCardId(null);
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-red-400 hover:bg-red-500/10 transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Delete
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeleteCard(editingCardId);
+                          setShowStudio(false);
+                          setEditingCardId(null);
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-red-400 hover:bg-red-500/10 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = cards.find((c) => c.id === editingCardId);
+                          if (target) handleDuplicateCard(target);
+                          setShowStudio(false);
+                          setEditingCardId(null);
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        Duplicate
+                      </button>
+                    </div>
                   ) : (
                     <span />
                   )}
