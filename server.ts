@@ -1049,11 +1049,39 @@ Return a valid JSON object matching the schema. Always include 1 "grand-library"
 
   const distDir = path.resolve(__dirname, 'dist');
   const distIndexPath = path.join(distDir, 'index.html');
-  const preferStaticDist =
-    process.env.NODE_ENV === 'production' ||
-    (process.env.DISABLE_HMR === 'true' && fs.existsSync(distIndexPath));
 
-  if (!preferStaticDist) {
+  if (process.env.NODE_ENV !== 'production') {
+    // Self-unregister any stale Service Worker that may have been registered on the preview host
+    app.get('/sw.js', (_req: Request, res: Response) => {
+      res
+        .status(200)
+        .type('application/javascript')
+        .set('Cache-Control', 'no-store, max-age=0')
+        .send(
+          "self.addEventListener('install',()=>self.skipWaiting());" +
+            "self.addEventListener('activate',(e)=>{e.waitUntil((async()=>{" +
+            "try{const ks=await caches.keys();await Promise.all(ks.map((k)=>caches.delete(k)));}catch{}" +
+            "let cs=[];try{await self.clients.claim();cs=await self.clients.matchAll({type:'window',includeUncontrolled:true});}catch{}" +
+            "try{await self.registration.unregister();}catch{}" +
+            "for(const c of cs){try{c.navigate(c.url);}catch{}}" +
+            "})());});"
+        );
+    });
+
+    // If a stale cached dist index.html requests an old hashed bundle in dev mode, clean SW/caches and reload once
+    app.get(/^\/assets\/index-[^/]+\.js$/, (_req: Request, res: Response) => {
+      res
+        .status(200)
+        .type('application/javascript')
+        .set('Cache-Control', 'no-store, max-age=0')
+        .send(
+          "(async()=>{try{" +
+            "if('serviceWorker'in navigator){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map((r)=>r.unregister()));}" +
+            "if('caches'in window){const ks=await caches.keys();await Promise.all(ks.map((k)=>caches.delete(k)));}" +
+            "}finally{if(!sessionStorage.getItem('__oct_sw_recovered')){sessionStorage.setItem('__oct_sw_recovered','1');location.reload();}}})();"
+        );
+    });
+
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',
@@ -1121,7 +1149,15 @@ Return a valid JSON object matching the schema. Always include 1 "grand-library"
         },
       })
     );
-    app.get('*', (_req: Request, res: Response) => {
+    app.get('*', (req: Request, res: Response) => {
+      if (
+        req.path.startsWith('/assets/') ||
+        req.path.startsWith('/src/') ||
+        /\.(?:js|mjs|css|map|png|jpe?g|webp|gif|svg|ico|woff2?|json|webmanifest)$/i.test(req.path)
+      ) {
+        res.status(404).type('text/plain').send('Not found');
+        return;
+      }
       if (fs.existsSync(distIndexPath)) {
         res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(distIndexPath);

@@ -12,7 +12,8 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+        useCredentials: true,
+        includeAssets: ['apple-touch-icon.png'],
         manifest: {
           id: '/',
           name: 'October Writing Studio',
@@ -98,6 +99,22 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
+        },
+      },
+      {
+        name: 'fix-same-origin-crossorigin',
+        apply: 'build',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html: string): string {
+            return html
+              .replace(/(<script\b[^>]*?)\s+crossorigin(?=(?:\s|>))/gi, '$1')
+              .replace(/(<link\b[^>]*?rel=["'](?:stylesheet|modulepreload)["'][^>]*?)\s+crossorigin(?=(?:\s|>))/gi, '$1')
+              .replace(
+                /<link\s+rel=["']manifest["']\s+href=["']\/manifest\.webmanifest["']\s*\/?>/gi,
+                '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">'
+              );
+          },
         },
       },
     ],

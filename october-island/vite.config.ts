@@ -9,7 +9,21 @@ export default defineConfig({
   root: __dirname,
   base: "/october-island/",
   cacheDir: path.resolve(__dirname, "../node_modules/.vite-island"),
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "fix-same-origin-crossorigin",
+      apply: "build",
+      transformIndexHtml: {
+        order: "post",
+        handler(html: string): string {
+          return html
+            .replace(/(<script\b[^>]*?)\s+crossorigin(?=(?:\s|>))/gi, "$1")
+            .replace(/(<link\b[^>]*?rel=["'](?:stylesheet|modulepreload)["'][^>]*?)\s+crossorigin(?=(?:\s|>))/gi, "$1");
+        },
+      },
+    },
+  ],
   server: {
     host: "0.0.0.0",
     port: 3000,
