@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import fs from 'fs';
+import { createServer } from 'node:http';
+import { pathToFileURL } from 'node:url';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
@@ -1106,7 +1108,44 @@ Return a valid JSON object matching the schema. Always include 1 "grand-library"
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  const islandEntry = path.resolve(__dirname, '.october-island', 'server.ts');
+  const islandPrefix = '/october-island';
+  const island = fs.existsSync(islandEntry)
+    ? await import(pathToFileURL(islandEntry).href).then(({ startServer }) =>
+        startServer(undefined, { mounted: true })
+      )
+    : null;
+
+  const server = createServer((req, res) => {
+    const requestUrl = req.url || '/';
+    if (requestUrl === islandPrefix) {
+      res.writeHead(308, { Location: islandPrefix + '/' }).end();
+      return;
+    }
+    if (!requestUrl.startsWith(islandPrefix + '/')) {
+      app(req, res);
+      return;
+    }
+    if (!island) {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('October Island is unavailable.');
+      return;
+    }
+
+    req.url = requestUrl.slice(islandPrefix.length);
+    island.httpServer.emit('request', req, res);
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    if (!island || req.url?.split('?')[0] !== islandPrefix + '/ws') {
+      socket.destroy();
+      return;
+    }
+    req.url = req.url.slice(islandPrefix.length);
+    island.httpServer.emit('upgrade', req, socket, head);
+  });
+
+  server.listen(port, '0.0.0.0', () => {
     console.log(`October server running on http://0.0.0.0:${port}`);
   });
 }
