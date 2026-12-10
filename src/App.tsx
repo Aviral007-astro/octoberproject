@@ -14,6 +14,8 @@ import { NotebookView } from './components/NotebookView';
 import { OctoberAiPanel } from './components/OctoberAiPanel';
 import { OnboardingFlow, OnboardingResult } from './components/OnboardingFlow';
 
+const octoberIslandUrl = import.meta.env.VITE_OCTOBER_ISLAND_URL?.trim();
+
 const OctoberIslandView = React.lazy(() =>
   import('./components/OctoberIslandView').then((m) => ({ default: m.OctoberIslandView }))
 );
@@ -3121,7 +3123,15 @@ function OctoberApp() {
                     />
                   )}
 
-                  {activeTab === 'island' && (
+                  {activeTab === 'island' && (octoberIslandUrl ? (
+                    <iframe
+                      className="block h-full min-h-0 w-full flex-1 border-0"
+                      src={octoberIslandUrl}
+                      title="October Island"
+                      referrerPolicy="no-referrer"
+                      allow="fullscreen"
+                    />
+                  ) : (
                     <React.Suspense
                       fallback={
                         <div className="flex-1 h-full flex items-center justify-center bg-[#181513] text-[#c8bba9] text-sm">
@@ -3202,7 +3212,7 @@ function OctoberApp() {
                         showToast={showToast}
                       />
                     </React.Suspense>
-                  )}
+                  ))}
 
                   {activeTab === 'forum' && (
                     <ForumView
