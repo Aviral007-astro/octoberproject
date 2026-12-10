@@ -14,11 +14,6 @@ import { NotebookView } from './components/NotebookView';
 import { OctoberAiPanel } from './components/OctoberAiPanel';
 import { OnboardingFlow, OnboardingResult } from './components/OnboardingFlow';
 
-const octoberIslandUrl = import.meta.env.VITE_OCTOBER_ISLAND_URL?.trim();
-
-const OctoberIslandView = React.lazy(() =>
-  import('./components/OctoberIslandView').then((m) => ({ default: m.OctoberIslandView }))
-);
 import { OfflineIndicator } from './components/PWAControls';
 import { ProfileView, SettingsView } from './components/ProfileAndSettingsView';
 import { PublicFeedView } from './components/PublicFeedView';
@@ -79,7 +74,6 @@ import {
   fetchPublicBookComments,
   fetchPublicFeedDocuments,
   fetchPublishedSkinsFromCloud,
-  fetchUserIslandFromCloud,
   fetchUserProfileFromCloud,
   fetchUserSafetyReports,
   flushOfflineSyncQueue,
@@ -101,10 +95,8 @@ import {
   loadLocalDrafts,
   loadLocalInbox,
   loadLocalJoinedCommunities,
-  loadLocalLikedIslandIds,
   loadLocalMoodboard,
   loadLocalMoodboardConnections,
-  loadLocalMyIsland,
   loadLocalPalette,
   loadLocalPosts,
   loadLocalProfile,
@@ -133,10 +125,8 @@ import {
   saveLocalDrafts,
   saveLocalInbox,
   saveLocalJoinedCommunities,
-  saveLocalLikedIslandIds,
   saveLocalMoodboard,
   saveLocalMoodboardConnections,
-  saveLocalMyIsland,
   saveLocalPalette,
   saveLocalPosts,
   saveLocalProfile,
@@ -147,7 +137,6 @@ import {
   signCornerGuestbookInCloud,
   slugifyBookTitle,
   subscribeCommunities,
-  subscribeCommunityIslands,
   subscribeCornerGuestbook,
   subscribeCritiqueQueue,
   subscribeCuratedBookshelves,
@@ -167,7 +156,6 @@ import {
   syncForumCommunityToCloud,
   syncForumPostToCloud,
   syncForumReplyBatch,
-  syncIslandToCloud,
   syncMoodboardConnectionToCloud,
   syncMoodboardItemToCloud,
   syncPublishedSkinToCloud,
@@ -177,7 +165,6 @@ import {
   syncVersionToCloud,
   syncWritingGroupToCloud,
   toggleJoinCommunityInCloud,
-  toggleLikeIslandInCloud,
   toggleLikePublishedSkinInCloud,
   toggleUpvoteForumPostInCloud,
   unpublishBookFromCloud,
@@ -206,7 +193,6 @@ import {
   MoodboardConnection,
   MoodboardItem,
   NotebookCustomization,
-  OctoberIslandData,
   PublishedOctoberSkin,
   SafetyReportItem,
   StoryCard,
@@ -218,7 +204,6 @@ import {
   WritingGroup,
   WritingMood,
 } from './types';
-import { createStarterCommunityIslands } from './utils/islandTerrain';
 import { syncCustomFontsToDocument } from './utils/fontAndDictionary';
 import {
   downloadWorkspaceBackup,
@@ -329,15 +314,6 @@ function OctoberApp() {
   const [showOctoberAi, setShowOctoberAi] = useState(false);
   const [publishedSkins, setPublishedSkins] = useState<PublishedOctoberSkin[]>(() =>
     loadLocalPublishedSkins()
-  );
-  const [myIsland, setMyIsland] = useState<OctoberIslandData>(() =>
-    loadLocalMyIsland(loadLocalProfile())
-  );
-  const [communityIslands, setCommunityIslands] = useState<OctoberIslandData[]>(() =>
-    createStarterCommunityIslands()
-  );
-  const [likedIslandIds, setLikedIslandIds] = useState<string[]>(() =>
-    loadLocalLikedIslandIds()
   );
   const [showPublishSkinModal, setShowPublishSkinModal] = useState(false);
   const [previewingSkin, setPreviewingSkin] = useState<PublishedOctoberSkin | null>(null);
@@ -522,8 +498,6 @@ function OctoberApp() {
     setInboxItems(loadLocalInbox());
     setPublishedSkins(loadLocalPublishedSkins());
     setWritingGroups(loadLocalWritingGroups());
-    setMyIsland(loadLocalMyIsland(localProfile));
-    setLikedIslandIds(loadLocalLikedIslandIds());
     return localProfile;
   }, []);
 
@@ -729,16 +703,6 @@ function OctoberApp() {
           });
         }
 
-        const cloudIsland = await fetchUserIslandFromCloud(user.uid);
-        if (cloudIsland) {
-          setMyIsland((prev) => {
-            if (cloudIsland.updatedAt >= prev.updatedAt || prev.ownerId !== user.uid) {
-              saveLocalMyIsland(cloudIsland);
-              return cloudIsland;
-            }
-            return prev;
-          });
-        }
       } else {
         setAuthUid(null);
         // Guests still see real published community books & skins
@@ -842,16 +806,11 @@ function OctoberApp() {
       });
     });
 
-    const unsubIslands = subscribeCommunityIslands((islands) => {
-      setCommunityIslands(islands);
-    });
-
     return () => {
       unsubComms();
       unsubPosts();
       unsubCritiques();
       unsubShelves();
-      unsubIslands();
     };
   }, [publicRoute]);
 
@@ -3123,96 +3082,14 @@ function OctoberApp() {
                     />
                   )}
 
-                  {activeTab === 'island' && (octoberIslandUrl ? (
+                  {activeTab === 'island' && (
                     <iframe
                       className="block h-full min-h-0 w-full flex-1 border-0"
-                      src={octoberIslandUrl}
+                      src="/october-island/"
                       title="October Island"
-                      referrerPolicy="no-referrer"
                       allow="fullscreen"
                     />
-                  ) : (
-                    <React.Suspense
-                      fallback={
-                        <div className="flex-1 h-full flex items-center justify-center bg-[#181513] text-[#c8bba9] text-sm">
-                          Sailing to October Island…
-                        </div>
-                      }
-                    >
-                      <OctoberIslandView
-                        documents={displayedDocuments}
-                        profile={profile}
-                        authUid={authUid}
-                        myIsland={myIsland}
-                        communityIslands={communityIslands}
-                        likedIslandIds={likedIslandIds}
-                        onSaveMyIsland={async (island, opts) => {
-                          setMyIsland(island);
-                          saveLocalMyIsland(island);
-                          if (opts?.syncCloud && authUid) {
-                            const res = await syncIslandToCloud(island, authUid);
-                            if (res.ok && res.data) {
-                              setMyIsland(res.data);
-                              saveLocalMyIsland(res.data);
-                              return { ok: true };
-                            }
-                            return { ok: false, error: res.error };
-                          }
-                          return { ok: true };
-                        }}
-                        onToggleLikeIsland={async (island) => {
-                          const alreadyLiked = likedIslandIds.includes(island.id);
-                          if (island.isDemoSample) {
-                            const nextIds = alreadyLiked
-                              ? likedIslandIds.filter((id) => id !== island.id)
-                              : [...likedIslandIds, island.id];
-                            setLikedIslandIds(nextIds);
-                            saveLocalLikedIslandIds(nextIds);
-                            setCommunityIslands((prev) =>
-                              prev.map((c) =>
-                                c.id === island.id
-                                  ? { ...c, likes: Math.max(0, c.likes + (alreadyLiked ? -1 : 1)) }
-                                  : c
-                              )
-                            );
-                            return;
-                          }
-                          if (!authUid) {
-                            showToast('Sign in to like writers’ published islands.');
-                            return;
-                          }
-                          const res = await toggleLikeIslandInCloud(island.id, authUid);
-                          if (res.ok) {
-                            const nextIds = res.liked
-                              ? Array.from(new Set([...likedIslandIds, island.id]))
-                              : likedIslandIds.filter((id) => id !== island.id);
-                            setLikedIslandIds(nextIds);
-                            saveLocalLikedIslandIds(nextIds);
-                          } else {
-                            showToast('Could not update island like right now.');
-                          }
-                        }}
-                        onOpenFlipbook={(id) => setFlipbookDocId(id)}
-                        onCreateBookForIsland={() => {
-                          handleCreateDocument({
-                            title: 'Untitled Island Manuscript',
-                            mood: 'novel',
-                            coverUrl: DEFAULT_COVERS[0].url,
-                            synopsis: '',
-                          });
-                        }}
-                        onSignIn={() => void signInWithGoogle()}
-                        getAuthIdToken={async () => {
-                          try {
-                            return auth.currentUser ? await auth.currentUser.getIdToken() : null;
-                          } catch {
-                            return null;
-                          }
-                        }}
-                        showToast={showToast}
-                      />
-                    </React.Suspense>
-                  ))}
+                  )}
 
                   {activeTab === 'forum' && (
                     <ForumView
