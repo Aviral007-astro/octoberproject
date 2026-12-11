@@ -21,8 +21,12 @@ import {
 } from '../types';
 import {
   IslandPublishedBookSummary,
+  IslandSharedSprintState,
+  IslandSprintLocation,
   IslandWritingProgress,
   buildPlaceStoryCottageMessage,
+  buildSetPausedMessage,
+  buildSprintActionMessage,
   buildSyncStateMessage,
   isSameOriginEvent,
   islandAtmosphereToTheme,
@@ -58,6 +62,9 @@ interface CommonsHubViewProps {
   pendingCircleSlug?: string | null;
   onOpenFlipbook: (docId: string) => void;
   onStartSprint: (session: CoWritingSprintSession) => void;
+  sharedSprint?: IslandSharedSprintState | null;
+  onSprintStateChange?: (sprint: IslandSharedSprintState | null, onlineCount: number) => void;
+  sprintCommand?: { seq: number; action: 'join' | 'leave'; location?: IslandSprintLocation; durationMinutes?: number } | null;
   onCreateBookshelf?: (shelf: Omit<CuratedBookshelf, 'id' | 'createdAt'>) => void;
   onToggleBookInShelf?: (shelfId: string, docId: string) => void;
   onTrySkinLive: (skin: PublishedOctoberSkin) => void;
@@ -116,6 +123,9 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
   pendingCircleSlug,
   onOpenFlipbook,
   onStartSprint,
+  sharedSprint = null,
+  onSprintStateChange,
+  sprintCommand = null,
   onCreateBookshelf,
   onToggleBookInShelf,
   onTrySkinLive,
@@ -142,13 +152,23 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
   onReportContent,
 }) => {
   const [subTab, setSubTab] = useState<CommonsSubTab>(initialSubTab);
+  const [hasMountedIsland, setHasMountedIsland] = useState<boolean>(initialSubTab === 'island');
   const [islandOnlineCount, setIslandOnlineCount] = useState(1);
   const [islandNotice, setIslandNotice] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
     setSubTab(initialSubTab);
+    if (initialSubTab === 'island') {
+      setHasMountedIsland(true);
+    }
   }, [initialSubTab]);
+
+  useEffect(() => {
+    if (subTab === 'island') {
+      setHasMountedIsland(true);
+    }
+  }, [subTab]);
 
   const myPublishedBooks: IslandPublishedBookSummary[] = useMemo(
     () => myDocuments.filter((d) => d.isPublic).map(summarizeBookForIsland),
@@ -190,12 +210,34 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
     featuredCommunityBooks,
   ]);
 
-  // Push live state whenever theme, profile, progress, or published books change
+  // Push live state & pause/resume render loop whenever switching sub-tabs or changing theme/profile
   useEffect(() => {
-    if (subTab === 'island') {
+    if (!hasMountedIsland) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    const isIslandVisible = subTab === 'island';
+    win.postMessage(buildSetPausedMessage(!isIslandVisible), window.location.origin);
+    if (isIslandVisible) {
       postSyncToIsland();
     }
-  }, [subTab, postSyncToIsland]);
+  }, [hasMountedIsland, subTab, postSyncToIsland]);
+
+  // Forward parent sprint join/leave commands into the mounted Island iframe
+  useEffect(() => {
+    if (!sprintCommand || !hasMountedIsland) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(
+      buildSprintActionMessage({
+        action: sprintCommand.action,
+        location: sprintCommand.location,
+        durationMinutes: sprintCommand.durationMinutes,
+        displayName: profile.displayName || currentUserName || 'Writer',
+        avatarColor: profile.avatarColor || '#C25224',
+      }),
+      window.location.origin
+    );
+  }, [sprintCommand, hasMountedIsland, profile.displayName, profile.avatarColor, currentUserName]);
 
   // Listen for Island -> Parent postMessage events
   useEffect(() => {
@@ -207,11 +249,21 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
       if (parsed.type === 'october:island-ready') {
         setIslandOnlineCount(parsed.payload.onlineCount);
         postSyncToIsland();
+        const win = iframeRef.current?.contentWindow;
+        if (win && subTab !== 'island') {
+          win.postMessage(buildSetPausedMessage(true), window.location.origin);
+        }
         return;
       }
 
       if (parsed.type === 'october:online-count') {
         setIslandOnlineCount(parsed.payload.onlineCount);
+        return;
+      }
+
+      if (parsed.type === 'october:sprint-state') {
+        setIslandOnlineCount(parsed.payload.onlineCount);
+        onSprintStateChange?.(parsed.payload.sprint, parsed.payload.onlineCount);
         return;
       }
 
@@ -244,7 +296,15 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [theme, onSyncThemeFromIsland, onOpenFlipbook, onStartSprint, postSyncToIsland]);
+  }, [
+    theme,
+    subTab,
+    onSyncThemeFromIsland,
+    onOpenFlipbook,
+    onStartSprint,
+    onSprintStateChange,
+    postSyncToIsland,
+  ]);
 
   const handlePlaceStoryCottage = () => {
     const firstBook = myPublishedBooks[0] || featuredCommunityBooks[0];
@@ -261,56 +321,55 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
 
   return (
     <div className="flex-1 h-full min-w-0 flex flex-col overflow-hidden">
-      {/* Unified Commons Top Strip */}
-      <header className="shrink-0 px-5 md:px-8 py-3 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/85 backdrop-blur-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <h1 className="font-editorial text-lg font-medium tracking-tight text-[var(--text-primary)]">
-            Commons
-          </h1>
-          <nav
-            aria-label="Commons sections"
-            role="tablist"
-            className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)]/80"
-          >
-            {(
-              [
-                { id: 'library', label: 'Library', icon: Compass },
-                { id: 'circle', label: 'Reading Circle', icon: HeartHandshake },
-                { id: 'island', label: 'October Island', icon: TreePine },
-              ] as const
-            ).map((item) => {
-              const Icon = item.icon;
-              const active = subTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setSubTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-[var(--accent-primary)]' : ''}`} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+      {/* Minimal Editorial Commons Strip */}
+      <header className="shrink-0 px-5 md:px-8 h-11 border-b border-[var(--border-hairline)]/65 bg-[var(--bg-canvas)]/90 backdrop-blur-sm flex items-center justify-between gap-3 overflow-x-auto">
+        <nav
+          aria-label="Commons sections"
+          role="tablist"
+          className="flex items-center gap-5 shrink-0"
+        >
+          {(
+            [
+              { id: 'library', label: 'Public Library', icon: Compass },
+              { id: 'circle', label: 'Reading Circle', icon: HeartHandshake },
+              { id: 'island', label: 'October Island', icon: TreePine },
+            ] as const
+          ).map((item) => {
+            const active = subTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSubTab(item.id)}
+                className={`relative h-11 inline-flex items-center text-xs font-medium transition-colors whitespace-nowrap ${
+                  active
+                    ? 'text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span>{item.label}</span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--accent-primary)]"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
         {/* Connected Island Controls when viewing October Island */}
         {subTab === 'island' && (
-          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-muted)]">
-            <span className="inline-flex items-center gap-1.5">
+          <div className="flex items-center gap-3.5 text-xs text-[var(--text-muted)] shrink-0">
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <Users className="w-3.5 h-3.5 text-[var(--accent-saved)]" />
-              <span>{islandOnlineCount} online</span>
+              <span className="font-mono-nums">{islandOnlineCount} online</span>
             </span>
-            <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1">
+            <span aria-hidden="true" className="hidden lg:inline">·</span>
+            <span className="hidden lg:inline-flex items-center gap-1 whitespace-nowrap">
               <Flame
                 className={`w-3.5 h-3.5 ${
                   writingProgress.goalMet
@@ -320,33 +379,78 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
               />
               <span>
                 {writingProgress.goalMet
-                  ? 'Writer’s Lantern lit'
-                  : `${writingProgress.todayWords}/${writingProgress.dailyWordGoal}w to light lantern`}
+                  ? 'Lantern lit'
+                  : `${writingProgress.todayWords}/${writingProgress.dailyWordGoal}w`}
               </span>
             </span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true" className="hidden sm:inline">·</span>
             <button
               type="button"
               onClick={handlePlaceStoryCottage}
-              className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline"
+              className="hidden sm:inline-flex items-center gap-1 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap"
             >
-              <Home className="w-3.5 h-3.5" />
-              <span>Place Story Cottage</span>
+              <Home className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              <span>Story Cottage</span>
             </button>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                const win = iframeRef.current?.contentWindow;
+                if (win) {
+                  win.postMessage(
+                    buildSprintActionMessage({
+                      action: 'join',
+                      location: 'library',
+                      durationMinutes: 25,
+                      displayName: profile.displayName || currentUserName || 'Writer',
+                      avatarColor: profile.avatarColor || '#C25224',
+                    }),
+                    window.location.origin
+                  );
+                }
                 onStartSprint({
-                  location: 'bonfire',
-                  locationName: 'October Bonfire Ring',
-                  onlineCount: islandOnlineCount,
+                  location: 'library',
+                  locationName: 'Grand October Library',
+                  onlineCount: Math.max(islandOnlineCount, sharedSprint?.participants.length || 1),
                   durationMinutes: 25,
-                })
-              }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium hover:opacity-90"
+                });
+              }}
+              className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap"
             >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>25m Bonfire Sprint</span>
+              <BookOpen className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              <span>Sit at Library</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const win = iframeRef.current?.contentWindow;
+                if (win) {
+                  win.postMessage(
+                    buildSprintActionMessage({
+                      action: 'join',
+                      location: sharedSprint?.location || 'bonfire',
+                      durationMinutes: sharedSprint?.durationMinutes || 25,
+                      displayName: profile.displayName || currentUserName || 'Writer',
+                      avatarColor: profile.avatarColor || '#C25224',
+                    }),
+                    window.location.origin
+                  );
+                }
+                onStartSprint({
+                  location: sharedSprint?.location || 'bonfire',
+                  locationName: sharedSprint?.locationName || 'October Bonfire Ring',
+                  onlineCount: Math.max(islandOnlineCount, sharedSprint?.participants.length || 1),
+                  durationMinutes: sharedSprint?.durationMinutes || 25,
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[5px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium hover:opacity-92 transition-opacity whitespace-nowrap"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              <span>
+                {sharedSprint && sharedSprint.participants.length > 0
+                  ? `Sit & Write (${sharedSprint.participants.length})`
+                  : 'Sit & Write (25m)'}
+              </span>
             </button>
           </div>
         )}
@@ -365,8 +469,8 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
         </div>
       )}
 
-      {/* Active Sub-View */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      {/* Active Sub-View — Island iframe stays mounted once opened so WebGL scene, avatar & multiplayer socket survive tab switches */}
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {subTab === 'library' && (
           <PublicFeedView
             documents={displayedDocuments}
@@ -420,15 +524,34 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
           />
         )}
 
-        {subTab === 'island' && (
-          <iframe
-            ref={iframeRef}
-            onLoad={postSyncToIsland}
-            className="block h-full min-h-0 w-full flex-1 border-0"
-            src="/october-island/"
-            title="October Island"
-            allow="fullscreen"
-          />
+        {hasMountedIsland && (
+          <div
+            data-island-container="true"
+            data-island-active={subTab === 'island' ? 'true' : 'false'}
+            aria-hidden={subTab !== 'island'}
+            className={
+              subTab === 'island'
+                ? 'flex-1 relative h-full min-h-0 w-full flex'
+                : 'pointer-events-none invisible absolute inset-0 h-full w-full overflow-hidden -z-10'
+            }
+          >
+            <iframe
+              ref={iframeRef}
+              onLoad={() => {
+                postSyncToIsland();
+                if (subTab !== 'island') {
+                  iframeRef.current?.contentWindow?.postMessage(
+                    buildSetPausedMessage(true),
+                    window.location.origin
+                  );
+                }
+              }}
+              className="block h-full min-h-0 w-full flex-1 border-0"
+              src="/october-island/"
+              title="October Island"
+              allow="fullscreen"
+            />
+          </div>
         )}
       </div>
     </div>

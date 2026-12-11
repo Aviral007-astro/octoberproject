@@ -312,30 +312,30 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
       {/* Stacked Cream Page Block visible behind the right & bottom board edge */}
       <div
         aria-hidden="true"
-        className="absolute top-[3px] bottom-[2px] right-[-4px] left-[6px] rounded-r-[4px] border border-black/30"
+        className="absolute top-[3px] bottom-[2px] right-[-4px] left-[6px] rounded-r-[3px] border border-black/20"
         style={{
           background:
             'repeating-linear-gradient(90deg, #e7e1d4 0px, #d8d0c1 1px, #eee8dc 2px, #e2dbc9 3px)',
-          boxShadow: '2px 3px 8px rgba(0,0,0,0.45)',
+          boxShadow: '2px 4px 10px rgba(35,25,20,0.22)',
         }}
       />
 
-      {/* Front Hardcover Board */}
-      <div className="relative aspect-[3/4] w-full rounded-l-[3px] rounded-r-[7px] overflow-hidden border border-white/15 bg-[#161513] shadow-[0_14px_28px_rgba(0,0,0,0.65)]">
+      {/* Front Hardcover Board (True 2:3 Literary Book Proportion) */}
+      <div className="relative aspect-[2/3] w-full rounded-l-[2px] rounded-r-[5px] overflow-hidden border border-black/15 dark:border-white/12 bg-[#161513] shadow-[0_14px_26px_-8px_rgba(35,25,20,0.42),0_4px_10px_-3px_rgba(35,25,20,0.2)]">
         {renderCoverBody()}
 
         {/* Hardcover Spine Wrap + Recessed Hinge Groove */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-[14px] z-30"
+          className="pointer-events-none absolute inset-y-0 left-0 w-[13px] z-30"
           style={{
             background:
-              'linear-gradient(90deg, rgba(255,255,255,0.2) 0%, rgba(0,0,0,0.18) 32%, rgba(255,255,255,0.1) 52%, rgba(0,0,0,0.4) 78%, transparent 100%)',
+              'linear-gradient(90deg, rgba(255,255,255,0.22) 0%, rgba(0,0,0,0.16) 34%, rgba(255,255,255,0.12) 56%, rgba(0,0,0,0.36) 80%, transparent 100%)',
           }}
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-[10px] w-px bg-black/35 z-30"
+          className="pointer-events-none absolute inset-y-0 left-[9px] w-px bg-black/30 z-30"
         />
 
         {/* Subtle Cloth / Matte Specular Overlay */}
@@ -344,7 +344,7 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
           className="pointer-events-none absolute inset-0 z-30"
           style={{
             background:
-              'linear-gradient(135deg, rgba(255,255,255,0.08) 0%, transparent 38%, rgba(0,0,0,0.16) 100%)',
+              'linear-gradient(135deg, rgba(255,255,255,0.09) 0%, transparent 40%, rgba(0,0,0,0.14) 100%)',
           }}
         />
       </div>

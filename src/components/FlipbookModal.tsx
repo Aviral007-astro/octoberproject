@@ -12,6 +12,7 @@ import {
   FileText,
   GitBranch,
   Globe,
+  Heart,
   ImagePlus,
   Layers,
   LayoutGrid,
@@ -37,7 +38,11 @@ import {
 } from 'lucide-react';
 import { DEFAULT_COVERS } from '../data/seedData';
 import { sanitizeRichHtml } from '../utils/htmlSanitizer';
-import { exportDocumentAsDocx, exportDocumentAsEpub } from '../utils/importExportEngine';
+import {
+  exportDocumentAsDocx,
+  exportDocumentAsEpub,
+  exportDocumentAsPrintPdf,
+} from '../utils/importExportEngine';
 import { generateSecureInviteCode } from '../utils/manuscriptSyncEngine';
 import {
   BookInspirationNode,
@@ -85,42 +90,37 @@ interface BookPage {
 }
 
 type FlipEffectMode = 'book' | 'single' | 'slider';
-type BackdropId = 'charcoal' | 'espresso' | 'midnight' | 'linen';
+type BackdropId = 'theme' | 'parchment' | 'hearth' | 'pine';
 
 const BACKDROPS: {
   id: BackdropId;
   label: string;
   swatch: string;
   bgStyle: string;
-  lightStage: boolean;
 }[] = [
   {
-    id: 'charcoal',
-    label: 'Charcoal Studio',
-    swatch: '#18191d',
-    bgStyle: 'radial-gradient(circle at 50% 42%, #26282e 0%, #121316 58%, #09090b 100%)',
-    lightStage: false,
+    id: 'theme',
+    label: 'Match Studio Theme',
+    swatch: 'var(--bg-canvas)',
+    bgStyle: 'radial-gradient(circle at 50% 38%, var(--bg-surface) 0%, var(--bg-canvas) 62%, var(--bg-sidebar) 100%)',
   },
   {
-    id: 'espresso',
-    label: 'Warm Desk',
-    swatch: '#3a2719',
-    bgStyle: 'radial-gradient(circle at 50% 42%, #3a2a1e 0%, #1c140e 60%, #0d0907 100%)',
-    lightStage: false,
+    id: 'parchment',
+    label: 'Autumn Folio Desk',
+    swatch: '#F7F1E6',
+    bgStyle: 'radial-gradient(circle at 50% 40%, #FFFDF9 0%, #F7F1E6 58%, #E7DCCB 100%)',
   },
   {
-    id: 'midnight',
-    label: 'Midnight Ink',
-    swatch: '#1c243b',
-    bgStyle: 'radial-gradient(circle at 50% 42%, #1d253a 0%, #0f1320 60%, #070910 100%)',
-    lightStage: false,
+    id: 'hearth',
+    label: 'Hearth Dusk Study',
+    swatch: '#201A17',
+    bgStyle: 'radial-gradient(circle at 50% 40%, #2C221D 0%, #181310 58%, #0E0B0A 100%)',
   },
   {
-    id: 'linen',
-    label: 'Linen Gallery',
-    swatch: '#dfd7c8',
-    bgStyle: 'radial-gradient(circle at 50% 42%, #f1ede4 0%, #ddd6c9 65%, #ccc4b4 100%)',
-    lightStage: true,
+    id: 'pine',
+    label: 'Deep Pine Library',
+    swatch: '#26382B',
+    bgStyle: 'radial-gradient(circle at 50% 40%, #2A3D30 0%, #18231B 60%, #0F1611 100%)',
   },
 ];
 
@@ -129,38 +129,38 @@ const PAPER_TEXTURE_STYLES: Record<
   { label: string; bg: string; fg: string; muted: string; bgImage?: string }
 > = {
   cream: {
-    label: 'Warm Cream',
-    bg: '#F7F2E7',
-    fg: '#1E1B18',
-    muted: '#6E655B',
+    label: 'Studio Folio',
+    bg: 'var(--bg-surface)',
+    fg: 'var(--text-primary)',
+    muted: 'var(--text-muted)',
   },
   linen: {
     label: 'Woven Linen',
-    bg: '#EFECE3',
-    fg: '#1D1C19',
-    muted: '#646058',
+    bg: '#F3ECE0',
+    fg: '#231914',
+    muted: '#6A574B',
     bgImage:
-      'repeating-linear-gradient(0deg, rgba(0,0,0,0.02) 0px, rgba(0,0,0,0.02) 1px, transparent 1px, transparent 4px), repeating-linear-gradient(90deg, rgba(0,0,0,0.02) 0px, rgba(0,0,0,0.02) 1px, transparent 1px, transparent 4px)',
+      'repeating-linear-gradient(0deg, rgba(35,25,20,0.025) 0px, rgba(35,25,20,0.025) 1px, transparent 1px, transparent 4px), repeating-linear-gradient(90deg, rgba(35,25,20,0.025) 0px, rgba(35,25,20,0.025) 1px, transparent 1px, transparent 4px)',
   },
   newsprint: {
     label: 'Zine Newsprint',
-    bg: '#E8E3D5',
-    fg: '#181816',
-    muted: '#5D5A52',
-    bgImage: 'radial-gradient(rgba(0,0,0,0.05) 0.75px, transparent 0.75px)',
+    bg: '#ECE5D6',
+    fg: '#231914',
+    muted: '#6A574B',
+    bgImage: 'radial-gradient(rgba(35,25,20,0.05) 0.75px, transparent 0.75px)',
   },
   parchment: {
     label: 'Aged Parchment',
-    bg: '#EFE4CC',
-    fg: '#2B2118',
-    muted: '#74614E',
-    bgImage: 'radial-gradient(circle at 20% 20%, rgba(168,124,62,0.09), transparent 65%)',
+    bg: '#F2E7D3',
+    fg: '#231914',
+    muted: '#6A574B',
+    bgImage: 'radial-gradient(circle at 20% 20%, rgba(194,82,36,0.07), transparent 65%)',
   },
   charcoal: {
-    label: 'Charcoal Ink',
-    bg: '#18191D',
-    fg: '#F2EFE9',
-    muted: '#A19C94',
+    label: 'Hearth Candlelit',
+    bg: '#201A17',
+    fg: '#F4ECE2',
+    muted: '#B4A294',
   },
 };
 
@@ -358,7 +358,14 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
   );
   const [accessibleFontSize, setAccessibleFontSize] = useState(18);
   const [effectMode, setEffectMode] = useState<FlipEffectMode>('book');
-  const [backdropId, setBackdropId] = useState<BackdropId>('charcoal');
+  const [backdropId, setBackdropId] = useState<BackdropId>('theme');
+  const [highlightBar, setHighlightBar] = useState<{
+    quote: string;
+    pageIdx: number;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [highlightToast, setHighlightToast] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [zoomScale, setZoomScale] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -515,88 +522,12 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
   };
 
   const handlePrintEdition = () => {
-    if (typeof window === 'undefined') return;
-    const iframe = window.document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    window.document.body.appendChild(iframe);
-
-    const fontStack = activeCustomFont
-      ? `'${activeCustomFont.familyName}', Georgia, serif`
-      : pubSettings.pageLayout === 'zine-collage'
-        ? `'JetBrains Mono', ui-monospace, monospace`
-        : `'Newsreader', Georgia, serif`;
-
-    const illustrationsMarkup =
-      pubSettings.showIllustrations && pubSettings.illustrationUrls?.length
-        ? `<div class="gallery">${pubSettings.illustrationUrls
-            .map((url) => `<img src="${url}" alt="Illustration" />`)
-            .join('')}</div>`
-        : '';
-
-    const printHtml = `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${docItem.title}</title>
-  <style>
-    @page { margin: 18mm; }
-    body {
-      font-family: ${fontStack};
-      color: #1c1917;
-      background: #ffffff;
-      line-height: 1.75;
-      font-size: 12pt;
-      max-width: 680px;
-      margin: 0 auto;
-    }
-    .cover-sheet {
-      text-align: center;
-      padding: 64px 16px;
-      page-break-after: always;
-    }
-    .cover-sheet h1 { font-size: 28pt; margin: 0 0 12px; font-weight: 500; }
-    .cover-sheet .meta { font-size: 10pt; color: #57534e; letter-spacing: 0.08em; text-transform: uppercase; }
-    .cover-sheet .synopsis { margin: 24px auto 0; max-width: 440px; color: #44403c; font-style: italic; }
-    .body-content { text-align: ${pubSettings.pageLayout === 'poetry-centered' ? 'center' : 'left'}; }
-    .body-content h1, .body-content h2 { font-weight: 500; margin-top: 28px; }
-    .body-content blockquote { border-left: 2px solid #a8a29e; padding-left: 14px; color: #44403c; font-style: italic; }
-    .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 24px 0; }
-    .gallery img { width: 100%; border-radius: 6px; object-fit: cover; max-height: 240px; }
-  </style>
-</head>
-<body>
-  <section class="cover-sheet">
-    <p class="meta">October Edition · ${pubSettings.format}</p>
-    <h1>${docItem.title}</h1>
-    <p>by ${docItem.ownerName}</p>
-    ${docItem.synopsis ? `<p class="synopsis">${docItem.synopsis}</p>` : ''}
-  </section>
-  ${illustrationsMarkup}
-  <main class="body-content">${fullCompiledHtml}</main>
-</body>
-</html>`;
-
-    const frameDoc = iframe.contentWindow?.document;
-    if (frameDoc) {
-      frameDoc.open();
-      frameDoc.write(printHtml);
-      frameDoc.close();
-      setTimeout(() => {
-        try {
-          iframe.contentWindow?.focus();
-          iframe.contentWindow?.print();
-        } finally {
-          setTimeout(() => {
-            if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-          }, 1000);
-        }
-      }, 220);
-    }
+    exportDocumentAsPrintPdf(docItem, {
+      trimSize: 'trade-6x9',
+      customFontFamily: activeCustomFont?.familyName,
+      poetryCentered: pubSettings.pageLayout === 'poetry-centered',
+      illustrationUrls: pubSettings.showIllustrations ? pubSettings.illustrationUrls : [],
+    });
   };
 
   const copySocialCaption = () => {
@@ -876,14 +807,70 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
     );
   }, [activePageIndices, comments]);
 
+  useEffect(() => {
+    setHighlightBar(null);
+  }, [spreadIndex, singleIndex, effectMode]);
+
+  const showHighlightFeedback = useCallback((msg: string) => {
+    setHighlightToast(msg);
+    window.setTimeout(() => {
+      setHighlightToast((curr) => (curr === msg ? null : curr));
+    }, 2400);
+  }, []);
+
   const handleTextSelection = (contentPageIdx: number) => {
     if (contentPageIdx < 0) return;
-    const sel = window.getSelection()?.toString().trim();
+    const selection = window.getSelection();
+    const sel = selection?.toString().trim();
     if (sel && sel.length > 2) {
-      setSelectedQuote(sel.slice(0, 220));
-      setTargetPage(contentPageIdx);
-      setShowNotesPanel(true);
+      let top = Math.max(76, window.innerHeight * 0.28);
+      let left = window.innerWidth / 2;
+      if (selection && selection.rangeCount > 0) {
+        const rect = selection.getRangeAt(0).getBoundingClientRect();
+        if (rect.width > 0 || rect.height > 0) {
+          top = Math.max(68, rect.top - 48);
+          left = Math.min(Math.max(150, rect.left + rect.width / 2), window.innerWidth - 150);
+        }
+      }
+      setHighlightBar({
+        quote: sel.slice(0, 220),
+        pageIdx: contentPageIdx,
+        top,
+        left,
+      });
+    } else {
+      setHighlightBar(null);
     }
+  };
+
+  const handleHeartSelectedLine = () => {
+    if (!highlightBar) return;
+    onAddAnnotation({
+      quoteText: highlightBar.quote,
+      body: '♥ Loved this line',
+      pageIndex: highlightBar.pageIdx,
+    });
+    const pageNum = highlightBar.pageIdx + 1;
+    setHighlightBar(null);
+    window.getSelection()?.removeAllRanges();
+    showHighlightFeedback(`Hearted line on p. ${pageNum}`);
+  };
+
+  const handleOpenNoteFromSelection = () => {
+    if (!highlightBar) return;
+    setSelectedQuote(highlightBar.quote);
+    setTargetPage(highlightBar.pageIdx);
+    setHighlightBar(null);
+    setShowStudioDrawer(false);
+    setShowNotesPanel(true);
+  };
+
+  const handleCopySelectedQuote = () => {
+    if (!highlightBar) return;
+    void navigator.clipboard?.writeText(`“${highlightBar.quote}” — ${docItem.title}`);
+    setHighlightBar(null);
+    window.getSelection()?.removeAllRanges();
+    showHighlightFeedback('Copied quote to clipboard');
   };
 
   const handleSubmitAnnotation = (e: React.FormEvent) => {
@@ -1127,16 +1114,16 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
       style={{ background: activeBackdrop.bgStyle }}
     >
       {/* Creative Publishing Studio & Reader Top Bar */}
-      <header className="px-4 md:px-6 py-2.5 border-b border-white/10 bg-black/50 backdrop-blur-md text-[#f2f0eb] flex items-center justify-between gap-3 shrink-0 z-30">
+      <header className="px-4 md:px-6 py-2.5 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 backdrop-blur-md text-[var(--text-primary)] flex items-center justify-between gap-3 shrink-0 z-30">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="w-8 h-8 rounded-lg bg-[var(--ink-warm)]/15 border border-[var(--ink-warm)]/35 flex items-center justify-center shrink-0">
-            <BookOpen className="w-4 h-4 text-[var(--ink-warm)]" />
+          <span className="w-8 h-8 rounded-lg bg-[var(--accent-primary)]/12 border border-[var(--accent-primary)]/30 flex items-center justify-center shrink-0">
+            <BookOpen className="w-4 h-4 text-[var(--accent-primary)]" />
           </span>
           <div className="min-w-0">
-            <h2 className="font-editorial text-base font-medium truncate text-[#f2f0eb]">
+            <h2 className="font-editorial text-base font-medium truncate text-[var(--text-primary)]">
               {docItem.title}
             </h2>
-            <p className="text-[11px] text-white/60 truncate">
+            <p className="text-[11px] text-[var(--text-muted)] truncate">
               by {docItem.ownerName} · {FORMAT_PRESETS.find((f) => f.id === pubSettings.format)?.label || 'Novel'} ·{' '}
               {pubSettings.visibility === 'public-library'
                 ? 'Public Library'
@@ -1148,14 +1135,14 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
         </div>
 
         {/* Mode Switch: Animated Booklet vs Normal Accessible Reader */}
-        <div className="flex items-center gap-1 p-1 rounded-lg border border-white/15 bg-white/5 shrink-0">
+        <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] shrink-0">
           <button
             type="button"
             onClick={() => setReaderMode('flipbook')}
             className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
               readerMode === 'flipbook'
-                ? 'bg-[var(--ink-warm)] text-[#141416]'
-                : 'text-white/75 hover:text-white'
+                ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             Booklet
@@ -1165,8 +1152,8 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
             onClick={() => setReaderMode('accessible')}
             className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
               readerMode === 'accessible'
-                ? 'bg-[var(--ink-warm)] text-[#141416]'
-                : 'text-white/75 hover:text-white'
+                ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             Accessible Reader
@@ -1184,11 +1171,11 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
               }}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
                 showStudioDrawer
-                  ? 'border-[var(--ink-warm)] bg-[var(--ink-warm)]/20 text-white'
-                  : 'border-white/15 text-white/80 hover:text-white'
+                  ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/14 text-[var(--accent-primary)]'
+                  : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+              <Sparkles className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
               <span className="hidden sm:inline">Publish Studio</span>
             </button>
           )}
@@ -1202,11 +1189,11 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
             }}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
               showThoughtTree
-                ? 'border-[var(--ink-warm)] bg-[var(--ink-warm)]/20 text-white'
-                : 'border-white/15 text-white/80 hover:text-white'
+                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/14 text-[var(--accent-primary)]'
+                : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
-            <GitBranch className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+            <GitBranch className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
             <span className="hidden lg:inline">Thought Tree</span>
             {(docItem.inspirations?.length || 0) > 0 && (
               <span className="font-mono-nums text-[11px] opacity-80">
@@ -1219,7 +1206,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
             type="button"
             onClick={handlePrintEdition}
             title="Print or Save Printable PDF"
-            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 text-xs font-medium text-white/80 hover:text-white hover:bg-white/10 whitespace-nowrap"
+            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] whitespace-nowrap"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print PDF</span>
@@ -1228,7 +1215,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
           <button
             type="button"
             onClick={copyCircleLink}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--ink-warm)] text-[#141416] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
           >
             <Copy className="w-3.5 h-3.5" />
             <span>{copiedCircle ? 'Copied' : 'Share Link'}</span>
@@ -1243,8 +1230,8 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
             }}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
               showNotesPanel
-                ? 'border-white/30 bg-white/15 text-white'
-                : 'border-white/15 text-white/75 hover:text-white'
+                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/14 text-[var(--accent-primary)]'
+                : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
             <MessageSquare className="w-3.5 h-3.5" />
@@ -1255,7 +1242,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-white/75 hover:text-white hover:bg-white/10"
+            className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
             aria-label="Close publishing studio"
           >
             <X className="w-4 h-4" />
@@ -1265,7 +1252,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
 
       {/* Main Reader Stage + Thumbnails + Reading Circle Drawer */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
-        {/* Heyzine Collapsible Page Thumbnails Strip */}
+        {/* Collapsible Page Thumbnails Strip */}
         <AnimatePresence>
           {showThumbnails && (
             <motion.aside
@@ -1273,15 +1260,15 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
               animate={{ width: 204, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="h-full border-r border-white/10 bg-black/55 backdrop-blur-md overflow-y-auto shrink-0 z-20"
+              className="h-full border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)]/95 backdrop-blur-md overflow-y-auto shrink-0 z-20"
             >
               <div className="p-3 space-y-2.5 w-[204px]">
-                <div className="flex items-center justify-between text-xs text-white/75 font-medium px-1">
+                <div className="flex items-center justify-between text-xs text-[var(--text-secondary)] font-medium px-1">
                   <span>Pages ({sequentialPages.length})</span>
                   <button
                     type="button"
                     onClick={() => setShowThumbnails(false)}
-                    className="p-1 rounded hover:bg-white/10"
+                    className="p-1 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1320,11 +1307,11 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                         }}
                         className={`text-left rounded-lg border p-1.5 transition-all space-y-1 ${
                           isActive
-                            ? 'border-[var(--ink-warm)] bg-[var(--ink-warm)]/15'
-                            : 'border-white/10 bg-white/5 hover:border-white/30'
+                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/12'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--accent-primary)]/50'
                         }`}
                       >
-                        <div className="aspect-[3/4] rounded overflow-hidden bg-[var(--paper-surface)] border border-black/25 p-1.5 flex flex-col justify-between">
+                        <div className="aspect-[3/4] rounded overflow-hidden bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-1.5 flex flex-col justify-between">
                           {pg.kind === 'cover' ? (
                             <img
                               src={coverImage}
@@ -1348,7 +1335,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                             </p>
                           )}
                         </div>
-                        <p className="text-[10px] font-mono-nums text-center text-white/75 truncate">
+                        <p className="text-[10px] font-mono-nums text-center text-[var(--text-secondary)] truncate">
                           {pg.label}
                         </p>
                       </button>
@@ -1384,7 +1371,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setAccessibleFontSize((s) => Math.max(15, s - 2))}
-                    className="px-2 py-1 rounded border border-current/20 hover:bg-black/5"
+                    className="px-2 py-1 rounded border border-current/20 hover:bg-[var(--bg-elevated)]"
                     aria-label="Decrease reading font size"
                   >
                     A-
@@ -1393,7 +1380,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setAccessibleFontSize((s) => Math.min(26, s + 2))}
-                    className="px-2 py-1 rounded border border-current/20 hover:bg-black/5"
+                    className="px-2 py-1 rounded border border-current/20 hover:bg-[var(--bg-elevated)]"
                     aria-label="Increase reading font size"
                   >
                     A+
@@ -1453,32 +1440,24 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
         ) : (
         <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden">
           <div className="flex-1 overflow-auto p-4 md:p-8 flex items-center justify-center relative">
-            {/* Heyzine Floating Left Navigation Arrow */}
+            {/* Floating Left Navigation Arrow */}
             <button
               type="button"
               onClick={() => navigateToStep(currentStep - 1)}
               disabled={currentStep === 0 || Boolean(turning)}
               title="Previous Page (Left Arrow)"
-              className={`hidden md:flex fixed md:absolute left-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full items-center justify-center border backdrop-blur-md transition-all disabled:opacity-20 disabled:pointer-events-none ${
-                activeBackdrop.lightStage
-                  ? 'bg-white/80 border-black/15 text-neutral-900 hover:bg-white shadow-lg'
-                  : 'bg-black/55 border-white/15 text-white hover:bg-black/80 shadow-xl'
-              }`}
+              className="hidden md:flex fixed md:absolute left-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full items-center justify-center border border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] shadow-lg backdrop-blur-md transition-all disabled:opacity-20 disabled:pointer-events-none"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
 
-            {/* Heyzine Floating Right Navigation Arrow */}
+            {/* Floating Right Navigation Arrow */}
             <button
               type="button"
               onClick={() => navigateToStep(currentStep + 1)}
               disabled={currentStep >= maxStep || Boolean(turning)}
               title="Next Page (Right Arrow)"
-              className={`hidden md:flex fixed md:absolute right-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full items-center justify-center border backdrop-blur-md transition-all disabled:opacity-20 disabled:pointer-events-none ${
-                activeBackdrop.lightStage
-                  ? 'bg-white/80 border-black/15 text-neutral-900 hover:bg-white shadow-lg'
-                  : 'bg-black/55 border-white/15 text-white hover:bg-black/80 shadow-xl'
-              }`}
+              className="hidden md:flex fixed md:absolute right-4 top-1/2 -translate-y-1/2 z-30 w-11 h-11 rounded-full items-center justify-center border border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] shadow-lg backdrop-blur-md transition-all disabled:opacity-20 disabled:pointer-events-none"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -1502,7 +1481,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                     animate={{ opacity: 1, rotateY: 0, scale: 1 }}
                     exit={{ opacity: 0, rotateY: 8, scale: 0.97 }}
                     transition={{ duration: 0.28 }}
-                    className="w-full max-w-[440px] h-[540px] rounded-r-2xl rounded-l-md p-2 bg-[#111114] border border-white/15 shadow-[0_32px_80px_rgba(0,0,0,0.75)] relative"
+                    className="w-full max-w-[440px] h-[540px] rounded-r-2xl rounded-l-md p-2 bg-[var(--bg-sidebar)] border border-[var(--border-hairline)] shadow-[0_28px_72px_rgba(22,18,16,0.34)] relative"
                   >
                     {/* Realistic Left Spine Hinge Groove */}
                     <div
@@ -1510,7 +1489,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                       className="pointer-events-none absolute inset-y-2 left-2 w-4 z-20"
                       style={{
                         background:
-                          'linear-gradient(to right, rgba(0,0,0,0.45), rgba(255,255,255,0.08) 45%, transparent)',
+                          'linear-gradient(to right, rgba(35,25,20,0.28), rgba(255,253,249,0.08) 45%, transparent)',
                       }}
                     />
                     <div className="h-full rounded-r-xl rounded-l-sm overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
@@ -1531,9 +1510,9 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -36 }}
                     transition={{ duration: 0.24 }}
-                    className="w-full max-w-[920px] p-2.5 rounded-2xl bg-[#0e0e11] border border-white/15 shadow-[0_32px_90px_rgba(0,0,0,0.78)]"
+                    className="w-full max-w-[920px] p-2.5 rounded-2xl bg-[var(--bg-sidebar)] border border-[var(--border-hairline)] shadow-[0_28px_78px_rgba(22,18,16,0.34)]"
                   >
-                    <div className="grid grid-cols-1 md:grid-cols-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--paper-surface)] min-h-[460px] md:h-[540px] overflow-hidden">
+                    <div className="grid grid-cols-1 md:grid-cols-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] min-h-[460px] md:h-[540px] overflow-hidden">
                       <div className="relative h-full border-b md:border-b-0 md:border-r border-[var(--border-hairline)] overflow-hidden">
                         {renderPageContent(activePair[0], 'left')}
                       </div>
@@ -1545,11 +1524,11 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 </AnimatePresence>
               )}
 
-              {/* MODE C: HEYZINE 3D BOOK / MAGAZINE SPREAD */}
+              {/* MODE C: 3D BOOK / MAGAZINE SPREAD */}
               {effectMode === 'book' && spreadIndex > 0 && (
                 <div className="w-full max-w-[940px] relative">
                   {/* Outer Hardcover Shell + Stacked Page Thickness */}
-                  <div className="p-2 sm:p-2.5 rounded-2xl bg-[#0d0d10] border border-white/15 shadow-[0_35px_95px_rgba(0,0,0,0.85)] relative flex items-stretch">
+                  <div className="p-2 sm:p-2.5 rounded-2xl bg-[var(--bg-sidebar)] border border-[var(--border-hairline)] shadow-[0_30px_82px_rgba(22,18,16,0.36)] relative flex items-stretch">
                     {/* Left Stacked Page Thickness Edges */}
                     <div
                       aria-hidden="true"
@@ -1719,16 +1698,18 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
             </div>
           </div>
 
-          {/* Heyzine Signature Floating Bottom Control Bar */}
+          {/* Signature Floating Bottom Control Bar */}
           <div className="px-4 pb-4 pt-1 flex justify-center shrink-0 z-30 relative">
-            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-2xl border border-white/15 bg-black/70 backdrop-blur-xl text-[#f2f0eb] shadow-2xl relative">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-xl text-[var(--text-primary)] shadow-2xl relative">
               {/* Left Cluster: Thumbnails, Contents, Flip Effect, Backdrop */}
               <button
                 type="button"
                 onClick={() => setShowThumbnails((v) => !v)}
                 title="Page Thumbnails"
                 className={`p-2 rounded-xl transition-colors ${
-                  showThumbnails ? 'bg-[var(--ink-warm)] text-[#141416]' : 'hover:bg-white/10 text-white/80'
+                  showThumbnails
+                    ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                    : 'hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <LayoutGrid className="w-4 h-4" />
@@ -1744,27 +1725,29 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                   }}
                   title="Table of Contents"
                   className={`p-2 rounded-xl transition-colors ${
-                    showTocMenu ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-white/80'
+                    showTocMenu
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      : 'hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <ListTree className="w-4 h-4" />
                 </button>
                 {showTocMenu && (
-                  <div className="absolute bottom-12 left-0 w-60 rounded-xl border border-white/15 bg-[#16171a] p-2 shadow-2xl text-xs space-y-1 max-h-64 overflow-y-auto">
-                    <p className="px-2 py-1 font-medium text-white/55">Table of Contents</p>
+                  <div className="absolute bottom-12 left-0 w-60 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] p-2 shadow-2xl text-xs space-y-1 max-h-64 overflow-y-auto">
+                    <p className="px-2 py-1 font-medium text-[var(--text-muted)]">Table of Contents</p>
                     <button
                       type="button"
                       onClick={() => {
                         navigateToStep(0);
                         setShowTocMenu(false);
                       }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 flex justify-between"
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-elevated)] flex justify-between"
                     >
                       <span>Front Cover</span>
-                      <span className="font-mono-nums text-white/50">Cover</span>
+                      <span className="font-mono-nums text-[var(--text-muted)]">Cover</span>
                     </button>
                     {tocItems.length === 0 ? (
-                      <p className="px-2.5 py-1.5 text-white/45">
+                      <p className="px-2.5 py-1.5 text-[var(--text-muted)]">
                         Add H1–H3 headings in the editor to build chapters automatically.
                       </p>
                     ) : (
@@ -1776,10 +1759,10 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                             jumpToContentPage(item.pageIndex);
                             setShowTocMenu(false);
                           }}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 flex items-center justify-between gap-2"
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-elevated)] flex items-center justify-between gap-2"
                         >
                           <span className="truncate">{item.title}</span>
-                          <span className="font-mono-nums text-white/50 shrink-0">
+                          <span className="font-mono-nums text-[var(--text-muted)] shrink-0">
                             p. {item.pageIndex + 1}
                           </span>
                         </button>
@@ -1791,10 +1774,10 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                         navigateToStep(maxStep);
                         setShowTocMenu(false);
                       }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 flex justify-between"
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-elevated)] flex justify-between"
                     >
                       <span>Back Cover</span>
-                      <span className="font-mono-nums text-white/50">End</span>
+                      <span className="font-mono-nums text-[var(--text-muted)]">End</span>
                     </button>
                   </div>
                 )}
@@ -1810,14 +1793,16 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                   }}
                   title="Page Flip Effect"
                   className={`flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs transition-colors ${
-                    showEffectMenu ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-white/80'
+                    showEffectMenu
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      : 'hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline capitalize">{effectMode}</span>
                 </button>
                 {showEffectMenu && (
-                  <div className="absolute bottom-12 left-0 w-44 rounded-xl border border-white/15 bg-[#16171a] p-1.5 shadow-2xl text-xs space-y-1">
+                  <div className="absolute bottom-12 left-0 w-44 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] p-1.5 shadow-2xl text-xs space-y-1">
                     {(
                       [
                         { id: 'book', label: 'Magazine / 3D Book', icon: BookOpen },
@@ -1836,8 +1821,8 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                           }}
                           className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left ${
                             effectMode === opt.id
-                              ? 'bg-[var(--ink-warm)] text-[#141416] font-medium'
-                              : 'text-white/85 hover:bg-white/10'
+                              ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
                           }`}
                         >
                           <ModeIcon className="w-3.5 h-3.5 shrink-0" />
@@ -1859,14 +1844,16 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                   }}
                   title="Reading Studio Backdrop"
                   className={`p-2 rounded-xl transition-colors ${
-                    showBackdropMenu ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-white/80'
+                    showBackdropMenu
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      : 'hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <Palette className="w-4 h-4" />
                 </button>
                 {showBackdropMenu && (
-                  <div className="absolute bottom-12 left-0 w-44 rounded-xl border border-white/15 bg-[#16171a] p-2 shadow-2xl text-xs space-y-1">
-                    <p className="px-1.5 py-0.5 text-white/55 font-medium">Studio Backdrop</p>
+                  <div className="absolute bottom-12 left-0 w-48 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] p-2 shadow-2xl text-xs space-y-1">
+                    <p className="px-1.5 py-0.5 text-[var(--text-muted)] font-medium">Studio Backdrop</p>
                     {BACKDROPS.map((b) => (
                       <button
                         key={b.id}
@@ -1877,12 +1864,12 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                         }}
                         className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left ${
                           backdropId === b.id
-                            ? 'bg-white/15 text-white font-medium'
-                            : 'text-white/75 hover:bg-white/10'
+                            ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] font-medium'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
                         }`}
                       >
                         <span
-                          className="w-3.5 h-3.5 rounded-full border border-white/30 shrink-0"
+                          className="w-3.5 h-3.5 rounded-full border border-[var(--border-hairline)] shrink-0"
                           style={{ backgroundColor: b.swatch }}
                         />
                         <span>{b.label}</span>
@@ -1892,7 +1879,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 )}
               </div>
 
-              <span className="h-5 w-px bg-white/15 mx-0.5" />
+              <span className="h-5 w-px bg-[var(--border-hairline)] mx-0.5" />
 
               {/* Center Navigation Cluster */}
               <button
@@ -1900,7 +1887,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => navigateToStep(0)}
                 disabled={currentStep === 0 || Boolean(turning)}
                 title="First Page"
-                className="p-2 rounded-xl hover:bg-white/10 disabled:opacity-30"
+                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ChevronsLeft className="w-4 h-4" />
               </button>
@@ -1909,12 +1896,12 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => navigateToStep(currentStep - 1)}
                 disabled={currentStep === 0 || Boolean(turning)}
                 title="Previous Page"
-                className="p-2 rounded-xl hover:bg-white/10 disabled:opacity-30"
+                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
-              <span className="font-mono-nums text-xs px-2.5 py-1 rounded-lg bg-white/10 text-white/95 whitespace-nowrap">
+              <span className="font-mono-nums text-xs px-2.5 py-1 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-primary)] whitespace-nowrap">
                 {pageLabelReadout}
               </span>
 
@@ -1923,7 +1910,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => navigateToStep(currentStep + 1)}
                 disabled={currentStep >= maxStep || Boolean(turning)}
                 title="Next Page"
-                className="p-2 rounded-xl hover:bg-white/10 disabled:opacity-30"
+                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -1932,21 +1919,21 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => navigateToStep(maxStep)}
                 disabled={currentStep >= maxStep || Boolean(turning)}
                 title="Last Page"
-                className="p-2 rounded-xl hover:bg-white/10 disabled:opacity-30"
+                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ChevronsRight className="w-4 h-4" />
               </button>
 
-              <span className="h-5 w-px bg-white/15 mx-0.5 hidden sm:inline-block" />
+              <span className="h-5 w-px bg-[var(--border-hairline)] mx-0.5 hidden sm:inline-block" />
 
               {/* Right Utility Cluster: Sound, Zoom -, Zoom +, Print, Fullscreen */}
               <button
                 type="button"
                 onClick={() => setSoundEnabled((s) => !s)}
                 title={soundEnabled ? 'Mute page-turn sound' : 'Enable page-turn sound'}
-                className="p-2 rounded-xl hover:bg-white/10 text-white/80"
+                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
-                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-white/45" />}
+                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[var(--text-muted)]" />}
               </button>
 
               <button
@@ -1954,7 +1941,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => setZoomScale((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))))}
                 disabled={zoomScale <= 0.8}
                 title="Zoom Out"
-                className="hidden sm:inline-flex p-2 rounded-xl hover:bg-white/10 text-white/80 disabled:opacity-30"
+                className="hidden sm:inline-flex p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
@@ -1963,7 +1950,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => setZoomScale((z) => Math.min(1.45, Number((z + 0.15).toFixed(2))))}
                 disabled={zoomScale >= 1.45}
                 title="Zoom In"
-                className="hidden sm:inline-flex p-2 rounded-xl hover:bg-white/10 text-white/80 disabled:opacity-30"
+                className="hidden sm:inline-flex p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ZoomIn className="w-4 h-4" />
               </button>
@@ -1972,7 +1959,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 type="button"
                 onClick={handlePrintEdition}
                 title="Print / Save Printable PDF"
-                className="hidden md:inline-flex p-2 rounded-xl hover:bg-white/10 text-white/80"
+                className="hidden md:inline-flex p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <Printer className="w-4 h-4" />
               </button>
@@ -1981,7 +1968,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 type="button"
                 onClick={() => void toggleFullscreen()}
                 title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-                className="p-2 rounded-xl hover:bg-white/10 text-white/80"
+                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
@@ -2428,7 +2415,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                       </button>
                     </div>
                     {c.quoteText && (
-                      <p className="text-[11px] italic text-[var(--text-secondary)] bg-black/20 rounded px-2 py-1">
+                      <p className="text-[11px] italic text-[var(--text-secondary)] bg-[var(--bg-elevated)] rounded px-2 py-1">
                         “{c.quoteText}”
                       </p>
                     )}
@@ -2483,6 +2470,58 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
           </aside>
         )}
       </div>
+
+      {/* Floating Line-Highlight & Margin Heart Popover */}
+      {highlightBar && (
+        <div
+          data-flipbook-highlight-bar="true"
+          style={{
+            top: highlightBar.top,
+            left: highlightBar.left,
+            transform: 'translateX(-50%)',
+          }}
+          className="fixed z-[60] flex items-center gap-0.5 p-1 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-2xl text-xs font-medium"
+        >
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleHeartSelectedLine}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-92 transition-opacity whitespace-nowrap"
+          >
+            <Heart className="w-3.5 h-3.5 fill-current" />
+            <span>Heart line</span>
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleOpenNoteFromSelection}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
+          >
+            <MessageSquarePlus className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+            <span>Margin note</span>
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleCopySelectedQuote}
+            className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
+            title="Copy selected quote"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Copy</span>
+          </button>
+        </div>
+      )}
+
+      {highlightToast && (
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] inline-flex items-center gap-2 px-3.5 py-2 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--accent-primary)]/40 text-xs font-medium text-[var(--text-primary)] shadow-xl pointer-events-none"
+        >
+          <Heart className="w-3.5 h-3.5 text-[var(--accent-primary)] fill-current" />
+          <span>{highlightToast}</span>
+        </div>
+      )}
     </motion.div>
   );
 };

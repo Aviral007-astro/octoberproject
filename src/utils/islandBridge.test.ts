@@ -4,7 +4,10 @@ import type { StoryCard, WritingDocument } from '../types';
 import {
   ISLAND_BRIDGE_CHANNEL,
   buildPlaceStoryCottageMessage,
+  buildSetPausedMessage,
+  buildSprintActionMessage,
   buildSyncStateMessage,
+  computeBonfireSeatPosition,
   computeWritingProgress,
   extractMentionQuery,
   filterMentionCards,
@@ -16,6 +19,8 @@ import {
   summarizeBookForIsland,
   themeToIslandAtmosphere,
 } from './islandBridge';
+import { buildPrintReadyBookHtml } from './importExportEngine';
+import { MultiplayerHub } from '../../october-island/src/multiplayer_hub';
 
 describe('islandBridge theme & atmosphere mapping', () => {
   it('migrates all legacy 8 themes into Autumn Folio or Hearth Dusk', () => {
@@ -86,6 +91,18 @@ describe('islandBridge postMessage validation & builders', () => {
       assert.equal(sprint.payload.durationMinutes, 25);
     }
 
+    const librarySprint = parseIslandToParentMessage({
+      channel: ISLAND_BRIDGE_CHANNEL,
+      source: 'october-island',
+      type: 'october:start-sprint',
+      payload: { location: 'library', onlineCount: 3, durationMinutes: 25 },
+    });
+    assert.equal(librarySprint?.type, 'october:start-sprint');
+    if (librarySprint?.type === 'october:start-sprint') {
+      assert.equal(librarySprint.payload.location, 'library');
+      assert.equal(librarySprint.payload.locationName, 'Grand October Library');
+    }
+
     const openBook = parseIslandToParentMessage({
       channel: ISLAND_BRIDGE_CHANNEL,
       source: 'october-island',
@@ -100,7 +117,7 @@ describe('islandBridge postMessage validation & builders', () => {
     });
   });
 
-  it('builds parent-to-island envelopes cleanly', () => {
+  it('builds parent-to-island envelopes cleanly including pause & sprint actions', () => {
     const summary = summarizeBookForIsland({
       id: 'b-1',
       title: 'Harvest Almanac',
@@ -132,6 +149,194 @@ describe('islandBridge postMessage validation & builders', () => {
     });
     assert.equal(syncMsg.type, 'october:sync-state');
     assert.equal(syncMsg.payload.writingProgress.goalMet, true);
+
+    const pauseMsg = buildSetPausedMessage(true);
+    assert.deepEqual(pauseMsg, {
+      channel: ISLAND_BRIDGE_CHANNEL,
+      source: 'october-studio',
+      type: 'october:set-paused',
+      payload: { paused: true },
+    });
+
+    const resumeMsg = buildSetPausedMessage(false);
+    assert.equal(resumeMsg.type, 'october:set-paused');
+    if (resumeMsg.type === 'october:set-paused') {
+      assert.equal(resumeMsg.payload.paused, false);
+    }
+
+    const joinSprintMsg = buildSprintActionMessage({
+      action: 'join',
+      location: 'bonfire',
+      durationMinutes: 25,
+      displayName: 'Clara',
+      avatarColor: '#C25224',
+    });
+    assert.equal(joinSprintMsg.type, 'october:sprint-action');
+    if (joinSprintMsg.type === 'october:sprint-action') {
+      assert.equal(joinSprintMsg.payload.action, 'join');
+      assert.equal(joinSprintMsg.payload.location, 'bonfire');
+      assert.equal(joinSprintMsg.payload.durationMinutes, 25);
+    }
+  });
+
+  it('parses october:sprint-state messages with participant sanitization and null sprint handling', () => {
+    const active = parseIslandToParentMessage({
+      channel: ISLAND_BRIDGE_CHANNEL,
+      source: 'october-island',
+      type: 'october:sprint-state',
+      payload: {
+        onlineCount: 5,
+        selfId: 'p-abc123',
+        sprint: {
+          id: 'sprint-01',
+          location: 'bonfire',
+          startedAtMs: 1_700_000_000_000,
+          endsAtMs: 1_700_001_500_000,
+          durationMinutes: 250, // should clamp to 90
+          participants: [
+            { id: 'p-abc123', name: 'Clara', color: '#C25224', seatIndex: 0 },
+            { id: 'p-xyz999', name: 'Rowan', color: 'invalid-color', seatIndex: 1 },
+          ],
+        },
+      },
+    });
+    assert.equal(active?.type, 'october:sprint-state');
+    if (active?.type === 'october:sprint-state') {
+      assert.equal(active.payload.onlineCount, 5);
+      assert.equal(active.payload.selfId, 'p-abc123');
+      assert.equal(active.payload.sprint?.durationMinutes, 90);
+      assert.equal(active.payload.sprint?.participants.length, 2);
+      assert.equal(active.payload.sprint?.participants[1]?.color, '#C25224');
+    }
+
+    const cleared = parseIslandToParentMessage({
+      channel: ISLAND_BRIDGE_CHANNEL,
+      source: 'october-island',
+      type: 'october:sprint-state',
+      payload: { onlineCount: 1, selfId: null, sprint: null },
+    });
+    assert.equal(cleared?.type, 'october:sprint-state');
+    if (cleared?.type === 'october:sprint-state') {
+      assert.equal(cleared.payload.sprint, null);
+    }
+  });
+});
+
+describe('bonfire ring seating & MultiplayerHub shared sprints', () => {
+  it('places avatars evenly along the ring radius facing inward toward the center', () => {
+    const cx = 10;
+    const cz = -4;
+    const radius = 3.8;
+    const seat0 = computeBonfireSeatPosition(cx, cz, 0, 8, radius);
+    const seat8 = computeBonfireSeatPosition(cx, cz, 8, 8, radius);
+    const dist = Math.hypot(seat0.x - cx, seat0.z - cz);
+    assert.ok(Math.abs(dist - radius) < 0.01);
+    assert.deepEqual(seat0, seat8);
+
+    // Facing vector (sin(yaw), cos(yaw)) must point from seat toward center
+    const toCenterX = cx - seat0.x;
+    const toCenterZ = cz - seat0.z;
+    const dot = Math.sin(seat0.yaw) * toCenterX + Math.cos(seat0.yaw) * toCenterZ;
+    assert.ok(dot > 0);
+  });
+
+  it('syncs authoritative shared sprints across multiple HTTP sessions and cleans up on leave/disconnect', () => {
+    const hub = new MultiplayerHub();
+    try {
+      const resA = hub.handleHttpSync({
+        events: [
+          { t: 'hello', name: 'Clara', appearance: { topColor: '#C25224' } },
+          { t: 'sprint_join', location: 'bonfire', durationMinutes: 25, name: 'Clara', color: '#C25224' },
+        ],
+      });
+      assert.ok(resA.sessionId);
+      const sprintAfterA = hub.getActiveSprintSnapshot();
+      assert.ok(sprintAfterA);
+      assert.equal(sprintAfterA.location, 'bonfire');
+      assert.equal(sprintAfterA.participants.length, 1);
+      assert.equal(sprintAfterA.participants[0]?.name, 'Clara');
+
+      const resB = hub.handleHttpSync({
+        events: [
+          { t: 'hello', name: 'Rowan', appearance: { topColor: '#3F5D47' } },
+          { t: 'sprint_join', location: 'bonfire', durationMinutes: 25, name: 'Rowan', color: '#3F5D47' },
+        ],
+      });
+      const sprintAfterB = hub.getActiveSprintSnapshot();
+      assert.ok(sprintAfterB);
+      assert.equal(sprintAfterB.id, sprintAfterA.id);
+      assert.equal(sprintAfterB.endsAtMs, sprintAfterA.endsAtMs);
+      assert.equal(sprintAfterB.participants.length, 2);
+
+      // Session A polls and receives authoritative mp_sprint broadcast with both writers
+      const pollA = hub.handleHttpSync({ sessionId: resA.sessionId, events: [] });
+      const mpSprintMsg = pollA.messages.find(
+        (m): m is { type: string; sprint: { participants: unknown[] } | null } =>
+          typeof m === 'object' && m !== null && (m as { type?: string }).type === 'mp_sprint'
+      );
+      assert.ok(mpSprintMsg);
+      assert.equal(mpSprintMsg.sprint?.participants.length, 2);
+
+      // Session A leaves sprint; Rowan remains
+      hub.handleHttpSync({ sessionId: resA.sessionId, events: [{ t: 'sprint_leave' }] });
+      const sprintAfterLeaveA = hub.getActiveSprintSnapshot();
+      assert.equal(sprintAfterLeaveA?.participants.length, 1);
+      assert.equal(sprintAfterLeaveA?.participants[0]?.name, 'Rowan');
+
+      // Session B disconnects; sprint clears completely
+      hub.handleHttpSync({ sessionId: resB.sessionId, disconnect: true });
+      assert.equal(hub.getActiveSprintSnapshot(), null);
+    } finally {
+      hub.dispose();
+    }
+  });
+});
+
+describe('print-ready book-typeset PDF HTML builder', () => {
+  it('generates 6x9 trade book @page typography, multi-chapter page breaks, and sanitizes HTML', () => {
+    const html = buildPrintReadyBookHtml(
+      {
+        id: 'doc-print-1',
+        ownerId: 'u1',
+        ownerName: 'Clara <Vance>',
+        title: 'Lanterns & Leaves',
+        synopsis: 'Essays from an October harbor.',
+        contentHtml: '',
+        wordCount: 420,
+        sections: [
+          {
+            id: 'ch-1',
+            kind: 'chapter',
+            title: 'The Wharf at Dusk',
+            contentHtml: '<p>First paragraph.</p><script>alert("xss")</script><p>Second paragraph.</p>',
+            wordCount: 200,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          {
+            id: 'ch-2',
+            kind: 'chapter',
+            title: 'Letters in Cedar Ink',
+            contentHtml: '<p>Another quiet evening by the hearth.</p>',
+            wordCount: 220,
+            createdAt: 2,
+            updatedAt: 2,
+          },
+        ],
+      } as WritingDocument,
+      { trimSize: 'trade-6x9' }
+    );
+
+    assert.ok(html.includes('@page'));
+    assert.ok(html.includes('size: 6in 9in;'));
+    assert.ok(html.includes('Fraunces'));
+    assert.ok(html.includes('Newsreader'));
+    assert.ok(html.includes('break-before: page;'));
+    assert.ok(html.includes('Lanterns &amp; Leaves'));
+    assert.ok(html.includes('Clara &lt;Vance&gt;'));
+    assert.ok(html.includes('Chapter 1'));
+    assert.ok(html.includes('Chapter 2'));
+    assert.ok(!html.includes('<script>'));
   });
 });
 

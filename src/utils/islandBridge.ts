@@ -36,6 +36,25 @@ export interface IslandSyncPayload {
   featuredBooks: IslandPublishedBookSummary[];
 }
 
+export interface IslandSprintParticipant {
+  id: string;
+  name: string;
+  color: string;
+  seatIndex: number;
+}
+
+export type IslandSprintLocation = 'bonfire' | 'cider-mill' | 'library';
+
+export interface IslandSharedSprintState {
+  id: string;
+  location: IslandSprintLocation;
+  locationName: string;
+  startedAtMs: number;
+  endsAtMs: number;
+  durationMinutes: number;
+  participants: IslandSprintParticipant[];
+}
+
 export type ParentToIslandMessage =
   | {
       channel: typeof ISLAND_BRIDGE_CHANNEL;
@@ -57,6 +76,26 @@ export type ParentToIslandMessage =
       type: 'october:focus-landmark';
       payload: {
         landmarkId: string;
+      };
+    }
+  | {
+      channel: typeof ISLAND_BRIDGE_CHANNEL;
+      source: 'october-studio';
+      type: 'october:set-paused';
+      payload: {
+        paused: boolean;
+      };
+    }
+  | {
+      channel: typeof ISLAND_BRIDGE_CHANNEL;
+      source: 'october-studio';
+      type: 'october:sprint-action';
+      payload: {
+        action: 'join' | 'leave';
+        location?: IslandSprintLocation;
+        durationMinutes?: number;
+        displayName?: string;
+        avatarColor?: string;
       };
     };
 
@@ -90,7 +129,7 @@ export type IslandToParentMessage =
       source: 'october-island';
       type: 'october:start-sprint';
       payload: {
-        location: 'bonfire' | 'cider-mill';
+        location: IslandSprintLocation;
         locationName: string;
         onlineCount: number;
         durationMinutes: number;
@@ -101,6 +140,16 @@ export type IslandToParentMessage =
       source: 'october-island';
       type: 'october:online-count';
       payload: { onlineCount: number };
+    }
+  | {
+      channel: typeof ISLAND_BRIDGE_CHANNEL;
+      source: 'october-island';
+      type: 'october:sprint-state';
+      payload: {
+        sprint: IslandSharedSprintState | null;
+        onlineCount: number;
+        selfId?: string | null;
+      };
     };
 
 const LEGACY_LIGHT_THEMES = new Set(['autumn-folio', 'paper', 'sepia', 'nordic']);
@@ -208,13 +257,20 @@ export function parseIslandToParentMessage(raw: unknown): IslandToParentMessage 
   }
 
   if (type === 'october:start-sprint') {
-    const location = payload.location === 'cider-mill' ? 'cider-mill' : 'bonfire';
+    const location: IslandSprintLocation =
+      payload.location === 'cider-mill'
+        ? 'cider-mill'
+        : payload.location === 'library'
+          ? 'library'
+          : 'bonfire';
     const locationName =
       typeof payload.locationName === 'string' && payload.locationName.trim()
         ? payload.locationName.trim().slice(0, 80)
         : location === 'cider-mill'
           ? 'Cider Mill & Pumpkin Bakery'
-          : 'October Bonfire Ring';
+          : location === 'library'
+            ? 'Grand October Library'
+            : 'October Bonfire Ring';
     const onlineCount =
       typeof payload.onlineCount === 'number' && Number.isFinite(payload.onlineCount)
         ? Math.max(1, Math.min(999, Math.round(payload.onlineCount)))
@@ -244,6 +300,81 @@ export function parseIslandToParentMessage(raw: unknown): IslandToParentMessage 
     };
   }
 
+  if (type === 'october:sprint-state') {
+    const onlineCount =
+      typeof payload.onlineCount === 'number' && Number.isFinite(payload.onlineCount)
+        ? Math.max(1, Math.min(999, Math.round(payload.onlineCount)))
+        : 1;
+    const rawSprint = payload.sprint;
+    let sprint: IslandSharedSprintState | null = null;
+    if (rawSprint && typeof rawSprint === 'object') {
+      const sp = rawSprint as Record<string, unknown>;
+      const loc: IslandSprintLocation =
+        sp.location === 'cider-mill'
+          ? 'cider-mill'
+          : sp.location === 'library'
+            ? 'library'
+            : 'bonfire';
+      const participants: IslandSprintParticipant[] = Array.isArray(sp.participants)
+        ? sp.participants
+            .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+            .map((p, idx) => ({
+              id: typeof p.id === 'string' && p.id.trim() ? p.id.trim().slice(0, 64) : `writer-${idx}`,
+              name:
+                typeof p.name === 'string' && p.name.trim()
+                  ? p.name.trim().slice(0, 24)
+                  : 'October Writer',
+              color:
+                typeof p.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(p.color.trim())
+                  ? p.color.trim()
+                  : '#C25224',
+              seatIndex:
+                typeof p.seatIndex === 'number' && Number.isFinite(p.seatIndex)
+                  ? Math.max(0, Math.trunc(p.seatIndex))
+                  : idx,
+            }))
+        : [];
+      const startedAtMs =
+        typeof sp.startedAtMs === 'number' && Number.isFinite(sp.startedAtMs)
+          ? sp.startedAtMs
+          : Date.now();
+      const durationMinutes =
+        typeof sp.durationMinutes === 'number' && Number.isFinite(sp.durationMinutes)
+          ? Math.max(5, Math.min(90, Math.round(sp.durationMinutes)))
+          : 25;
+      const endsAtMs =
+        typeof sp.endsAtMs === 'number' && Number.isFinite(sp.endsAtMs)
+          ? sp.endsAtMs
+          : startedAtMs + durationMinutes * 60_000;
+      sprint = {
+        id: typeof sp.id === 'string' && sp.id.trim() ? sp.id.trim().slice(0, 64) : 'sprint-live',
+        location: loc,
+        locationName:
+          typeof sp.locationName === 'string' && sp.locationName.trim()
+            ? sp.locationName.trim().slice(0, 80)
+            : loc === 'cider-mill'
+              ? 'Cider Mill & Pumpkin Bakery'
+              : loc === 'library'
+                ? 'Grand October Library'
+                : 'October Bonfire Ring',
+        startedAtMs,
+        endsAtMs,
+        durationMinutes,
+        participants,
+      };
+    }
+    const selfId =
+      typeof payload.selfId === 'string' && payload.selfId.trim()
+        ? payload.selfId.trim().slice(0, 64)
+        : null;
+    return {
+      channel: ISLAND_BRIDGE_CHANNEL,
+      source: 'october-island',
+      type,
+      payload: { sprint, onlineCount, selfId },
+    };
+  }
+
   return null;
 }
 
@@ -265,6 +396,59 @@ export function buildPlaceStoryCottageMessage(
     type: 'october:place-story-cottage',
     payload: { book },
   };
+}
+
+export function buildSetPausedMessage(paused: boolean): ParentToIslandMessage {
+  return {
+    channel: ISLAND_BRIDGE_CHANNEL,
+    source: 'october-studio',
+    type: 'october:set-paused',
+    payload: { paused: Boolean(paused) },
+  };
+}
+
+export function buildSprintActionMessage(params: {
+  action: 'join' | 'leave';
+  location?: IslandSprintLocation;
+  durationMinutes?: number;
+  displayName?: string;
+  avatarColor?: string;
+}): ParentToIslandMessage {
+  return {
+    channel: ISLAND_BRIDGE_CHANNEL,
+    source: 'october-studio',
+    type: 'october:sprint-action',
+    payload: {
+      action: params.action,
+      ...(params.location ? { location: params.location } : {}),
+      ...(typeof params.durationMinutes === 'number'
+        ? { durationMinutes: Math.max(5, Math.min(90, Math.round(params.durationMinutes))) }
+        : {}),
+      ...(params.displayName ? { displayName: params.displayName.slice(0, 24) } : {}),
+      ...(params.avatarColor ? { avatarColor: params.avatarColor.slice(0, 24) } : {}),
+    },
+  };
+}
+
+/**
+ * Places a writer's avatar evenly along a cozy ring around a sprint landmark
+ * (Bonfire Ring or Cider Mill), facing inward toward the center fire.
+ */
+export function computeBonfireSeatPosition(
+  centerX: number,
+  centerZ: number,
+  seatIndex: number,
+  totalSeats = 8,
+  radius = 3.8
+): { x: number; z: number; yaw: number } {
+  const safeTotal = Math.max(1, Math.min(24, Math.round(totalSeats)));
+  const safeIndex = ((Math.trunc(seatIndex) % safeTotal) + safeTotal) % safeTotal;
+  const safeRadius = Math.max(1.5, Math.min(12, radius));
+  const angle = (safeIndex / safeTotal) * Math.PI * 2 + 0.35;
+  const x = Math.round((centerX + Math.sin(angle) * safeRadius) * 1000) / 1000;
+  const z = Math.round((centerZ + Math.cos(angle) * safeRadius) * 1000) / 1000;
+  const yaw = Math.round(Math.atan2(centerX - x, centerZ - z) * 1000) / 1000;
+  return { x, z, yaw };
 }
 
 export function summarizeBookForIsland(doc: WritingDocument): IslandPublishedBookSummary {

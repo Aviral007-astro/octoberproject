@@ -423,6 +423,27 @@ engine = createMeadowWorldEngine(
         }
         if (id === "oct-hogwarts-library") {
           actions.push({
+            label: "Sit & Write (25m)",
+            onClick: () => {
+              hideLandmarkActions();
+              const app = engine?.getLocalAppearance?.() || {};
+              mpClient?.joinSprint?.({
+                location: "library",
+                durationMinutes: 25,
+                name: app.name || "",
+                color: app.topColor || "#C25224",
+              });
+              engine?.gatherAtSprintLandmark?.("library", 0, Math.max(6, latestOnlineCount));
+              mpClient?.forcePoseSync?.();
+              postToParent("october:start-sprint", {
+                location: "library",
+                locationName: "Grand October Library",
+                onlineCount: latestOnlineCount,
+                durationMinutes: 25,
+              });
+            },
+          });
+          actions.push({
             label: "Step Inside",
             onClick: () => {
               hideLandmarkActions();
@@ -432,7 +453,7 @@ engine = createMeadowWorldEngine(
         }
         showLandmarkActions({
           title: creation.name,
-          subtitle: "Browse the community library or open a featured book in the Flipbook Reader.",
+          subtitle: "Browse the community library, sit & write together, or open a featured book.",
           actions,
         });
         return;
@@ -442,6 +463,24 @@ engine = createMeadowWorldEngine(
       if (id === "oct-bonfire-ring" || id === "oct-cider-mill" || nameLower.includes("bonfire") || nameLower.includes("cider mill")) {
         const isMill = id === "oct-cider-mill" || nameLower.includes("cider mill");
         const location = isMill ? "cider-mill" : "bonfire";
+        const joinAndLaunch = () => {
+          hideLandmarkActions();
+          const app = engine?.getLocalAppearance?.() || {};
+          mpClient?.joinSprint?.({
+            location,
+            durationMinutes: 25,
+            name: app.name || "",
+            color: app.topColor || "#C25224",
+          });
+          engine?.gatherAtSprintLandmark?.(location, 0, Math.max(6, latestOnlineCount));
+          mpClient?.forcePoseSync?.();
+          postToParent("october:start-sprint", {
+            location,
+            locationName: creation.name,
+            onlineCount: latestOnlineCount,
+            durationMinutes: 25,
+          });
+        };
         showLandmarkActions({
           title: creation.name,
           subtitle: `${latestOnlineCount} ${latestOnlineCount === 1 ? "writer" : "writers"} on the island · Start a 25-minute silent sprint`,
@@ -449,24 +488,11 @@ engine = createMeadowWorldEngine(
             {
               label: "Join 25m Writing Sprint",
               primary: true,
-              onClick: () => {
-                hideLandmarkActions();
-                postToParent("october:start-sprint", {
-                  location,
-                  locationName: creation.name,
-                  onlineCount: latestOnlineCount,
-                  durationMinutes: 25,
-                });
-              },
+              onClick: joinAndLaunch,
             },
           ],
         });
-        postToParent("october:start-sprint", {
-          location,
-          locationName: creation.name,
-          onlineCount: latestOnlineCount,
-          durationMinutes: 25,
-        });
+        joinAndLaunch();
         return;
       }
 
@@ -1304,6 +1330,24 @@ if (!isOgCapture) {
     onOnlineCountChange(count) {
       updateOnlinePill(count);
     },
+    onSprintState(sprint, onlineCount, selfId) {
+      postToParent("october:sprint-state", {
+        sprint: sprint ?? null,
+        onlineCount: typeof onlineCount === "number" ? onlineCount : latestOnlineCount,
+        selfId: selfId ?? null,
+      });
+      if (sprint && Array.isArray(sprint.participants) && selfId) {
+        const mine = sprint.participants.find((p) => p.id === selfId);
+        if (mine) {
+          engine?.gatherAtSprintLandmark?.(
+            sprint.location,
+            mine.seatIndex ?? 0,
+            Math.max(6, sprint.participants.length),
+          );
+          mpClient?.forcePoseSync?.();
+        }
+      }
+    },
   });
 }
 
@@ -1433,6 +1477,46 @@ window.addEventListener("message", (event) => {
   if (msg.type === "october:focus-landmark" && msg.payload?.landmarkId) {
     const lid = String(msg.payload.landmarkId);
     engine?.focusCreationById?.(lid);
+    return;
+  }
+
+  if (msg.type === "october:set-paused") {
+    const paused = Boolean(msg.payload?.paused);
+    engine?.setPaused?.(paused);
+    return;
+  }
+
+  if (msg.type === "october:sprint-action" && msg.payload) {
+    const { action, location, durationMinutes, displayName, avatarColor } = msg.payload;
+    if (action === "join") {
+      const loc =
+        location === "cider-mill"
+          ? "cider-mill"
+          : location === "library"
+            ? "library"
+            : "bonfire";
+      const app = engine?.getLocalAppearance?.() || {};
+      mpClient?.joinSprint?.({
+        location: loc,
+        durationMinutes: typeof durationMinutes === "number" ? durationMinutes : 25,
+        name: displayName || app.name || "",
+        color: avatarColor || app.topColor || "#C25224",
+      });
+      engine?.gatherAtSprintLandmark?.(loc, 0, Math.max(6, latestOnlineCount));
+      mpClient?.forcePoseSync?.();
+      showToast(
+        loc === "cider-mill"
+          ? "Seated at the Cider Mill for a shared 25m sprint!"
+          : loc === "library"
+            ? "Seated at the Grand October Library with a glowing lantern!"
+            : "Seated around the Bonfire with a glowing lantern!",
+        3800,
+      );
+    } else if (action === "leave") {
+      mpClient?.leaveSprint?.();
+      engine?.leaveSprintLandmark?.();
+      mpClient?.forcePoseSync?.();
+    }
   }
 });
 

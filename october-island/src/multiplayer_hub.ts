@@ -20,7 +20,10 @@ import type {
   MultiplayerPlayerState,
   MultiplayerPose,
   MultiplayerServerMessage,
+  MultiplayerSharedSprintState,
   MultiplayerSocketAttachment,
+  MultiplayerSprintParticipant,
+  SprintLocationId,
 } from "./types";
 
 const MP_MAX_WS_BYTES = 2048;
@@ -232,6 +235,15 @@ export class MultiplayerHub {
   private sessions = new Map<string, ClientSession>();
   private wsToSessionId = new Map<NodeWebSocket, string>();
   private cleanupTimer: ReturnType<typeof setInterval>;
+  private activeSprint: {
+    id: string;
+    location: SprintLocationId;
+    locationName: string;
+    startedAtMs: number;
+    endsAtMs: number;
+    durationMinutes: number;
+    participants: Map<string, MultiplayerSprintParticipant>;
+  } | null = null;
 
   constructor() {
     this.wss = new WebSocketServer({ noServer: true, maxPayload: MP_MAX_WS_BYTES * 2 });
@@ -368,11 +380,33 @@ export class MultiplayerHub {
     }
   }
 
+  public getActiveSprintSnapshot(nowMs = Date.now()): MultiplayerSharedSprintState | null {
+    if (!this.activeSprint) return null;
+    if (nowMs >= this.activeSprint.endsAtMs || this.activeSprint.participants.size === 0) {
+      this.activeSprint = null;
+      return null;
+    }
+    const participants = Array.from(this.activeSprint.participants.values()).map((p, idx) => ({
+      ...p,
+      seatIndex: idx,
+    }));
+    return {
+      id: this.activeSprint.id,
+      location: this.activeSprint.location,
+      locationName: this.activeSprint.locationName,
+      startedAtMs: this.activeSprint.startedAtMs,
+      endsAtMs: this.activeSprint.endsAtMs,
+      durationMinutes: this.activeSprint.durationMinutes,
+      participants,
+    };
+  }
+
   public dispose(): void {
     clearInterval(this.cleanupTimer);
     for (const sid of [...this.sessions.keys()]) {
       this.destroySession(sid);
     }
+    this.activeSprint = null;
     this.wss.close();
   }
 
@@ -478,6 +512,7 @@ export class MultiplayerHub {
       selfId: session.state.id,
       onlineCount,
       players: peers,
+      sprint: this.getActiveSprintSnapshot(now),
     };
     this.deliverToSession(session, welcome);
     this.broadcastLocalExcept(session.sessionId, {
@@ -485,6 +520,22 @@ export class MultiplayerHub {
       onlineCount,
       player: toPublicPlayerState(session.state),
     });
+  }
+
+  private broadcastSprintState(nowMs = Date.now()): void {
+    const sprint = this.getActiveSprintSnapshot(nowMs);
+    let onlineCount = 0;
+    for (const peer of this.sessions.values()) {
+      if (peer.state.joined) onlineCount += 1;
+    }
+    const payload: MultiplayerServerMessage = {
+      type: "mp_sprint",
+      sprint,
+      onlineCount: Math.max(1, onlineCount),
+    };
+    for (const peer of this.sessions.values()) {
+      this.deliverToSession(peer, payload);
+    }
   }
 
   private handleClientEvent(session: ClientSession, rawEvent: unknown): void {
@@ -569,6 +620,67 @@ export class MultiplayerHub {
           kind: rawEvent.kind as MultiplayerEmoteKind,
         });
       }
+      return;
+    }
+
+    if (t === "sprint_join") {
+      session.state.lastSeenAt = now;
+      if (!session.state.joined) {
+        session.state.joined = true;
+      }
+      const loc: SprintLocationId =
+        rawEvent.location === "cider-mill"
+          ? "cider-mill"
+          : rawEvent.location === "library"
+            ? "library"
+            : "bonfire";
+      const locationName =
+        loc === "cider-mill"
+          ? "Cider Mill & Pumpkin Bakery"
+          : loc === "library"
+            ? "Grand October Library"
+            : "October Bonfire Ring";
+      const durationMinutes =
+        typeof rawEvent.durationMinutes === "number" && Number.isFinite(rawEvent.durationMinutes)
+          ? Math.max(5, Math.min(90, Math.round(rawEvent.durationMinutes)))
+          : 25;
+      const participantName =
+        sanitizeMpName(rawEvent.name, session.state.name) || "October Writer";
+      const participantColor = sanitizeMpToken(
+        rawEvent.color,
+        MP_COLOR_TOKEN_RE,
+        session.state.appearance.topColor || "#C25224",
+      );
+
+      if (!this.activeSprint || now >= this.activeSprint.endsAtMs) {
+        this.activeSprint = {
+          id: `sprint-${nodeCrypto.randomUUID().slice(0, 8)}`,
+          location: loc,
+          locationName,
+          startedAtMs: now,
+          endsAtMs: now + durationMinutes * 60_000,
+          durationMinutes,
+          participants: new Map(),
+        };
+      }
+      this.activeSprint.participants.set(session.state.id, {
+        id: session.state.id,
+        name: participantName,
+        color: participantColor,
+        seatIndex: this.activeSprint.participants.size,
+      });
+      this.broadcastSprintState(now);
+      return;
+    }
+
+    if (t === "sprint_leave") {
+      session.state.lastSeenAt = now;
+      if (this.activeSprint && this.activeSprint.participants.delete(session.state.id)) {
+        if (this.activeSprint.participants.size === 0) {
+          this.activeSprint = null;
+        }
+        this.broadcastSprintState(now);
+      }
     }
   }
 
@@ -578,6 +690,10 @@ export class MultiplayerHub {
       if (session.transport === "http" && now - session.lastPollMs > MP_HTTP_SESSION_TTL_MS) {
         this.destroySession(sid);
       }
+    }
+    if (this.activeSprint && now >= this.activeSprint.endsAtMs) {
+      this.activeSprint = null;
+      this.broadcastSprintState(now);
     }
   }
 
@@ -593,6 +709,13 @@ export class MultiplayerHub {
       } catch {
         // ignore
       }
+    }
+
+    if (this.activeSprint && this.activeSprint.participants.delete(session.state.id)) {
+      if (this.activeSprint.participants.size === 0) {
+        this.activeSprint = null;
+      }
+      this.broadcastSprintState(Date.now());
     }
 
     if (session.state.joined) {

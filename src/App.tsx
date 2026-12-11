@@ -1,21 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { ActivityInboxModal } from './components/ActivityInboxModal';
 import { CommonsHubView, CommonsSubTab } from './components/CommonsHubView';
 import { CoWritingSprintModal, CoWritingSprintSession } from './components/CoWritingSprintModal';
 import { EditorWorkspace } from './components/EditorWorkspace';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { FlipbookModal } from './components/FlipbookModal';
-import { IndieStudioDrawer } from './components/IndieStudioDrawer';
 import { LegalModalTab, LegalSafetyModal, ReportTargetContext } from './components/LegalSafetyModal';
 import { NotebookView } from './components/NotebookView';
-import { OctoberAiPanel } from './components/OctoberAiPanel';
 import { OnboardingFlow, OnboardingResult } from './components/OnboardingFlow';
 
 import { OfflineIndicator } from './components/PWAControls';
 import { ProfileView, SettingsView } from './components/ProfileAndSettingsView';
-import { PublishSkinModal } from './components/PublishSkinModal';
 import { SafetyNoticeBanner } from './components/SafetyNoticeBanner';
 import { Sidebar } from './components/Sidebar';
 import {
@@ -27,10 +22,28 @@ import { StoryBibleTab } from './components/StoryBibleDrawer';
 import { StoryBibleHubView } from './components/StoryBibleHubView';
 import { DEFAULT_COVERS } from './data/seedData';
 import {
+  IslandSharedSprintState,
+  IslandSprintLocation,
   computeWritingProgress,
   isLightTheme,
   normalizeAppTheme,
 } from './utils/islandBridge';
+
+const FlipbookModal = lazy(() =>
+  import('./components/FlipbookModal').then((m) => ({ default: m.FlipbookModal }))
+);
+const IndieStudioDrawer = lazy(() =>
+  import('./components/IndieStudioDrawer').then((m) => ({ default: m.IndieStudioDrawer }))
+);
+const OctoberAiPanel = lazy(() =>
+  import('./components/OctoberAiPanel').then((m) => ({ default: m.OctoberAiPanel }))
+);
+const PublishSkinModal = lazy(() =>
+  import('./components/PublishSkinModal').then((m) => ({ default: m.PublishSkinModal }))
+);
+const ActivityInboxModal = lazy(() =>
+  import('./components/ActivityInboxModal').then((m) => ({ default: m.ActivityInboxModal }))
+);
 import {
   auth,
   signInWithGoogle,
@@ -320,6 +333,13 @@ function OctoberApp() {
     }
   });
   const [activeSprintSession, setActiveSprintSession] = useState<CoWritingSprintSession | null>(null);
+  const [sharedSprint, setSharedSprint] = useState<IslandSharedSprintState | null>(null);
+  const [sprintCommand, setSprintCommand] = useState<{
+    seq: number;
+    action: 'join' | 'leave';
+    location?: IslandSprintLocation;
+    durationMinutes?: number;
+  } | null>(null);
   const [customization, setCustomization] = useState<NotebookCustomization>(() =>
     loadNotebookCustomization()
   );
@@ -2925,12 +2945,16 @@ function OctoberApp() {
     );
   }
 
+  const isCommonsTab =
+    activeTab === 'commons' ||
+    activeTab === 'feed' ||
+    activeTab === 'forum' ||
+    activeTab === 'island';
+
   return (
     <div
       data-protected-shell="true"
-      className={`h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] ${
-        !activeEditorDoc && customization.sidebarPosition === 'right' ? 'flex-row-reverse' : 'flex-row'
-      }`}
+      className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]"
     >
       {activeEditorDoc ? (
         <div
@@ -3055,13 +3079,13 @@ function OctoberApp() {
             data-drop-caps={customization.dropCaps ? 'true' : 'false'}
             data-para-indent={customization.paragraphIndent ? 'true' : 'false'}
             style={canvasInlineStyle}
-            className={`october-user-canvas flex-1 h-full min-w-0 flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-14 md:pb-0 ${canvasPatternClass}`}
+            className={`october-user-canvas flex-1 min-h-0 min-w-0 flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-11 md:pb-0 ${canvasPatternClass}`}
           >
             {scopedUserCss ? <style>{scopedUserCss}</style> : null}
             <main className="flex-1 h-full min-w-0 flex overflow-hidden">
               <AnimatePresence mode="wait">
                 <motion.div
-                  key={activeTab}
+                  key={isCommonsTab ? 'commons-hub' : activeTab}
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
@@ -3101,10 +3125,7 @@ function OctoberApp() {
                     />
                   )}
 
-                  {(activeTab === 'commons' ||
-                    activeTab === 'feed' ||
-                    activeTab === 'forum' ||
-                    activeTab === 'island') && (
+                  {isCommonsTab && (
                     <CommonsHubView
                       initialSubTab={
                         (activeTab === 'island'
@@ -3132,6 +3153,9 @@ function OctoberApp() {
                       pendingCircleSlug={pendingCircleSlug}
                       onOpenFlipbook={(id) => setFlipbookDocId(id)}
                       onStartSprint={(session) => setActiveSprintSession(session)}
+                      sharedSprint={sharedSprint}
+                      onSprintStateChange={(nextSprint) => setSharedSprint(nextSprint)}
+                      sprintCommand={sprintCommand}
                       onCreateBookshelf={handleCreateBookshelf}
                       onToggleBookInShelf={handleToggleBookInShelf}
                       onTrySkinLive={handleTrySkinLive}
@@ -3240,102 +3264,114 @@ function OctoberApp() {
         </>
       )}
 
-      <IndieStudioDrawer
-        isOpen={showIndieStudio}
-        customization={customization}
-        onChange={handleChangeCustomization}
-        onReset={handleResetCustomization}
-        onPublishToShowcase={() => {
-          setShowIndieStudio(false);
-          setShowPublishSkinModal(true);
-        }}
-        onClose={() => setShowIndieStudio(false)}
-      />
-
-      {profile.aiHelperEnabled && (
-        <OctoberAiPanel
-          isOpen={showOctoberAi}
-          onClose={() => setShowOctoberAi(false)}
-          activeTab={activeTab}
-          activeDocument={activeEditorDoc}
-          documents={myNotebookDocs}
-          cards={cards}
-          moodboardItems={moodboardItems}
-          consentGranted={Boolean(profile.aiConsentGranted)}
-          onGrantConsent={() =>
-            handleUpdateProfile({ ...profile, aiConsentGranted: true })
-          }
-          onNavigateMatch={(kind, id) => {
-            if (kind === 'doc') {
-              setActiveEditorDocId(id);
-              setShowOctoberAi(false);
-            } else if (kind === 'card') {
-              setActiveEditorDocId(null);
-              setActiveTab('cards');
-              setShowOctoberAi(false);
-            } else if (kind === 'moodboard') {
-              setActiveEditorDocId(null);
-              setActiveTab('moodboard');
-              setShowOctoberAi(false);
-            }
-          }}
-          onSendBeatsToMarginNotes={(docId, notesBlock) => {
-            const target = documents.find((d) => d.id === docId);
-            if (!target) return;
-            const combined = target.marginNotes?.trim()
-              ? `${target.marginNotes.trim()}\n\n${notesBlock}`
-              : notesBlock;
-            handleUpdateDocument({
-              ...target,
-              marginNotes: combined,
-              updatedAt: Date.now(),
-            });
-          }}
-          onCreateCardFromBeats={(title, subtitle, details) => {
-            const now = Date.now();
-            const newCard: StoryCard = {
-              id: makeId('card'),
-              ownerId: currentUserId,
-              cardType: 'scene',
-              customTypeLabel: 'Outline',
-              title,
-              subtitle,
-              notes: details,
-              accentHex: '#d4a359',
-              traits: ['Outline', 'Beats'],
-              stats: [],
-              templateStyle: 'scene',
-              frameStyle: 'minimal',
-              createdAt: now,
-              updatedAt: now,
-            };
-            handleAddCard(newCard);
-          }}
-        />
+      {showIndieStudio && (
+        <Suspense fallback={null}>
+          <IndieStudioDrawer
+            isOpen={showIndieStudio}
+            customization={customization}
+            onChange={handleChangeCustomization}
+            onReset={handleResetCustomization}
+            onPublishToShowcase={() => {
+              setShowIndieStudio(false);
+              setShowPublishSkinModal(true);
+            }}
+            onClose={() => setShowIndieStudio(false)}
+          />
+        </Suspense>
       )}
 
-      <ActivityInboxModal
-        open={showInboxModal}
-        onClose={() => setShowInboxModal(false)}
-        items={inboxItems}
-        unfinishedDoc={unfinishedDoc}
-        onMarkRead={handleMarkInboxRead}
-        onMarkAllRead={handleMarkAllInboxRead}
-        onOpenTarget={handleOpenInboxTarget}
-        onContinueUnfinished={(docId) => {
-          setShowInboxModal(false);
-          setActiveEditorDocId(docId);
-        }}
-      />
+      {profile.aiHelperEnabled && showOctoberAi && (
+        <Suspense fallback={null}>
+          <OctoberAiPanel
+            isOpen={showOctoberAi}
+            onClose={() => setShowOctoberAi(false)}
+            activeTab={activeTab}
+            activeDocument={activeEditorDoc}
+            documents={myNotebookDocs}
+            cards={cards}
+            moodboardItems={moodboardItems}
+            consentGranted={Boolean(profile.aiConsentGranted)}
+            onGrantConsent={() =>
+              handleUpdateProfile({ ...profile, aiConsentGranted: true })
+            }
+            onNavigateMatch={(kind, id) => {
+              if (kind === 'doc') {
+                setActiveEditorDocId(id);
+                setShowOctoberAi(false);
+              } else if (kind === 'card') {
+                setActiveEditorDocId(null);
+                setActiveTab('cards');
+                setShowOctoberAi(false);
+              } else if (kind === 'moodboard') {
+                setActiveEditorDocId(null);
+                setActiveTab('moodboard');
+                setShowOctoberAi(false);
+              }
+            }}
+            onSendBeatsToMarginNotes={(docId, notesBlock) => {
+              const target = documents.find((d) => d.id === docId);
+              if (!target) return;
+              const combined = target.marginNotes?.trim()
+                ? `${target.marginNotes.trim()}\n\n${notesBlock}`
+                : notesBlock;
+              handleUpdateDocument({
+                ...target,
+                marginNotes: combined,
+                updatedAt: Date.now(),
+              });
+            }}
+            onCreateCardFromBeats={(title, subtitle, details) => {
+              const now = Date.now();
+              const newCard: StoryCard = {
+                id: makeId('card'),
+                ownerId: currentUserId,
+                cardType: 'scene',
+                customTypeLabel: 'Outline',
+                title,
+                subtitle,
+                notes: details,
+                accentHex: '#d4a359',
+                traits: ['Outline', 'Beats'],
+                stats: [],
+                templateStyle: 'scene',
+                frameStyle: 'minimal',
+                createdAt: now,
+                updatedAt: now,
+              };
+              handleAddCard(newCard);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {showInboxModal && (
+        <Suspense fallback={null}>
+          <ActivityInboxModal
+            open={showInboxModal}
+            onClose={() => setShowInboxModal(false)}
+            items={inboxItems}
+            unfinishedDoc={unfinishedDoc}
+            onMarkRead={handleMarkInboxRead}
+            onMarkAllRead={handleMarkAllInboxRead}
+            onOpenTarget={handleOpenInboxTarget}
+            onContinueUnfinished={(docId) => {
+              setShowInboxModal(false);
+              setActiveEditorDocId(docId);
+            }}
+          />
+        </Suspense>
+      )}
 
       <AnimatePresence>
         {showPublishSkinModal && (
-          <PublishSkinModal
-            customization={customization}
-            profile={profile}
-            onPublish={handlePublishSkin}
-            onClose={() => setShowPublishSkinModal(false)}
-          />
+          <Suspense fallback={null}>
+            <PublishSkinModal
+              customization={customization}
+              profile={profile}
+              onPublish={handlePublishSkin}
+              onClose={() => setShowPublishSkinModal(false)}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
@@ -3379,36 +3415,44 @@ function OctoberApp() {
 
       <AnimatePresence>
         {flipbookDoc && (
-          <FlipbookModal
-            document={flipbookDoc}
-            comments={commentsByDoc[flipbookDoc.id] || []}
-            currentUserName={currentUserName}
-            customFonts={customFonts}
-            canEditPublication={
-              flipbookDoc.ownerId === currentUserId || flipbookDoc.ownerId === 'local-writer'
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-canvas)]/90 backdrop-blur-sm text-sm text-[var(--text-secondary)]">
+                Opening Flipbook Reader…
+              </div>
             }
-            moodboardItems={moodboardItems}
-            onUpdateDocument={handleUpdateDocument}
-            onPublishNewEdition={handlePublishNewEdition}
-            onUnpublishBook={handleUnpublishDocument}
-            onSaveInspirationToMoodboard={handleSaveInspirationToMoodboard}
-            onBookLinkShared={() => void trackProductEvent('book_link_shared', authUid)}
-            onSyncRestrictedInvite={handleSyncRestrictedInvite}
-            onRevokeRestrictedInvite={handleRevokeRestrictedInvite}
-            onAddAnnotation={(payload) => handleAddComment(flipbookDoc.id, payload)}
-            onToggleResolve={(cid) => handleResolveComment(flipbookDoc.id, cid)}
-            onToggleReadingCircle={() =>
-              handleUpdateDocument(
-                {
-                  ...flipbookDoc,
-                  readingCircleEnabled: !flipbookDoc.readingCircleEnabled,
-                  updatedAt: Date.now(),
-                },
-                'metadata-only'
-              )
-            }
-            onClose={() => setFlipbookDocId(null)}
-          />
+          >
+            <FlipbookModal
+              document={flipbookDoc}
+              comments={commentsByDoc[flipbookDoc.id] || []}
+              currentUserName={currentUserName}
+              customFonts={customFonts}
+              canEditPublication={
+                flipbookDoc.ownerId === currentUserId || flipbookDoc.ownerId === 'local-writer'
+              }
+              moodboardItems={moodboardItems}
+              onUpdateDocument={handleUpdateDocument}
+              onPublishNewEdition={handlePublishNewEdition}
+              onUnpublishBook={handleUnpublishDocument}
+              onSaveInspirationToMoodboard={handleSaveInspirationToMoodboard}
+              onBookLinkShared={() => void trackProductEvent('book_link_shared', authUid)}
+              onSyncRestrictedInvite={handleSyncRestrictedInvite}
+              onRevokeRestrictedInvite={handleRevokeRestrictedInvite}
+              onAddAnnotation={(payload) => handleAddComment(flipbookDoc.id, payload)}
+              onToggleResolve={(cid) => handleResolveComment(flipbookDoc.id, cid)}
+              onToggleReadingCircle={() =>
+                handleUpdateDocument(
+                  {
+                    ...flipbookDoc,
+                    readingCircleEnabled: !flipbookDoc.readingCircleEnabled,
+                    updatedAt: Date.now(),
+                  },
+                  'metadata-only'
+                )
+              }
+              onClose={() => setFlipbookDocId(null)}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
@@ -3610,9 +3654,47 @@ function OctoberApp() {
 
       <CoWritingSprintModal
         session={activeSprintSession}
+        sharedSprint={sharedSprint}
+        currentUserName={currentUserName}
         activeDocument={unfinishedDoc}
         onClose={() => setActiveSprintSession(null)}
+        onLeaveSprint={() =>
+          setSprintCommand({
+            seq: Date.now(),
+            action: 'leave',
+          })
+        }
+        onJoinSharedSprint={(location, durationMinutes) =>
+          setSprintCommand({
+            seq: Date.now(),
+            action: 'join',
+            location,
+            durationMinutes,
+          })
+        }
         onOpenEditor={(docId) => setActiveEditorDocId(docId)}
+        onAppendSprintText={(docId, text) => {
+          const target = documents.find((d) => d.id === docId);
+          if (!target) return;
+          const escaped = text
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+          const paragraphs = escaped
+            .split(/\n+/)
+            .filter((line) => line.trim().length > 0)
+            .map((line) => `<p>${line.trim()}</p>`)
+            .join('');
+          if (!paragraphs) return;
+          const nextHtml = `${target.contentHtml || ''}\n${paragraphs}`;
+          const nextWordCount = countWordsFromHtml(nextHtml);
+          handleUpdateDocument({
+            ...target,
+            contentHtml: nextHtml,
+            wordCount: nextWordCount,
+            updatedAt: Date.now(),
+          });
+        }}
       />
 
       <OfflineIndicator />

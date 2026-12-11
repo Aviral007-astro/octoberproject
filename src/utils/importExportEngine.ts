@@ -636,3 +636,315 @@ export function parseAndValidateWorkspaceBackup(rawJson: string): {
     };
   }
 }
+
+export interface PrintPdfOptions {
+  trimSize?: 'trade-6x9' | 'letter';
+  customFontFamily?: string;
+  poetryCentered?: boolean;
+  illustrationUrls?: string[];
+}
+
+/**
+ * Generates a print-ready, book-typeset HTML document with @page rules,
+ * running titles, page counters, Fraunces chapter headings, Newsreader serif
+ * body copy, and automatic chapter page breaks.
+ */
+export function buildPrintReadyBookHtml(
+  doc: WritingDocument,
+  options: PrintPdfOptions = {}
+): string {
+  const title = escapeHtmlText(doc.title || 'Untitled Manuscript');
+  const author = escapeHtmlText(doc.ownerName || 'October Writer');
+  const synopsis = doc.synopsis ? escapeHtmlText(doc.synopsis) : '';
+  const chapters = getAllManuscriptChapters(doc);
+  const trimCss =
+    options.trimSize === 'letter'
+      ? 'size: letter; margin: 1in 0.9in;'
+      : 'size: 6in 9in; margin: 0.85in 0.72in 0.85in 0.82in;';
+
+  const bodyFont = options.customFontFamily
+    ? `'${options.customFontFamily.replace(/['"\\<>]/g, '')}', 'Newsreader', Georgia, serif`
+    : `'Newsreader', Georgia, 'Times New Roman', serif`;
+
+  const chapterSections = chapters
+    .map((ch, idx) => {
+      const chTitle = escapeHtmlText(ch.title || `Chapter ${idx + 1}`);
+      const safeBody = sanitizeRichHtml(ch.html || '<p></p>');
+      const chapterNum = chapters.length > 1 ? `<p class="chapter-num">Chapter ${idx + 1}</p>` : '';
+      return `<section class="chapter">
+  <header class="chapter-header">
+    ${chapterNum}
+    <h2 class="chapter-title">${chTitle}</h2>
+    <div class="chapter-rule" aria-hidden="true"></div>
+  </header>
+  <div class="chapter-body">${safeBody}</div>
+</section>`;
+    })
+    .join('\n');
+
+  const illustrationsMarkup =
+    options.illustrationUrls && options.illustrationUrls.length > 0
+      ? `<section class="illustrations">
+  ${options.illustrationUrls
+    .slice(0, 8)
+    .map((url) => `<figure><img src="${escapeHtmlText(url)}" alt="Edition illustration" /></figure>`)
+    .join('\n')}
+</section>`
+      : '';
+
+  const year = new Date().getFullYear();
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${title} — Print Edition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+  <style>
+    @page {
+      ${trimCss}
+      @top-center {
+        content: "${title.replace(/"/g, '\\"')}";
+        font-family: 'Newsreader', Georgia, serif;
+        font-size: 8.5pt;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #6a574b;
+      }
+      @bottom-center {
+        content: counter(page);
+        font-family: 'Newsreader', Georgia, serif;
+        font-size: 9pt;
+        color: #6a574b;
+      }
+    }
+    @page :first {
+      @top-center { content: none; }
+      @bottom-center { content: none; }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #231914;
+      font-family: ${bodyFont};
+      font-size: 11pt;
+      line-height: 1.66;
+      -webkit-font-smoothing: antialiased;
+    }
+    .title-page {
+      min-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 1.2in 0.4in;
+      page-break-after: always;
+      break-after: page;
+    }
+    .title-page .imprint {
+      font-size: 8.5pt;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #6a574b;
+      margin: 0 0 28pt;
+    }
+    .title-page h1 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 28pt;
+      font-weight: 500;
+      line-height: 1.18;
+      margin: 0 0 14pt;
+      color: #231914;
+    }
+    .title-page .author {
+      font-size: 12pt;
+      color: #524238;
+      margin: 0 0 28pt;
+    }
+    .title-page .ornament {
+      width: 54pt;
+      height: 1pt;
+      background: #c25224;
+      margin: 0 auto 24pt;
+    }
+    .title-page .synopsis {
+      max-width: 340pt;
+      font-style: italic;
+      font-size: 10.5pt;
+      color: #5c4b41;
+      margin: 0;
+    }
+    .colophon {
+      margin-top: auto;
+      padding-top: 40pt;
+      font-size: 8.5pt;
+      color: #7c695d;
+    }
+    .chapter {
+      break-before: page;
+      page-break-before: always;
+    }
+    .chapter-header {
+      text-align: center;
+      margin: 0 0 24pt;
+      padding-top: 18pt;
+      break-after: avoid;
+    }
+    .chapter-num {
+      font-size: 8.5pt;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #c25224;
+      margin: 0 0 6pt;
+    }
+    .chapter-title {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 19pt;
+      font-weight: 500;
+      margin: 0 0 12pt;
+      color: #231914;
+    }
+    .chapter-rule {
+      width: 36pt;
+      height: 1pt;
+      background: #d9cfc2;
+      margin: 0 auto;
+    }
+    .chapter-body {
+      text-align: ${options.poetryCentered ? 'center' : 'justify'};
+      hyphens: auto;
+    }
+    .chapter-body p {
+      margin: 0 0 0.7em;
+      orphans: 3;
+      widows: 3;
+    }
+    .chapter-body p + p {
+      text-indent: ${options.poetryCentered ? '0' : '1.4em'};
+    }
+    .chapter-body h1, .chapter-body h2, .chapter-body h3 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-weight: 500;
+      margin: 1.4em 0 0.5em;
+      text-align: left;
+      break-after: avoid;
+    }
+    .chapter-body blockquote {
+      margin: 1.1em 1.6em;
+      padding-left: 0.9em;
+      border-left: 1.5pt solid #c25224;
+      color: #4f4037;
+      font-style: italic;
+    }
+    .chapter-body .october-mention-token {
+      font-weight: 500;
+      color: #231914;
+    }
+    .illustrations {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12pt;
+      margin: 16pt 0;
+      break-inside: avoid;
+    }
+    .illustrations figure { margin: 0; }
+    .illustrations img {
+      width: 100%;
+      max-height: 220pt;
+      object-fit: cover;
+      border-radius: 4pt;
+    }
+    @media screen {
+      body {
+        max-width: 6in;
+        margin: 0 auto;
+        padding: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <section class="title-page">
+    <p class="imprint">October Print Edition</p>
+    <h1>${title}</h1>
+    <p class="author">by ${author}</p>
+    <div class="ornament" aria-hidden="true"></div>
+    ${synopsis ? `<p class="synopsis">${synopsis}</p>` : ''}
+    <p class="colophon">${Math.max(0, doc.wordCount || 0).toLocaleString()} words · Typeset in Fraunces &amp; Newsreader · ${year}</p>
+  </section>
+  ${illustrationsMarkup}
+  <main>
+    ${chapterSections}
+  </main>
+</body>
+</html>`;
+}
+
+/**
+ * Triggers a clean print-ready PDF export via a hidden same-origin iframe
+ * (never uses window.open so it works reliably inside embedded preview iframes).
+ */
+export function exportDocumentAsPrintPdf(
+  doc: WritingDocument,
+  options: PrintPdfOptions = {}
+): void {
+  if (typeof window === 'undefined' || typeof window.document === 'undefined') return;
+  const html = buildPrintReadyBookHtml(doc, options);
+  const iframe = window.document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.style.opacity = '0';
+  iframe.style.pointerEvents = 'none';
+  window.document.body.appendChild(iframe);
+
+  const cleanup = () => {
+    if (iframe.parentNode) {
+      iframe.parentNode.removeChild(iframe);
+    }
+  };
+
+  const frameWin = iframe.contentWindow;
+  const frameDoc = frameWin?.document;
+  if (!frameWin || !frameDoc) {
+    cleanup();
+    return;
+  }
+
+  frameDoc.open();
+  frameDoc.write(html);
+  frameDoc.close();
+
+  let printed = false;
+  const runPrint = () => {
+    if (printed) return;
+    printed = true;
+    try {
+      frameWin.focus();
+      frameWin.print();
+    } finally {
+      window.setTimeout(cleanup, 1200);
+    }
+  };
+
+  const fontsReady = (frameDoc as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
+  if (fontsReady) {
+    void Promise.race([
+      fontsReady,
+      new Promise((resolve) => window.setTimeout(resolve, 600)),
+    ]).then(() => {
+      window.setTimeout(runPrint, 120);
+    });
+  } else {
+    window.setTimeout(runPrint, 280);
+  }
+}

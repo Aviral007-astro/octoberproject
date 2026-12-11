@@ -356,6 +356,25 @@ export interface MultiplayerSocketAttachment extends MultiplayerPlayerState {
   lastSeenAt: number;
 }
 
+export type SprintLocationId = "bonfire" | "cider-mill" | "library";
+
+export interface MultiplayerSprintParticipant {
+  id: string;
+  name: string;
+  color: string;
+  seatIndex: number;
+}
+
+export interface MultiplayerSharedSprintState {
+  id: string;
+  location: SprintLocationId;
+  locationName: string;
+  startedAtMs: number;
+  endsAtMs: number;
+  durationMinutes: number;
+  participants: MultiplayerSprintParticipant[];
+}
+
 export type MultiplayerClientMessage =
   | ({
       t: "hello";
@@ -373,6 +392,16 @@ export type MultiplayerClientMessage =
   | {
       t: "emote";
       kind: MultiplayerEmoteKind;
+    }
+  | {
+      t: "sprint_join";
+      location?: SprintLocationId;
+      durationMinutes?: number;
+      name?: string;
+      color?: string;
+    }
+  | {
+      t: "sprint_leave";
     };
 
 export type MultiplayerServerMessage =
@@ -381,6 +410,7 @@ export type MultiplayerServerMessage =
       selfId: string;
       onlineCount: number;
       players: MultiplayerPlayerState[];
+      sprint: MultiplayerSharedSprintState | null;
     }
   | {
       type: "mp_join";
@@ -405,6 +435,11 @@ export type MultiplayerServerMessage =
   | {
       type: "mp_leave";
       id: string;
+      onlineCount: number;
+    }
+  | {
+      type: "mp_sprint";
+      sprint: MultiplayerSharedSprintState | null;
       onlineCount: number;
     };
 

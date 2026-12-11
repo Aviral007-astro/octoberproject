@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BookOpen,
+  Check,
+  Copy,
   Flame,
   Music,
   Pause,
   PenTool,
   Play,
   RotateCcw,
+  Sparkles,
   Users,
   Volume2,
   VolumeX,
@@ -13,11 +17,12 @@ import {
   X,
 } from 'lucide-react';
 import { WritingDocument } from '../types';
+import { IslandSharedSprintState, IslandSprintLocation } from '../utils/islandBridge';
 import { SoundscapeId, ambientAudio } from '../utils/ambientAudio';
 import { WritingMusicPlayer } from './WritingMusicPlayer';
 
 export interface CoWritingSprintSession {
-  location: 'bonfire' | 'cider-mill';
+  location: IslandSprintLocation;
   locationName: string;
   onlineCount: number;
   durationMinutes: number;
@@ -25,16 +30,31 @@ export interface CoWritingSprintSession {
 
 interface CoWritingSprintModalProps {
   session: CoWritingSprintSession | null;
+  sharedSprint?: IslandSharedSprintState | null;
+  currentUserName?: string;
   activeDocument: WritingDocument | null;
   onClose: () => void;
+  onLeaveSprint?: () => void;
+  onJoinSharedSprint?: (location: IslandSprintLocation, durationMinutes: number) => void;
   onOpenEditor: (docId: string) => void;
+  onAppendSprintText?: (docId: string, text: string) => void;
 }
 
 const SOUNDSCAPE_OPTIONS: { id: SoundscapeId; label: string }[] = [
-  { id: 'hearth', label: 'Crackling Hearth' },
-  { id: 'rain', label: 'Autumn Rain' },
-  { id: 'library', label: 'Library Hush' },
-  { id: 'off', label: 'Silence' },
+  { id: 'hearth', label: 'Hearth' },
+  { id: 'rain', label: 'Rain' },
+  { id: 'library', label: 'Library' },
+  { id: 'off', label: 'Quiet' },
+];
+
+const SPARK_OFFSETS = [
+  { x: -72, y: -38, delay: '0ms' },
+  { x: -34, y: -54, delay: '60ms' },
+  { x: 0, y: -62, delay: '110ms' },
+  { x: 38, y: -50, delay: '75ms' },
+  { x: 74, y: -34, delay: '140ms' },
+  { x: -54, y: -18, delay: '95ms' },
+  { x: 56, y: -20, delay: '130ms' },
 ];
 
 function formatTimer(totalSec: number): string {
@@ -44,47 +64,100 @@ function formatTimer(totalSec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function extractFavoriteLine(text: string): string {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+  const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const candidate = sentences[sentences.length - 1] || cleaned;
+  return candidate.slice(0, 180);
+}
+
 export const CoWritingSprintModal: React.FC<CoWritingSprintModalProps> = ({
   session,
+  sharedSprint = null,
+  currentUserName = 'Writer',
   activeDocument,
   onClose,
+  onLeaveSprint,
+  onJoinSharedSprint,
   onOpenEditor,
+  onAppendSprintText,
 }) => {
   const initialSec = (session?.durationMinutes || 25) * 60;
   const [secondsLeft, setSecondsLeft] = useState(initialSec);
   const [running, setRunning] = useState(true);
   const [soundscape, setSoundscape] = useState<SoundscapeId>('off');
   const [showMusicPlayer, setShowMusicPlayer] = useState(false);
-  const [musicLabel, setMusicLabel] = useState('Open Music Player');
+  const [musicLabel, setMusicLabel] = useState('Music');
   const [sprintNote, setSprintNote] = useState('');
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [appendedNotice, setAppendedNotice] = useState(false);
+  const [sharedSummary, setSharedSummary] = useState(false);
+
+  const isSyncedWithServer = Boolean(sharedSprint && sharedSprint.endsAtMs > Date.now());
 
   useEffect(() => {
     if (!session) return;
-    setSecondsLeft(session.durationMinutes * 60);
+    if (sharedSprint && sharedSprint.endsAtMs > Date.now()) {
+      setSecondsLeft(Math.max(0, Math.ceil((sharedSprint.endsAtMs - Date.now()) / 1000)));
+    } else {
+      setSecondsLeft(session.durationMinutes * 60);
+    }
     setRunning(true);
-    setSoundscape(ambientAudio.getMode());
+    setShowCelebration(false);
+    setAppendedNotice(false);
+    setSharedSummary(false);
+    const currentAudio = ambientAudio.getMode();
+    if (currentAudio === 'off') {
+      const preferred: SoundscapeId = session.location === 'library' ? 'library' : 'hearth';
+      setSoundscape(preferred);
+    } else {
+      setSoundscape(currentAudio);
+    }
   }, [session]);
 
   useEffect(() => {
-    if (!session || !running) return;
+    if (!session) return;
+    if (sharedSprint && sharedSprint.endsAtMs > 0) {
+      const syncTick = () => {
+        const rem = Math.max(0, Math.ceil((sharedSprint.endsAtMs - Date.now()) / 1000));
+        setSecondsLeft(rem);
+        if (rem === 0) {
+          setRunning(false);
+          setShowCelebration(true);
+        }
+      };
+      syncTick();
+      const timer = window.setInterval(syncTick, 1000);
+      return () => window.clearInterval(timer);
+    }
+    if (!running) return;
     const timer = window.setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           setRunning(false);
+          setShowCelebration(true);
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [session, running]);
+  }, [session, running, sharedSprint]);
 
   if (!session) return null;
 
-  const isBonfire = session.location === 'bonfire';
-  const totalSec = session.durationMinutes * 60;
+  const effectiveLocation = sharedSprint?.location || session.location;
+  const effectiveLocationName = sharedSprint?.locationName || session.locationName;
+  const effectiveDuration = sharedSprint?.durationMinutes || session.durationMinutes;
+  const isBonfire = effectiveLocation === 'bonfire';
+  const isLibrary = effectiveLocation === 'library';
+  const totalSec = effectiveDuration * 60;
   const elapsedPercent = Math.min(100, Math.round(((totalSec - secondsLeft) / totalSec) * 100));
   const sprintWords = sprintNote.trim() ? sprintNote.trim().split(/\s+/).length : 0;
+  const participants = sharedSprint?.participants || [];
+  const onlineCount = Math.max(session.onlineCount, participants.length || 1);
+  const favoriteLine = extractFavoriteLine(sprintNote);
 
   const handleSelectSoundscape = (nextMode: SoundscapeId) => {
     setSoundscape(nextMode);
@@ -95,182 +168,352 @@ export const CoWritingSprintModal: React.FC<CoWritingSprintModalProps> = ({
     }
   };
 
+  const handleSwitchSpot = (nextLocation: IslandSprintLocation) => {
+    onJoinSharedSprint?.(nextLocation, effectiveDuration);
+  };
+
+  const handleAppendToManuscript = () => {
+    if (!activeDocument || !sprintNote.trim()) return;
+    onAppendSprintText?.(activeDocument.id, sprintNote.trim());
+    setAppendedNotice(true);
+    window.setTimeout(() => setAppendedNotice(false), 2400);
+  };
+
+  const handleCopyShareCard = () => {
+    const shareText = favoriteLine
+      ? `Wrote ${sprintWords} words during a quiet sprint at ${effectiveLocationName} on October Island: “${favoriteLine}”`
+      : `Completed a ${effectiveDuration}-minute writing sprint at ${effectiveLocationName} on October Island (${sprintWords} words).`;
+    void navigator.clipboard?.writeText(shareText);
+    setSharedSummary(true);
+    window.setTimeout(() => setSharedSummary(false), 2400);
+  };
+
+  const handleLeaveAndClose = () => {
+    onLeaveSprint?.();
+    onClose();
+  };
+
+  const LocationIcon = isLibrary ? BookOpen : isBonfire ? Flame : Wheat;
+
   return (
     <div
       role="dialog"
-      aria-modal="true"
-      aria-labelledby="sprint-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4"
+      aria-modal="false"
+      aria-labelledby="sprint-lounge-title"
+      data-sprint-lounge="true"
+      className="fixed inset-x-0 bottom-4 z-50 flex justify-center px-3 sm:px-6 pointer-events-none"
     >
-      <div className="w-full max-w-xl rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4 px-6 py-5 border-b border-[var(--border-hairline)]">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-medium text-[var(--accent-primary)]">
-              {isBonfire ? <Flame className="w-3.5 h-3.5" /> : <Wheat className="w-3.5 h-3.5" />}
-              <span>Live Island Co-Writing Sprint</span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
-                <Users className="w-3 h-3" />
-                {session.onlineCount} {session.onlineCount === 1 ? 'writer' : 'writers'} on the island
-              </span>
-            </div>
-            <h2 id="sprint-modal-title" className="font-editorial text-2xl font-medium tracking-tight">
-              {session.locationName}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close co-writing sprint"
-            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      <div className="pointer-events-auto relative w-full max-w-2xl rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/92 backdrop-blur-md text-[var(--text-primary)] shadow-2xl overflow-hidden">
+        {/* Whisper-thin progress line along top edge */}
+        <div className="h-[2px] w-full bg-[var(--border-hairline)]/40">
+          <div
+            className="h-full bg-[var(--accent-primary)] transition-all duration-300"
+            style={{ width: `${elapsedPercent}%` }}
+          />
         </div>
 
-        {/* Body */}
-        <div className="p-6 space-y-5">
-          {/* Timer + Controls */}
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-xs font-medium text-[var(--text-muted)]">
-                {secondsLeft === 0 ? 'Sprint complete — well written!' : 'Silent Sprint Timer'}
-              </p>
-              <div className="font-mono-nums text-4xl font-medium tracking-tight text-[var(--text-primary)]">
-                {formatTimer(secondsLeft)}
-              </div>
-              <div className="w-48 h-1.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
-                <div
-                  className="h-full bg-[var(--accent-primary)] transition-all duration-300"
-                  style={{ width: `${elapsedPercent}%` }}
-                />
+        {/* Compact Lounge Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-[var(--border-hairline)]/65">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2">
+              <LocationIcon className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
+              <div>
+                <h2
+                  id="sprint-lounge-title"
+                  className="font-editorial text-base font-medium leading-tight text-[var(--text-primary)] truncate"
+                >
+                  {effectiveLocationName}
+                </h2>
+                <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                  <span className="inline-flex items-center gap-1">
+                    <Users className="w-3 h-3 text-[var(--accent-saved)]" />
+                    {onlineCount} {onlineCount === 1 ? 'writer' : 'writers'} seated
+                  </span>
+                  {isSyncedWithServer && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[var(--accent-primary)]">Live sync</span>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            {/* Quick seat switcher: Bonfire / Grand Library */}
+            {onJoinSharedSprint && (
+              <div className="hidden sm:flex items-center gap-2 pl-3 border-l border-[var(--border-hairline)]/65 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchSpot('bonfire')}
+                  className={`transition-colors ${
+                    isBonfire
+                      ? 'text-[var(--accent-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Bonfire
+                </button>
+                <span className="text-[var(--border-hairline)]">/</span>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchSpot('library')}
+                  className={`transition-colors ${
+                    isLibrary
+                      ? 'text-[var(--accent-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Grand Library
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Countdown + Play/Pause + Close */}
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="font-mono-nums text-lg font-medium tracking-tight text-[var(--text-primary)] pr-1">
+              {formatTimer(secondsLeft)}
+            </span>
+
+            {!isSyncedWithServer && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setRunning((r) => !r)}
+                  aria-label={running ? 'Pause sprint timer' : 'Resume sprint timer'}
+                  className="p-1.5 rounded-[5px] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  {running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRunning(false);
+                    setShowCelebration(false);
+                    setSecondsLeft(effectiveDuration * 60);
+                  }}
+                  aria-label="Reset sprint timer"
+                  className="p-1.5 rounded-[5px] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLeaveAndClose}
+              aria-label="Stand up and close lounge"
+              className="p-1.5 rounded-[5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Celebration Spark Burst State OR Translucent Writing Sheet */}
+        {showCelebration ? (
+          <div className="relative px-6 py-7 text-center space-y-4 overflow-hidden">
+            {/* Gentle Warm Spark Burst */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-12 flex justify-center"
+            >
+              {SPARK_OFFSETS.map((spark, i) => (
+                <span
+                  key={i}
+                  style={{
+                    transform: `translate(${spark.x}px, ${spark.y}px)`,
+                    animationDelay: spark.delay,
+                  }}
+                  className="absolute w-1.5 h-1.5 rounded-full bg-[var(--accent-highlight)] opacity-85 animate-ping"
+                />
+              ))}
+            </div>
+
+            <div className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[var(--accent-highlight)]/15 text-[var(--accent-highlight)]">
+              <Sparkles className="w-4 h-4" />
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="font-editorial text-2xl font-medium text-[var(--text-primary)]">
+                Well written, {currentUserName}.
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)] font-mono-nums">
+                {sprintWords} {sprintWords === 1 ? 'word' : 'words'} written at {effectiveLocationName}
+              </p>
+            </div>
+
+            {favoriteLine && (
+              <blockquote className="max-w-lg mx-auto px-4 py-2.5 border-l-2 border-[var(--accent-primary)] bg-[var(--bg-canvas)]/70 rounded-r-[4px] font-manuscript italic text-sm text-[var(--text-secondary)] text-left">
+                “{favoriteLine}”
+              </blockquote>
+            )}
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              {activeDocument && sprintNote.trim() && onAppendSprintText && (
+                <button
+                  type="button"
+                  onClick={handleAppendToManuscript}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-92 transition-opacity"
+                >
+                  {appendedNotice ? <Check className="w-3.5 h-3.5" /> : <PenTool className="w-3.5 h-3.5" />}
+                  <span>
+                    {appendedNotice
+                      ? 'Appended to manuscript'
+                      : `Append to “${activeDocument.title.slice(0, 22)}”`}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setRunning((r) => !r)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-sm font-medium hover:opacity-90 transition-opacity"
+                onClick={handleCopyShareCard}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
               >
-                {running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                <span>{running ? 'Pause' : 'Resume'}</span>
+                {sharedSummary ? <Check className="w-3.5 h-3.5 text-[var(--accent-sage)]" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{sharedSummary ? 'Copied session note' : 'Share favorite line'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  setRunning(false);
-                  setSecondsLeft(session.durationMinutes * 60);
+                  setShowCelebration(false);
+                  setSecondsLeft(effectiveDuration * 60);
+                  setRunning(true);
                 }}
-                title="Reset timer"
-                aria-label="Reset sprint timer"
-                className="p-2 rounded-xl border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-1"
               >
-                <RotateCcw className="w-4 h-4" />
+                Write another 25m
               </button>
             </div>
           </div>
-
-          {/* Ambient Soundscape + Writing Music Player */}
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
-                {soundscape === 'off' ? (
-                  <VolumeX className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-                )}
-                <span>Island Atmosphere Soundscape</span>
+        ) : (
+          <>
+            {/* Seated Writers & Ambient Soundscape Strip */}
+            <div className="px-4 sm:px-5 py-2 border-b border-[var(--border-hairline)]/45 bg-[var(--bg-canvas)]/55 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2.5 text-[var(--text-muted)]">
+                {(participants.length > 0
+                  ? participants
+                  : [{ id: 'local', name: currentUserName, color: '#C25224', seatIndex: 0 }]
+                )
+                  .slice(0, 5)
+                  .map((p) => (
+                    <span key={p.id} className="inline-flex items-center gap-1.5">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: p.color || '#C25224' }}
+                      />
+                      <span className="text-[var(--text-secondary)]">{p.name}</span>
+                    </span>
+                  ))}
               </div>
-              <button
-                type="button"
-                onClick={() => setShowMusicPlayer((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
-              >
-                <Music className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-                <span>{musicLabel}</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {SOUNDSCAPE_OPTIONS.map((opt) => {
-                const active = soundscape === opt.id;
-                return (
+
+              <div className="flex items-center gap-1.5">
+                {soundscape === 'off' ? (
+                  <VolumeX className="w-3 h-3 text-[var(--text-muted)]" />
+                ) : (
+                  <Volume2 className="w-3 h-3 text-[var(--accent-primary)]" />
+                )}
+                {SOUNDSCAPE_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => handleSelectSoundscape(opt.id)}
-                    className={`px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
-                      active
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
-                        : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    className={`px-1.5 py-0.5 rounded-[4px] transition-colors ${
+                      soundscape === opt.id
+                        ? 'text-[var(--accent-primary)] font-medium bg-[var(--accent-primary)]/10'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {opt.label}
                   </button>
-                );
-              })}
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setShowMusicPlayer((v) => !v)}
+                  className="inline-flex items-center gap-1 pl-1.5 ml-1 border-l border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <Music className="w-3 h-3 text-[var(--accent-primary)]" />
+                  <span className="hidden sm:inline">{musicLabel}</span>
+                </button>
+              </div>
             </div>
-          </div>
 
-          {/* Quick Sprint Scratchpad */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-              <label htmlFor="sprint-scratchpad" className="font-medium text-[var(--text-secondary)]">
-                Quick Sprint Scratchpad
-              </label>
-              <span className="font-mono-nums">{sprintWords} words</span>
+            {/* Translucent Paper Writing Sheet */}
+            <div className="px-4 sm:px-5 pt-3 pb-2">
+              <textarea
+                id="sprint-scratchpad"
+                aria-label="Co-writing lounge writing sheet"
+                rows={4}
+                value={sprintNote}
+                onChange={(e) => setSprintNote(e.target.value)}
+                placeholder={
+                  isLibrary
+                    ? 'Quiet pages turn under the Grand Library lanterns… write freely for 25 minutes.'
+                    : isBonfire
+                      ? 'Embers rise above the Bonfire Ring… let the next paragraph flow.'
+                      : 'The cider mill sails turn slowly… jot your scene here.'
+                }
+                className="w-full resize-none bg-transparent text-[16px] leading-[1.7] font-manuscript text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/75 focus:outline-none"
+              />
             </div>
-            <textarea
-              id="sprint-scratchpad"
-              rows={3}
-              value={sprintNote}
-              onChange={(e) => setSprintNote(e.target.value)}
-              placeholder={
-                isBonfire
-                  ? 'Write by the crackling autumn fire…'
-                  : 'Jot a scene while the cider mill sails turn…'
-              }
-              className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm font-manuscript text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
-            />
-          </div>
-        </div>
 
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)]/60 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-[var(--text-muted)]">
-            Hitting your daily word goal lights your Writer&apos;s Lantern on October Island.
-          </span>
-          <div className="flex items-center gap-2">
-            {activeDocument && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenEditor(activeDocument.id);
-                  onClose();
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90 transition-opacity"
-              >
-                <PenTool className="w-3.5 h-3.5" />
-                <span>Write in “{activeDocument.title.slice(0, 26)}”</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-2 rounded-xl border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            >
-              Done
-            </button>
-          </div>
-        </div>
+            {/* Compact Footer */}
+            <div className="px-4 sm:px-5 py-2.5 border-t border-[var(--border-hairline)]/55 bg-[var(--bg-canvas)]/55 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-3 text-[var(--text-muted)]">
+                <span className="font-mono-nums text-[var(--text-primary)] font-medium">
+                  {sprintWords} {sprintWords === 1 ? 'word' : 'words'}
+                </span>
+                {activeDocument && sprintNote.trim() && onAppendSprintText && (
+                  <button
+                    type="button"
+                    onClick={handleAppendToManuscript}
+                    className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline font-medium"
+                  >
+                    {appendedNotice ? <Check className="w-3 h-3" /> : <PenTool className="w-3 h-3" />}
+                    <span>
+                      {appendedNotice
+                        ? 'Appended!'
+                        : `Append to “${activeDocument.title.slice(0, 18)}”`}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3">
+                {activeDocument && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenEditor(activeDocument.id);
+                      onClose();
+                    }}
+                    className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                  >
+                    Open full desk
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRunning(false);
+                    setShowCelebration(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-92 transition-opacity"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Finish &amp; Share</span>
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
       <WritingMusicPlayer
         isOpen={showMusicPlayer}
         onClose={() => setShowMusicPlayer(false)}
         onPlayingStateChange={(active, label) => {
-          setMusicLabel(active ? label : 'Open Music Player');
+          setMusicLabel(active ? label.slice(0, 16) : 'Music');
         }}
       />
     </div>

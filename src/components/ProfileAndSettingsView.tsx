@@ -32,8 +32,11 @@ import { inferFontFormat, sanitizeFontFamilyName } from '../utils/fontAndDiction
 import { CURRENT_TERMS_VERSION, INDIAN_HELPLINES } from '../utils/safetyModeration';
 import { SketchFlutteringNotes } from './HandIllustrations';
 import { LegalModalTab } from './LegalSafetyModal';
-import { NeocitiesCornerStudio } from './NeocitiesCornerStudio';
 import { PWAInstallButton } from './PWAControls';
+
+const NeocitiesCornerStudio = React.lazy(() =>
+  import('./NeocitiesCornerStudio').then((m) => ({ default: m.NeocitiesCornerStudio }))
+);
 
 interface ProfileViewProps {
   profile: UserProfile;
@@ -50,13 +53,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenFlipbook,
   onOpenLegal,
 }) => (
-  <NeocitiesCornerStudio
-    profile={profile}
-    documents={documents}
-    onSaveProfile={onSaveProfile}
-    onOpenFlipbook={onOpenFlipbook}
-    onOpenLegal={onOpenLegal}
-  />
+  <React.Suspense
+    fallback={
+      <div className="flex-1 h-full flex items-center justify-center text-xs text-[var(--text-muted)]">
+        Opening Author Corner…
+      </div>
+    }
+  >
+    <NeocitiesCornerStudio
+      profile={profile}
+      documents={documents}
+      onSaveProfile={onSaveProfile}
+      onOpenFlipbook={onOpenFlipbook}
+      onOpenLegal={onOpenLegal}
+    />
+  </React.Suspense>
 );
 
 interface SettingsViewProps {

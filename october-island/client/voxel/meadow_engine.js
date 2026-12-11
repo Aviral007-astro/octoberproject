@@ -5443,7 +5443,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
 
     return {
-      mode,
+      mode: sprintGathered ? "walk" : mode,
       x: fp.x,
       y: getWalkSurfaceHeight(fp.x, fp.z, fp.feetY),
       z: fp.z,
@@ -5451,7 +5451,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       pitch: 0,
       vx: 0,
       vz: 0,
-      anim: waveTimer > 0 ? "wave" : "idle",
+      anim: sprintGathered ? "sit" : waveTimer > 0 ? "wave" : "idle",
       ride: null,
       seat: 0,
       room: null,
@@ -6890,16 +6890,149 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
-          window.setTimeout(() => animate(performance.now()), 80);
+          window.setTimeout(() => {
+            rafScheduled = true;
+            animate(performance.now());
+          }, 80);
         }
       };
       window.setTimeout(poll, 5);
       return;
     }
+    rafScheduled = true;
     requestAnimationFrame(animate);
   }
 
+  let externalPaused = false;
+  let rafScheduled = false;
+  let sprintGathered = false;
+  let sprintLanternGroup = null;
+
+  function setPaused(paused) {
+    const next = Boolean(paused);
+    if (next === externalPaused) return;
+    externalPaused = next;
+    if (!externalPaused) {
+      handleResize();
+      lastNow = performance.now();
+      if (!rafScheduled) {
+        rafScheduled = true;
+        requestAnimationFrame(animate);
+      }
+    }
+  }
+
+  function ensureSprintLanternGroup() {
+    if (sprintLanternGroup) return sprintLanternGroup;
+    const g = new THREE.Group();
+    g.name = "sprint-writer-lantern";
+    const pageMat = new THREE.MeshLambertMaterial({
+      color: 0xfff8eb,
+      emissive: 0xffd28a,
+      emissiveIntensity: 0.45,
+    });
+    const coverMat = new THREE.MeshLambertMaterial({ color: 0x7a3418 });
+    const leftPage = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.44), pageMat);
+    leftPage.position.set(-0.17, 0.56, 0);
+    leftPage.rotation.z = 0.14;
+    const rightPage = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.44), pageMat);
+    rightPage.position.set(0.17, 0.56, 0);
+    rightPage.rotation.z = -0.14;
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.03, 0.48), coverMat);
+    cover.position.set(0, 0.52, 0);
+    const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffc66b });
+    const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.2), lanternMat);
+    lantern.position.set(0.46, 0.64, 0.08);
+    const lanternCap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 0.06, 0.26),
+      new THREE.MeshLambertMaterial({ color: 0x3a261c }),
+    );
+    lanternCap.position.set(0.46, 0.8, 0.08);
+    const glow = new THREE.PointLight(0xffb454, 1.4, 7.5);
+    glow.position.set(0.46, 0.9, 0.08);
+    g.add(cover, leftPage, rightPage, lantern, lanternCap, glow);
+    g.visible = false;
+    scene.add(g);
+    sprintLanternGroup = g;
+    return g;
+  }
+
+  function gatherAtSprintLandmark(location = "bonfire", seatIndex = 0, totalSeats = 8) {
+    const isMill = location === "cider-mill";
+    const isLibrary = location === "library";
+    const creationId = isMill
+      ? "oct-cider-mill"
+      : isLibrary
+        ? "oct-hogwarts-library"
+        : "oct-bonfire-ring";
+    const ent = creationEntities.get(creationId);
+    const centerX = ent ? ent.x : isMill ? -38 : isLibrary ? 0 : 13.2;
+    const centerZ = ent ? ent.z : isMill ? -2 : isLibrary ? 2 : 9.8;
+    const safeTotal = Math.max(1, Math.min(16, Math.round(totalSeats || 8)));
+    const safeIdx = ((Math.trunc(seatIndex || 0) % safeTotal) + safeTotal) % safeTotal;
+
+    let sx;
+    let sz;
+    let facingYaw;
+    if (isLibrary) {
+      // Seat writers along a warm semi-circle on the Grand Library cobblestone forecourt facing the entrance arch
+      const spread = safeTotal <= 1 ? 0 : (safeIdx / (safeTotal - 1) - 0.5) * 1.4;
+      const radius = 12.2;
+      sx = centerX + Math.sin(spread) * radius;
+      sz = centerZ + Math.cos(spread) * radius;
+      facingYaw = Math.atan2(centerX - sx, centerZ - sz);
+    } else {
+      const radius = isMill ? 5.6 : 3.8;
+      const angle = (safeIdx / safeTotal) * Math.PI * 2 + 0.35;
+      sx = centerX + Math.sin(angle) * radius;
+      sz = centerZ + Math.cos(angle) * radius;
+      facingYaw = Math.atan2(centerX - sx, centerZ - sz);
+    }
+
+    if (interiorSystem.isInside()) {
+      interiorSystem.exit();
+    }
+    sprintGathered = true;
+    fp.x = sx;
+    fp.z = sz;
+    const gY = getWalkSurfaceHeight(sx, sz, fp.feetY);
+    fp.walkSurfaceY = gY;
+    fp.feetY = gY;
+    fp.y = gY + FP_EYE_HEIGHT;
+    fp.yaw = fp.goalYaw = facingYaw;
+    fp.pitch = fp.goalPitch = -0.04;
+    fp.vx = 0;
+    fp.vz = 0;
+    fp.horizSpeed = 0;
+
+    const lantern = ensureSprintLanternGroup();
+    lantern.position.set(
+      sx + Math.sin(facingYaw) * 0.9,
+      gY,
+      sz + Math.cos(facingYaw) * 0.9,
+    );
+    lantern.rotation.y = facingYaw;
+    lantern.visible = true;
+
+    if (!fp.active) {
+      focusOn(isLibrary ? sx : centerX, isLibrary ? sz - 3.5 : centerZ, Math.max(1.85, cam.goalZoom));
+    }
+    return { x: sx, z: sz, yaw: facingYaw };
+  }
+
+  function leaveSprintLandmark() {
+    sprintGathered = false;
+    if (sprintLanternGroup) {
+      sprintLanternGroup.visible = false;
+    }
+  }
+
   function animate(now) {
+    rafScheduled = false;
+    if (!ogMode && externalPaused) {
+      lastNow = now;
+      return;
+    }
     if (!ogMode && document.visibilityState === "hidden") {
       lastNow = now;
       scheduleNextFrame(false);
@@ -7900,6 +8033,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     getAtmosphereMode: () => atmosphereMode,
     setWriterLanternLit,
     setStoryCottages,
+    setPaused,
+    isPaused: () => externalPaused,
+    gatherAtSprintLandmark,
+    leaveSprintLandmark,
     isPointerActive: () =>
       Boolean(pointerGesture) ||
       Boolean(fpTouchLook) ||

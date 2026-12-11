@@ -37,10 +37,13 @@ import {
 import { buildDefaultCharacterSheet } from '../utils/characterSheetTemplates';
 import { sanitizeMediaUrl } from '../utils/notebookCustomizer';
 import { CardSketchCanvas } from './CardSketchCanvas';
-import { CharacterSheetBuilder } from './CharacterSheetBuilder';
 import { SketchOpenNotebook } from './HandIllustrations';
 import { StoryCardRenderer } from './StoryCardRenderer';
 import { resolveWikiCategory } from './WikiReferencePane';
+
+const CharacterSheetBuilder = React.lazy(() =>
+  import('./CharacterSheetBuilder').then((m) => ({ default: m.CharacterSheetBuilder }))
+);
 
 interface CardsViewProps {
   cards: StoryCard[];
@@ -808,15 +811,23 @@ export const CardsView: React.FC<CardsViewProps> = ({
 
   if (activeCharacterCard && !showStudio) {
     return (
-      <CharacterSheetBuilder
-        card={activeCharacterCard}
-        allCharacterCards={characterCards}
-        onUpdateCard={onUpdateCard}
-        onSelectCharacter={(id) => setActiveCharacterSheetId(id)}
-        onCreateNewCharacter={handleCreateAndOpenCharacterSheet}
-        onOpenCardStudio={(c) => openEditStudio(c)}
-        onClose={() => setActiveCharacterSheetId(null)}
-      />
+      <React.Suspense
+        fallback={
+          <div className="flex-1 h-full flex items-center justify-center text-xs text-[var(--text-muted)]">
+            Opening Character Sheet…
+          </div>
+        }
+      >
+        <CharacterSheetBuilder
+          card={activeCharacterCard}
+          allCharacterCards={characterCards}
+          onUpdateCard={onUpdateCard}
+          onSelectCharacter={(id) => setActiveCharacterSheetId(id)}
+          onCreateNewCharacter={handleCreateAndOpenCharacterSheet}
+          onOpenCardStudio={(c) => openEditStudio(c)}
+          onClose={() => setActiveCharacterSheetId(null)}
+        />
+      </React.Suspense>
     );
   }
 

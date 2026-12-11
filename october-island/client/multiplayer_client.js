@@ -182,6 +182,7 @@ export function createMultiplayerClient(options = {}) {
     onPeerEmote,
     onPeerLeave,
     onOnlineCountChange,
+    onSprintState,
   } = options;
 
   let ws = null;
@@ -370,6 +371,43 @@ export function createMultiplayerClient(options = {}) {
 
   function forcePoseSync() {
     return syncPoseTick(true);
+  }
+
+  function joinSprint(opts = {}) {
+    if (!multiplayerEnabled) return false;
+    const profile = resolveCurrentProfile();
+    const payload = {
+      t: "sprint_join",
+      location:
+        opts.location === "cider-mill"
+          ? "cider-mill"
+          : opts.location === "library"
+            ? "library"
+            : "bonfire",
+      durationMinutes:
+        typeof opts.durationMinutes === "number" && Number.isFinite(opts.durationMinutes)
+          ? Math.max(5, Math.min(90, Math.round(opts.durationMinutes)))
+          : 25,
+      name: typeof opts.name === "string" && opts.name.trim() ? opts.name.trim().slice(0, 16) : profile.name,
+      color:
+        typeof opts.color === "string" && opts.color.trim()
+          ? opts.color.trim().slice(0, 24)
+          : profile.appearance?.topColor || "#C25224",
+    };
+    const ok = safeSendJson(payload);
+    if (ok && httpModeActive) {
+      void pumpHttpSync();
+    }
+    return ok;
+  }
+
+  function leaveSprint() {
+    if (!multiplayerEnabled) return false;
+    const ok = safeSendJson({ t: "sprint_leave" });
+    if (ok && httpModeActive) {
+      void pumpHttpSync();
+    }
+    return ok;
   }
 
   function clearSocketTimers() {
@@ -583,6 +621,9 @@ export function createMultiplayerClient(options = {}) {
           onOnlineCountChange?.(onlineCount);
         }
         onWelcome?.(msg);
+        if ("sprint" in msg) {
+          onSprintState?.(msg.sprint ?? null, onlineCount, selfId);
+        }
         break;
       }
       case "mp_join": {
@@ -619,6 +660,13 @@ export function createMultiplayerClient(options = {}) {
         if (msg.id && msg.id !== selfId) {
           onPeerLeave?.(msg.id, msg);
         }
+        break;
+      }
+      case "mp_sprint": {
+        if (typeof msg.onlineCount === "number") {
+          setOnlineCount(msg.onlineCount);
+        }
+        onSprintState?.(msg.sprint ?? null, onlineCount, selfId);
         break;
       }
       default:
@@ -853,6 +901,8 @@ export function createMultiplayerClient(options = {}) {
     sendProfile,
     sendEmote,
     forcePoseSync,
+    joinSprint,
+    leaveSprint,
     getSelfId: () => selfId,
     getOnlineCount: () => onlineCount,
     getTransport: () => (isWsOpen() ? "ws" : httpModeActive ? "http" : "connecting"),

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -41,6 +41,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Plus,
+  Printer,
   Quote,
   Redo2,
   Scissors,
@@ -87,7 +88,11 @@ import {
 } from '../types';
 import { analyzeTextWithDictionary } from '../utils/fontAndDictionary';
 import { escapeHtmlText, sanitizeRichHtml, sanitizeSvgMarkup } from '../utils/htmlSanitizer';
-import { exportDocumentAsDocx, exportDocumentAsEpub } from '../utils/importExportEngine';
+import {
+  exportDocumentAsDocx,
+  exportDocumentAsEpub,
+  exportDocumentAsPrintPdf,
+} from '../utils/importExportEngine';
 import { clampInviteExpiryDays, generateSecureInviteCode } from '../utils/manuscriptSyncEngine';
 import { DEFAULT_CUSTOMIZATION } from '../utils/notebookCustomizer';
 import {
@@ -100,7 +105,6 @@ import {
   getWritingRoomTextureStyle,
 } from '../utils/manuscriptUtils';
 import { BetaFeedbackPane } from './BetaFeedbackPane';
-import { BookCoverStudioModal } from './BookCoverStudioModal';
 import { DraftCompareWorkbench, appendParagraphHtml } from './DraftCompareWorkbench';
 import { HardcoverBook } from './HardcoverBook';
 import {
@@ -110,12 +114,20 @@ import {
   SketchWaxLetter,
 } from './HandIllustrations';
 import { extractMentionQuery, filterMentionCards } from '../utils/islandBridge';
-import { StickerStudioModal } from './StickerStudioModal';
 import { StoryBibleDrawer, StoryBibleTab } from './StoryBibleDrawer';
 import { TimelineView } from './TimelineView';
 import { WikiReferencePane } from './WikiReferencePane';
 import { WritingMusicPlayer } from './WritingMusicPlayer';
-import { WritingRoomModal } from './WritingRoomModal';
+
+const BookCoverStudioModal = lazy(() =>
+  import('./BookCoverStudioModal').then((m) => ({ default: m.BookCoverStudioModal }))
+);
+const StickerStudioModal = lazy(() =>
+  import('./StickerStudioModal').then((m) => ({ default: m.StickerStudioModal }))
+);
+const WritingRoomModal = lazy(() =>
+  import('./WritingRoomModal').then((m) => ({ default: m.WritingRoomModal }))
+);
 
 type RightTool =
   | 'menu'
@@ -282,7 +294,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   const [editorToast, setEditorToast] = useState<string | null>(null);
 
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
-  const [leftOpen, setLeftOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
   const [quietMode, setQuietMode] = useState(false);
   const [rightTool, setRightTool] = useState<RightTool>('menu');
@@ -677,28 +689,68 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     window.addEventListener('pointerup', onUp);
   };
 
+  const editorSurfaceWrapRef = useRef<HTMLDivElement | null>(null);
+  const [mentionCaretPos, setMentionCaretPos] = useState<{ top: number; left: number } | null>(null);
+  const [mentionActiveIdx, setMentionActiveIdx] = useState(0);
+
   const mentionMatches = useMemo(
     () => (mentionQuery !== null ? filterMentionCards(cards, mentionQuery) : []),
     [cards, mentionQuery]
   );
 
+  useEffect(() => {
+    setMentionActiveIdx(0);
+  }, [mentionQuery, mentionMatches.length]);
+
+  const measureCaretPosition = (): { top: number; left: number } | null => {
+    const sel = window.getSelection();
+    const wrap = editorSurfaceWrapRef.current;
+    if (!sel || sel.rangeCount === 0 || !wrap) return null;
+    const range = sel.getRangeAt(0).cloneRange();
+    range.collapse(true);
+    let rect = range.getBoundingClientRect();
+    if ((!rect || (rect.width === 0 && rect.height === 0 && rect.top === 0 && rect.left === 0)) && range.getClientRects().length > 0) {
+      rect = range.getClientRects()[0];
+    }
+    const wrapRect = wrap.getBoundingClientRect();
+    if (!rect || (rect.top === 0 && rect.left === 0)) {
+      return { top: 44, left: 0 };
+    }
+    const rawTop = rect.bottom - wrapRect.top + 8;
+    const rawLeft = rect.left - wrapRect.left;
+    const maxLeft = Math.max(0, wrapRect.width - 280);
+    return {
+      top: Math.max(8, Math.round(rawTop)),
+      left: Math.max(0, Math.min(Math.round(rawLeft), Math.round(maxLeft))),
+    };
+  };
+
   const detectCaretMention = () => {
     const sel = window.getSelection();
     if (!sel || !sel.isCollapsed || !editorRef.current) {
       setMentionQuery(null);
+      setMentionCaretPos(null);
       return;
     }
     const anchor = sel.anchorNode;
     if (!anchor || !editorRef.current.contains(anchor)) {
       setMentionQuery(null);
+      setMentionCaretPos(null);
       return;
     }
     if (anchor.nodeType === Node.TEXT_NODE) {
       const beforeCaret = (anchor.textContent || '').slice(0, sel.anchorOffset);
       const found = extractMentionQuery(beforeCaret);
-      setMentionQuery(found ? found.query : null);
+      if (found) {
+        setMentionQuery(found.query);
+        setMentionCaretPos(measureCaretPosition());
+      } else {
+        setMentionQuery(null);
+        setMentionCaretPos(null);
+      }
     } else {
       setMentionQuery(null);
+      setMentionCaretPos(null);
     }
   };
 
@@ -728,7 +780,34 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       `<span class="october-mention-token" data-card-id="${safeId}" title="Story Bible · ${safeKind}">@${safeTitle}</span>&nbsp;`
     );
     setMentionQuery(null);
+    setMentionCaretPos(null);
     handleContentInput();
+  };
+
+  const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (mentionQuery !== null && mentionMatches.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setMentionActiveIdx((i) => (i + 1) % mentionMatches.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setMentionActiveIdx((i) => (i - 1 + mentionMatches.length) % mentionMatches.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        const chosen = mentionMatches[mentionActiveIdx] || mentionMatches[0];
+        if (chosen) handleInsertMentionCard(chosen, true);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMentionQuery(null);
+        setMentionCaretPos(null);
+      }
+    }
   };
 
   const handleEditorClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1384,19 +1463,31 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
       {/* CENTER WRITING CANVAS */}
       <div className="flex-1 h-full flex flex-col min-w-0 relative">
-        {/* Top Editor Header (Quiet Borderless Ellipsus Edge) */}
-        <header className="px-5 py-2.5 border-b border-[var(--border-hairline)]/35 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
+        {/* Top Editor Header (Whisper-Quiet Chrome, Brightens on Hover) */}
+        <header className="px-5 py-2.5 border-b border-[var(--border-hairline)]/30 flex items-center justify-between gap-3 shrink-0 opacity-50 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+          <div className="flex items-center gap-1.5 min-w-0">
             {(!leftOpen || quietMode) && (
-              <button
-                onClick={() => {
-                  setQuietMode(false);
-                  setLeftOpen(true);
-                }}
-                className="px-2.5 py-1.5 rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 whitespace-nowrap"
-              >
-                ← Notebook
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={onBackToNotebook}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[5px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 whitespace-nowrap"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Desk</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuietMode(false);
+                    setLeftOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[5px] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 whitespace-nowrap"
+                >
+                  <ListTree className="w-3.5 h-3.5" />
+                  <span>Chapters</span>
+                </button>
+              </>
             )}
 
             {/* Mood Selector */}
@@ -2118,44 +2209,6 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 />
                 <SketchDivider className="w-28 h-4 text-[var(--ink-warm)] opacity-55 mb-5" />
 
-                {/* @character / @location Autocomplete & Quick-Peek Card */}
-                {mentionQuery !== null && mentionMatches.length > 0 && (
-                  <div
-                    role="listbox"
-                    aria-label="Story Bible mention suggestions"
-                    className="mb-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-lg p-1.5 max-w-sm"
-                  >
-                    <div className="px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
-                      Insert @mention from Story Bible
-                    </div>
-                    {mentionMatches.map((card) => (
-                      <button
-                        key={card.id}
-                        type="button"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          handleInsertMentionCard(card, true);
-                        }}
-                        className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <span className="text-xs font-medium text-[var(--text-primary)] truncate block">
-                            @{card.title}
-                          </span>
-                          {card.subtitle && (
-                            <span className="text-[11px] text-[var(--text-muted)] truncate block">
-                              {card.subtitle}
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[10px] uppercase tracking-wider text-[var(--accent-primary)] shrink-0">
-                          {card.cardType || 'entry'}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
                 {quickPeekCard && (
                   <div className="mb-4 rounded-xl border border-[var(--accent-primary)]/35 bg-[var(--bg-surface)] p-4 shadow-md flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
@@ -2201,33 +2254,90 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   </div>
                 )}
 
-                {/* Main Rich Writing Area */}
-                <div
-                  ref={editorRef}
-                  contentEditable={!betaPreviewMode}
-                  suppressContentEditableWarning
-                  onInput={handleContentInput}
-                  onClick={handleEditorClick}
-                  onMouseUp={handleEditorMouseUp}
-                  style={{
-                    fontSize: `${writingRoom.fontSizePx}px`,
-                    lineHeight: writingRoom.lineHeight,
-                    fontFamily: activeCustomFont
-                      ? `'${activeCustomFont.familyName}', var(--font-editorial)`
-                      : undefined,
-                    caretColor:
-                      writingRoom.cursorStyle === 'ink-bar' || writingRoom.cursorStyle === 'block'
-                        ? roomLighting.accent || '#E5A93B'
+                {/* Main Rich Writing Area + Floating Cursor @mention Popover */}
+                <div ref={editorSurfaceWrapRef} className="relative">
+                  {mentionQuery !== null && mentionMatches.length > 0 && (
+                    <div
+                      role="listbox"
+                      aria-label="Story Bible mention suggestions"
+                      data-mention-popover="true"
+                      style={
+                        mentionCaretPos
+                          ? { top: `${mentionCaretPos.top}px`, left: `${mentionCaretPos.left}px` }
+                          : { top: '36px', left: '0px' }
+                      }
+                      className="absolute z-40 w-72 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl p-1.5 backdrop-blur-md"
+                    >
+                      <div className="px-2.5 py-1 flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
+                        <span>Story Bible @mention</span>
+                        <span className="font-mono-nums text-[10px]">↑↓ · Enter</span>
+                      </div>
+                      {mentionMatches.map((card, idx) => {
+                        const isSelected = idx === mentionActiveIdx;
+                        return (
+                          <button
+                            key={card.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onMouseEnter={() => setMentionActiveIdx(idx)}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              handleInsertMentionCard(card, true);
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-colors flex items-center justify-between gap-2 ${
+                              isSelected
+                                ? 'bg-[var(--accent-primary)]/14 text-[var(--text-primary)]'
+                                : 'hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <span className="text-xs font-medium text-[var(--text-primary)] truncate block">
+                                @{card.title}
+                              </span>
+                              {card.subtitle && (
+                                <span className="text-[11px] text-[var(--text-muted)] truncate block">
+                                  {card.subtitle}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10px] uppercase tracking-wider text-[var(--accent-primary)] shrink-0">
+                              {card.cardType || 'entry'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div
+                    ref={editorRef}
+                    contentEditable={!betaPreviewMode}
+                    suppressContentEditableWarning
+                    onInput={handleContentInput}
+                    onKeyDown={handleEditorKeyDown}
+                    onClick={handleEditorClick}
+                    onMouseUp={handleEditorMouseUp}
+                    style={{
+                      fontSize: `${writingRoom.fontSizePx}px`,
+                      lineHeight: writingRoom.lineHeight,
+                      fontFamily: activeCustomFont
+                        ? `'${activeCustomFont.familyName}', var(--font-editorial)`
                         : undefined,
-                  }}
-                  className={`october-editor min-h-[420px] ${typoClass} ${
-                    docItem.mood === 'diary'
-                      ? 'mood-diary-paper'
-                      : docItem.mood === 'novel'
-                      ? 'mood-novel-prose'
-                      : ''
-                  }`}
-                />
+                      caretColor:
+                        writingRoom.cursorStyle === 'ink-bar' || writingRoom.cursorStyle === 'block'
+                          ? roomLighting.accent || '#E5A93B'
+                          : undefined,
+                    }}
+                    className={`october-editor min-h-[420px] ${typoClass} ${
+                      docItem.mood === 'diary'
+                        ? 'mood-diary-paper'
+                        : docItem.mood === 'novel'
+                        ? 'mood-novel-prose'
+                        : ''
+                    }`}
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -2536,65 +2646,118 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           )}
         </div>
 
-        {/* Highlight Selection Floating Action Bar: Comment · Suggest Edit · Save Cutting */}
+        {/* Medium / Notion-Style Floating Formatting & Margin Bubble Bar */}
         {selectionRect && (
           <div
+            data-editor-bubble-bar="true"
             style={{ top: selectionRect.top, left: selectionRect.left }}
-            className="fixed z-40 flex items-center gap-1 p-1 rounded-lg bg-[var(--bg-elevated)] border border-[var(--accent-primary)]/75 shadow-xl text-xs font-medium"
+            className="fixed z-40 flex items-center gap-0.5 p-1 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-2xl text-xs font-medium"
           >
             <button
               type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execFormat('bold');
+              }}
+              aria-label="Bold"
+              title="Bold"
+              className="p-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+            >
+              <Bold className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execFormat('italic');
+              }}
+              aria-label="Italic"
+              title="Italic"
+              className="p-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+            >
+              <Italic className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execFormat('formatBlock', 'h2');
+              }}
+              aria-label="Heading"
+              title="Heading"
+              className="px-1.5 py-1 rounded-[4px] text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+            >
+              H2
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                execFormat('formatBlock', 'blockquote');
+              }}
+              aria-label="Quote"
+              title="Blockquote"
+              className="p-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+            >
+              <Quote className="w-3.5 h-3.5" />
+            </button>
+
+            <span className="w-px h-4 bg-[var(--border-hairline)] mx-1" aria-hidden="true" />
+
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={handleStartCommentFromSelection}
-              className="flex items-center gap-1 px-2.5 py-1 rounded text-[var(--text-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap"
+              className="flex items-center gap-1 px-2 py-1 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap"
             >
               <MessageSquare className="w-3.5 h-3.5" />
               <span>Comment</span>
             </button>
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 setQuietMode(false);
                 setSplitMode('feedback');
                 setSelectionRect(null);
               }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors whitespace-nowrap"
+              className="flex items-center gap-1 px-2 py-1 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
             >
               <GitBranch className="w-3.5 h-3.5" />
-              <span>Suggest Edit</span>
+              <span>Suggest</span>
             </button>
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 handleSaveCutting(selectionQuote, 'Saved from editor selection');
                 setSelectionRect(null);
               }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded text-[var(--ink-warm)] hover:bg-[var(--bg-surface)] transition-colors whitespace-nowrap"
+              className="flex items-center gap-1 px-2 py-1 rounded-[4px] text-[var(--ink-warm)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
             >
               <Scissors className="w-3.5 h-3.5" />
-              <span>Keep Cutting</span>
+              <span>Cut</span>
             </button>
           </div>
         )}
 
         {/* Quiet Toast Notification */}
         {editorToast && (
-          <div className="absolute bottom-16 right-5 z-50 px-3.5 py-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium shadow-xl flex items-center gap-2 pointer-events-none">
+          <div className="absolute bottom-16 right-5 z-50 px-3.5 py-2 rounded-[6px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium shadow-xl flex items-center gap-2 pointer-events-none">
             <Check className="w-3.5 h-3.5" />
             <span>{editorToast}</span>
           </div>
         )}
 
-        {/* Customizable Formatting Bar (Bottom Dock / Top Strip / Minimal) */}
+        {/* Customizable Formatting Bar (Whisper-Quiet on Idle, Full Clarity on Hover) */}
         <div
           className={
             customization.toolbarDock === 'top'
-              ? 'order-first mx-auto mt-2 mb-1 z-30 max-w-[95%] overflow-x-auto'
-              : `absolute bottom-4 left-1/2 -translate-x-1/2 z-30 max-w-[95%] overflow-x-auto transition-opacity ${
-                  customization.toolbarDock === 'minimal' ? 'opacity-45 hover:opacity-100 focus-within:opacity-100' : ''
-                }`
+              ? 'order-first mx-auto mt-2 mb-1 z-30 max-w-[95%] overflow-x-auto opacity-55 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200'
+              : 'absolute bottom-4 left-1/2 -translate-x-1/2 z-30 max-w-[95%] overflow-x-auto opacity-45 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200'
           }
         >
-          <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[var(--border-hairline)]/65 bg-[var(--bg-surface)]/85 backdrop-blur-md shadow-xl">
+          <div className="flex items-center gap-1 px-3 py-1.5 rounded-[6px] border border-[var(--border-hairline)]/65 bg-[var(--bg-surface)]/88 backdrop-blur-md shadow-xl">
             <button onClick={() => execFormat('undo')} title="Undo" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               <Undo2 className="w-4 h-4" />
             </button>
@@ -3362,6 +3525,20 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     </button>
 
                     <button
+                      type="button"
+                      onClick={() =>
+                        exportDocumentAsPrintPdf(docItem, {
+                          trimSize: 'trade-6x9',
+                          customFontFamily: activeCustomFont?.familyName,
+                        })
+                      }
+                      className="w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] font-medium hover:bg-[var(--accent-primary)]/15 transition-colors"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      Export Print-Ready PDF (6×9 Book)
+                    </button>
+
+                    <button
                       onClick={handleExportMarkdown}
                       className="w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                     >
@@ -3503,52 +3680,58 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       />
 
       {showStickerStudio && (
-        <StickerStudioModal
-          ownerId={currentUserId}
-          onClose={() => setShowStickerStudio(false)}
-          onSaveSticker={(stk) => {
-            onSaveCustomSticker(stk);
-            handlePlaceSticker(stk);
-          }}
-        />
+        <Suspense fallback={null}>
+          <StickerStudioModal
+            ownerId={currentUserId}
+            onClose={() => setShowStickerStudio(false)}
+            onSaveSticker={(stk) => {
+              onSaveCustomSticker(stk);
+              handlePlaceSticker(stk);
+            }}
+          />
+        </Suspense>
       )}
 
       <AnimatePresence>
         {showCoverStudio && (
-          <BookCoverStudioModal
-            title={docItem.title}
-            author={docItem.ownerName}
-            mood={docItem.mood}
-            wordCount={docItem.wordCount}
-            initialCoverUrl={docItem.coverUrl}
-            initialCoverDesign={docItem.coverDesign}
-            onSave={({ coverUrl, coverDesign }) => {
-              onUpdateDocument({
-                ...docItem,
-                coverUrl,
-                coverDesign,
-                updatedAt: Date.now(),
-              });
-              setShowCoverStudio(false);
-            }}
-            onClose={() => setShowCoverStudio(false)}
-          />
+          <Suspense fallback={null}>
+            <BookCoverStudioModal
+              title={docItem.title}
+              author={docItem.ownerName}
+              mood={docItem.mood}
+              wordCount={docItem.wordCount}
+              initialCoverUrl={docItem.coverUrl}
+              initialCoverDesign={docItem.coverDesign}
+              onSave={({ coverUrl, coverDesign }) => {
+                onUpdateDocument({
+                  ...docItem,
+                  coverUrl,
+                  coverDesign,
+                  updatedAt: Date.now(),
+                });
+                setShowCoverStudio(false);
+              }}
+              onClose={() => setShowCoverStudio(false)}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
       {showWritingRoomModal && (
-        <WritingRoomModal
-          projectTitle={docItem.title}
-          config={writingRoom}
-          onChange={(nextRoom) =>
-            onUpdateDocument({
-              ...docItem,
-              writingRoom: nextRoom,
-              updatedAt: Date.now(),
-            })
-          }
-          onClose={() => setShowWritingRoomModal(false)}
-        />
+        <Suspense fallback={null}>
+          <WritingRoomModal
+            projectTitle={docItem.title}
+            config={writingRoom}
+            onChange={(nextRoom) =>
+              onUpdateDocument({
+                ...docItem,
+                writingRoom: nextRoom,
+                updatedAt: Date.now(),
+              })
+            }
+            onClose={() => setShowWritingRoomModal(false)}
+          />
+        </Suspense>
       )}
 
       <StoryBibleDrawer
