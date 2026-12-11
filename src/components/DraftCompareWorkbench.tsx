@@ -120,7 +120,7 @@ export const DraftCompareWorkbench: React.FC<DraftCompareWorkbenchProps> = ({
               Draft History & Creative Journey
             </h3>
             <p className="text-[11px] text-[var(--text-muted)] truncate">
-              Experiment freely on {sectionTitle} — compare versions & keep every abandoned line.
+              Experiment freely on {sectionTitle}. Compare versions and keep every abandoned line.
             </p>
           </div>
         </div>

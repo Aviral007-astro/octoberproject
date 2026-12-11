@@ -10,7 +10,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { DEFAULT_COVERS } from '../data/seedData';
+import { BOOKCLOTH_PALETTE, isLegacyAiAssetUrl } from '../utils/bookclothPalette';
 import {
   BookCoverDesign,
   BookCoverFont,
@@ -132,10 +132,12 @@ export const BookCoverStudioModal: React.FC<BookCoverStudioModalProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<CoverStudioTab>('layout');
-  const [coverUrl, setCoverUrl] = useState(initialCoverUrl || DEFAULT_COVERS[0].url);
+  const [coverUrl, setCoverUrl] = useState(
+    initialCoverUrl && !isLegacyAiAssetUrl(initialCoverUrl) ? initialCoverUrl : ''
+  );
   const [design, setDesign] = useState<BookCoverDesign>({
     ...DEFAULT_COVER_DESIGN,
-    authorLine: author ? `BY ${author.toUpperCase()}` : '',
+    authorLine: author ? author : '',
     ...initialCoverDesign,
   });
 
@@ -206,9 +208,10 @@ export const BookCoverStudioModal: React.FC<BookCoverStudioModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanHttpCover = coverUrl.startsWith('data:')
-      ? DEFAULT_COVERS[0].url
-      : sanitizeMediaUrl(coverUrl) || DEFAULT_COVERS[0].url;
+    const cleanHttpCover =
+      coverUrl.startsWith('data:') || isLegacyAiAssetUrl(coverUrl)
+        ? ''
+        : sanitizeMediaUrl(coverUrl);
     const finalDrawing = coverUrl.startsWith('data:')
       ? coverUrl
       : design.drawingDataUrl;
@@ -645,29 +648,38 @@ export const BookCoverStudioModal: React.FC<BookCoverStudioModalProps> = ({
 
                     <div className="space-y-1.5">
                       <span className="text-[11px] text-[var(--text-muted)]">
-                        Preset Hardcover Artwork
+                        Clothbound Bindings
                       </span>
                       <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-                        {DEFAULT_COVERS.map((c) => (
+                        {BOOKCLOTH_PALETTE.map((swatch) => (
                           <button
-                            key={c.id}
+                            key={swatch.id}
                             type="button"
                             onClick={() => {
-                              setCoverUrl(c.url);
-                              patchDesign({ drawingDataUrl: undefined });
+                              setCoverUrl('');
+                              patchDesign({
+                                bgHex: swatch.bgHex,
+                                textHex: swatch.textHex,
+                                accentHex: swatch.accentHex,
+                                stripHex: swatch.stripHex,
+                                drawingDataUrl: undefined,
+                              });
                             }}
-                            className={`w-14 h-18 rounded-md overflow-hidden border transition-all shrink-0 ${
-                              coverUrl === c.url && !design.drawingDataUrl
-                                ? 'border-[var(--accent-primary)] scale-105'
-                                : 'border-[var(--border-hairline)] opacity-75 hover:opacity-100'
+                            title={swatch.label}
+                            style={{ backgroundColor: swatch.bgHex, color: swatch.textHex }}
+                            className={`w-14 h-18 rounded-[4px] border flex flex-col justify-between p-2 text-left transition-all shrink-0 ${
+                              !coverUrl && !design.drawingDataUrl && design.bgHex === swatch.bgHex
+                                ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/40 scale-105'
+                                : 'border-black/15 opacity-85 hover:opacity-100'
                             }`}
                           >
-                            <img
-                              src={c.url}
-                              alt={c.label}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
+                            <span
+                              className="w-3.5 h-[1.5px] opacity-70"
+                              style={{ backgroundColor: swatch.accentHex }}
                             />
+                            <span className="text-[9px] font-medium leading-tight">
+                              {swatch.label}
+                            </span>
                           </button>
                         ))}
                       </div>

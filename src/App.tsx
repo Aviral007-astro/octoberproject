@@ -20,7 +20,11 @@ import {
 } from './components/StandalonePublicView';
 import { StoryBibleTab } from './components/StoryBibleDrawer';
 import { StoryBibleHubView } from './components/StoryBibleHubView';
-import { DEFAULT_COVERS } from './data/seedData';
+import {
+  buildClothCoverDesign,
+  isLegacyAiAssetUrl,
+  pickBookclothForBook,
+} from './utils/bookclothPalette';
 import {
   IslandSharedSprintState,
   IslandSprintLocation,
@@ -352,15 +356,8 @@ function OctoberApp() {
   const [previewingSkin, setPreviewingSkin] = useState<PublishedOctoberSkin | null>(null);
   const [previewRollbackConfig, setPreviewRollbackConfig] =
     useState<NotebookCustomization | null>(null);
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('autostart') === '1') return false;
-      return localStorage.getItem('october_onboarding_completed_v1') !== 'true';
-    } catch {
-      return false;
-    }
-  });
+  // Ellipsus model: first-time visitors land straight on their Desk with zero onboarding wall.
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [activeSyncConflict, setActiveSyncConflict] = useState<SyncConflictRecord | null>(null);
   const [guestMigrationCandidates, setGuestMigrationCandidates] = useState<
     GuestMigrationCandidate[]
@@ -1360,7 +1357,7 @@ function OctoberApp() {
       handleCreateDocument({
         title: result.draftTitle,
         mood: result.defaultMood,
-        coverUrl: DEFAULT_COVERS[0].url,
+        coverUrl: '',
         synopsis: '',
       });
     } else {
@@ -1380,12 +1377,16 @@ function OctoberApp() {
     const docId = makeId('doc');
     const starterBody =
       payload.mood === 'letter'
-        ? '<p>Dear friend,</p><p>Start writing your letter here...</p>'
+        ? '<p>Dear friend,</p><p>Start here.</p>'
         : payload.mood === 'diary'
-          ? '<p>Today felt quiet enough to finally put down on paper...</p>'
+          ? '<p>Start here.</p>'
           : payload.mood === 'novel'
-            ? '<h1>Chapter One</h1><p>Begin your story here...</p>'
-            : '<p>Start writing freely...</p>';
+            ? '<h1>Chapter 1</h1><p>Start here.</p>'
+            : '<p>Start here.</p>';
+
+    const cleanCoverUrl = isLegacyAiAssetUrl(payload.coverUrl) ? '' : payload.coverUrl;
+    const defaultClothDesign =
+      payload.coverDesign || buildClothCoverDesign(pickBookclothForBook(payload.title || docId));
 
     const docItem: WritingDocument = {
       id: docId,
@@ -1397,8 +1398,8 @@ function OctoberApp() {
       mood: payload.mood,
       contentHtml: starterBody,
       synopsis: payload.synopsis,
-      coverUrl: payload.coverUrl || DEFAULT_COVERS[0].url,
-      coverDesign: payload.coverDesign,
+      coverUrl: cleanCoverUrl,
+      coverDesign: defaultClothDesign,
       wordCount: countWordsFromHtml(starterBody),
       wordGoal: 500,
       isPublic: false,
@@ -2867,14 +2868,14 @@ function OctoberApp() {
     setPublicRoute({ kind: 'corner', handle: clean });
   };
 
-  const handleExitPublicRoute = (targetCircleSlug?: string) => {
+  const handleExitPublicRoute = useCallback((targetCircleSlug?: string) => {
     window.history.pushState({}, '', '/');
     setPublicRoute(null);
     if (targetCircleSlug) {
       setPendingCircleSlug(targetCircleSlug);
       setActiveTab('forum');
     }
-  };
+  }, []);
 
   const handleMarkInboxRead = (id: string) => {
     const next = inboxItems.map((i) => (i.id === id ? { ...i, read: true } : i));
@@ -3055,9 +3056,9 @@ function OctoberApp() {
             onQuickCreatePage={() => {
               setActiveTab('notebook');
               handleCreateDocument({
-                title: 'Untitled Page',
+                title: 'Untitled',
                 mood: profile.defaultMood || 'casual',
-                coverUrl: DEFAULT_COVERS[0].url,
+                coverUrl: '',
                 synopsis: '',
               });
             }}

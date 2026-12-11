@@ -36,7 +36,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { DEFAULT_COVERS } from '../data/seedData';
+import { isLegacyAiAssetUrl } from '../utils/bookclothPalette';
 import { sanitizeRichHtml } from '../utils/htmlSanitizer';
 import {
   exportDocumentAsDocx,
@@ -410,7 +410,8 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
   const [copiedCircle, setCopiedCircle] = useState(false);
   const [copiedSocial, setCopiedSocial] = useState(false);
 
-  const coverImage = docItem.coverUrl || DEFAULT_COVERS[0].url;
+  const coverImage =
+    docItem.coverUrl && !isLegacyAiAssetUrl(docItem.coverUrl) ? docItem.coverUrl : '';
   const activeBackdrop = BACKDROPS.find((b) => b.id === backdropId) || BACKDROPS[0];
   const activePaper = PAPER_TEXTURE_STYLES[pubSettings.paperTexture] || PAPER_TEXTURE_STYLES.cream;
   const activeCustomFont = customFonts.find((f) => f.id === pubSettings.customFontId) || null;
@@ -538,7 +539,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
         : base;
     const formatName =
       FORMAT_PRESETS.find((f) => f.id === pubSettings.format)?.label || 'Booklet';
-    const caption = `I just made a ${formatName.toLowerCase()} in October: "${docItem.title}" — flip through or read it in accessible mode here: ${shareUrl}`;
+    const caption = `I just made a ${formatName.toLowerCase()} in October: "${docItem.title}". Flip through or read it in accessible mode here: ${shareUrl}`;
     void navigator.clipboard?.writeText(caption);
     onBookLinkShared?.(docItem.id);
     setCopiedSocial(true);
@@ -867,7 +868,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
 
   const handleCopySelectedQuote = () => {
     if (!highlightBar) return;
-    void navigator.clipboard?.writeText(`“${highlightBar.quote}” — ${docItem.title}`);
+    void navigator.clipboard?.writeText(`“${highlightBar.quote}” (${docItem.title})`);
     setHighlightBar(null);
     window.getSelection()?.removeAllRanges();
     showHighlightFeedback('Copied quote to clipboard');

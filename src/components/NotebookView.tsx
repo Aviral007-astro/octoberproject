@@ -13,7 +13,10 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { DEFAULT_COVERS } from '../data/seedData';
+import {
+  BOOKCLOTH_PALETTE,
+  buildClothCoverDesign,
+} from '../utils/bookclothPalette';
 import { AppTab, BookCoverDesign, WritingDocument, WritingMood } from '../types';
 import { DeskContinueCard } from './DeskContinueCard';
 import { SketchOpenNotebook } from './HandIllustrations';
@@ -83,8 +86,10 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
   // New document modal state
   const [newTitle, setNewTitle] = useState('');
   const [newMood, setNewMood] = useState<WritingMood>('novel');
-  const [newCover, setNewCover] = useState(DEFAULT_COVERS[0].url);
-  const [newCoverDesign, setNewCoverDesign] = useState<BookCoverDesign | undefined>(undefined);
+  const [newCover, setNewCover] = useState('');
+  const [newCoverDesign, setNewCoverDesign] = useState<BookCoverDesign | undefined>(() =>
+    buildClothCoverDesign(BOOKCLOTH_PALETTE[0])
+  );
   const [newSynopsis, setNewSynopsis] = useState('');
 
   const coverStudioDoc = useMemo(
@@ -117,7 +122,8 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
     });
     setNewTitle('');
     setNewSynopsis('');
-    setNewCoverDesign(undefined);
+    setNewCover('');
+    setNewCoverDesign(buildClothCoverDesign(BOOKCLOTH_PALETTE[0]));
     setShowNewModal(false);
   };
 
@@ -286,7 +292,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-8 gap-y-11">
               {filteredDocs.map((doc) => (
                 <div key={doc.id} className="group relative flex flex-col">
-                  {/* Tactile Standing 2:3 Book Cover — No SaaS Box Wrapper */}
+                  {/* Tactile Standing 2:3 Clothbound Book Cover */}
                   <button
                     type="button"
                     onClick={() => onOpenDocument(doc.id)}
@@ -298,23 +304,36 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                       author={doc.ownerName}
                       coverUrl={doc.coverUrl}
                       coverDesign={doc.coverDesign}
-                      mood={MOOD_LABELS[doc.mood]}
-                      wordCount={doc.wordCount}
                       size="md"
                     />
                   </button>
 
-                  {/* Clean Title + Whisper-Small Metadata Beneath Cover */}
-                  <div className="pt-3.5 space-y-1">
-                    <div className="flex items-start justify-between gap-2">
+                  {/* Ultra-Quiet Metadata Footer Beneath Cover (Title lives on the jacket itself) */}
+                  <div className="pt-3 flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-muted)]">
+                    <span className="font-mono-nums truncate">
+                      {doc.wordCount.toLocaleString()} {doc.wordCount === 1 ? 'word' : 'words'} ·{' '}
+                      {doc.isPublic ? 'Library' : 'Private'}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => onOpenDocument(doc.id)}
-                        className="font-editorial text-[16px] leading-[1.28] font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors text-left line-clamp-2 min-w-0"
+                        onClick={() => onOpenFlipbook(doc.id)}
+                        className="text-[var(--text-secondary)] hover:text-[var(--accent-primary)] font-medium transition-colors"
                       >
-                        {doc.title}
+                        Read
                       </button>
-
+                      <button
+                        type="button"
+                        onClick={() => copyShareUrl(doc)}
+                        className="text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors"
+                        title="Copy shareable book link"
+                      >
+                        {copiedId === doc.id ? (
+                          <Check className="w-3.5 h-3.5 text-[var(--accent-saved)]" />
+                        ) : (
+                          'Share'
+                        )}
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -322,37 +341,10 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                           setMenuOpenId(menuOpenId === doc.id ? null : doc.id);
                         }}
                         aria-label={`Options for ${doc.title}`}
-                        className="opacity-50 group-hover:opacity-100 p-1 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 shrink-0 transition-opacity"
+                        className="opacity-55 group-hover:opacity-100 p-0.5 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 shrink-0 transition-opacity"
                       >
-                        <MoreHorizontal className="w-4 h-4" />
+                        <MoreHorizontal className="w-3.5 h-3.5" />
                       </button>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-muted)]">
-                      <span className="font-mono-nums truncate">
-                        {doc.wordCount.toLocaleString()}w · {doc.isPublic ? 'Library' : 'Private'}
-                      </span>
-                      <div className="flex items-center gap-2.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onOpenFlipbook(doc.id)}
-                          className="text-[var(--text-secondary)] hover:text-[var(--accent-primary)] font-medium transition-colors"
-                        >
-                          Read
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => copyShareUrl(doc)}
-                          className="text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors"
-                          title="Copy shareable book link"
-                        >
-                          {copiedId === doc.id ? (
-                            <Check className="w-3.5 h-3.5 text-[var(--accent-saved)]" />
-                          ) : (
-                            'Share'
-                          )}
-                        </button>
-                      </div>
                     </div>
                   </div>
 
@@ -473,7 +465,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                   type="text"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g., Midnight Train Notes, Chapter 1, Letter to Sam..."
+                  placeholder="e.g., Chapter 1, Sunday Notes, Draft 1..."
                   className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
                 />
               </div>
@@ -512,28 +504,36 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                     Cover Studio
                   </button>
                 </div>
-                <div className="flex items-center gap-3.5 overflow-x-auto pb-2 pt-1">
-                  {DEFAULT_COVERS.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => {
-                        setNewCover(c.url);
-                        setNewCoverDesign(undefined);
-                      }}
-                      title={c.label}
-                      className={`relative w-12 shrink-0 rounded-[4px] p-0.5 transition-all ${
-                        newCover === c.url && !newCoverDesign
-                          ? 'ring-2 ring-[var(--accent-primary)] scale-105 opacity-100'
-                          : 'opacity-75 hover:opacity-100'
-                      }`}
-                    >
-                      <HardcoverBook title={c.label} coverUrl={c.url} size="sm" />
-                    </button>
-                  ))}
+                <div className="flex items-center gap-3 overflow-x-auto pb-2 pt-1">
+                  {BOOKCLOTH_PALETTE.map((swatch) => {
+                    const selected = !newCover && newCoverDesign?.bgHex === swatch.bgHex;
+                    return (
+                      <button
+                        key={swatch.id}
+                        type="button"
+                        onClick={() => {
+                          setNewCover('');
+                          setNewCoverDesign(buildClothCoverDesign(swatch));
+                        }}
+                        title={swatch.label}
+                        className={`relative w-12 shrink-0 rounded-[4px] p-0.5 transition-all ${
+                          selected
+                            ? 'ring-2 ring-[var(--accent-primary)] scale-105 opacity-100'
+                            : 'opacity-80 hover:opacity-100'
+                        }`}
+                      >
+                        <HardcoverBook
+                          title={swatch.label}
+                          coverUrl=""
+                          coverDesign={buildClothCoverDesign(swatch)}
+                          size="sm"
+                        />
+                      </button>
+                    );
+                  })}
                   <label className="w-12 aspect-[2/3] rounded-[4px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-canvas)] flex flex-col items-center justify-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer hover:border-[var(--accent-primary)] shrink-0">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Upload</span>
+                    <span>Photo</span>
                     <input type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
                   </label>
                 </div>

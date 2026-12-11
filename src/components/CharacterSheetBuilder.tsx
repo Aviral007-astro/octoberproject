@@ -31,7 +31,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { DEFAULT_COVERS } from '../data/seedData';
 import {
   CharacterAttributeField,
   CharacterPanelKind,
@@ -1287,34 +1286,6 @@ export const CharacterSheetBuilder: React.FC<CharacterSheetBuilderProps> = ({
                             className="w-full px-2.5 py-1.5 rounded text-[11px] focus:outline-none"
                           />
 
-                          {/* Quick October Gallery */}
-                          <div className="space-y-1">
-                            <span
-                              style={{ color: palette.mutedInk }}
-                              className="text-[10px] font-semibold uppercase tracking-wider"
-                            >
-                              Quick Presets
-                            </span>
-                            <div className="grid grid-cols-4 gap-1.5">
-                              {DEFAULT_COVERS.slice(0, 4).map((cov) => (
-                                <button
-                                  key={cov.id}
-                                  type="button"
-                                  onClick={() => {
-                                    updatePanel(panel.id, (p) => ({ ...p, imageUrl: cov.url }));
-                                    setOpenImageEditorId(null);
-                                  }}
-                                  className="h-12 rounded overflow-hidden border border-black/15 hover:opacity-90"
-                                >
-                                  <img
-                                    src={cov.url}
-                                    alt={cov.label}
-                                    className="w-full h-full object-cover"
-                                  />
-                                </button>
-                              ))}
-                            </div>
-                          </div>
 
                           {/* Generate with October AI */}
                           <div

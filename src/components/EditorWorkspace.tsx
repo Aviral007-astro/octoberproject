@@ -62,7 +62,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { DEFAULT_COVERS } from '../data/seedData';
+import { BOOKCLOTH_PALETTE, buildClothCoverDesign } from '../utils/bookclothPalette';
 import { countWordsFromHtml } from '../services/storageService';
 import {
   BetaReaderInvite,
@@ -3488,28 +3488,38 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         </button>
                       </div>
                       <div className="flex gap-2.5 overflow-x-auto py-1 px-0.5">
-                        {DEFAULT_COVERS.map((c) => {
-                          const selected = docItem.coverUrl === c.url && !docItem.coverDesign;
+                        {BOOKCLOTH_PALETTE.map((swatch) => {
+                          const selected =
+                            !docItem.coverUrl && docItem.coverDesign?.bgHex === swatch.bgHex;
                           return (
                             <button
-                              key={c.id}
+                              key={swatch.id}
                               type="button"
                               onClick={() =>
                                 onUpdateDocument({
                                   ...docItem,
-                                  coverUrl: c.url,
-                                  coverDesign: undefined,
+                                  coverUrl: '',
+                                  coverDesign: buildClothCoverDesign(swatch, {
+                                    titleFont: docItem.coverDesign?.titleFont || 'editorial',
+                                    titleAlign: docItem.coverDesign?.titleAlign || 'left',
+                                    authorLine: docItem.coverDesign?.authorLine,
+                                  }),
                                   updatedAt: Date.now(),
                                 })
                               }
-                              title={c.label}
-                              className={`rounded-md p-0.5 transition-all shrink-0 ${
+                              title={swatch.label}
+                              className={`rounded-[4px] p-0.5 transition-all shrink-0 ${
                                 selected
                                   ? 'ring-2 ring-[var(--accent-primary)] -translate-y-0.5'
-                                  : 'opacity-80 hover:opacity-100'
+                                  : 'opacity-85 hover:opacity-100'
                               }`}
                             >
-                              <HardcoverBook title={c.label} coverUrl={c.url} size="xs" />
+                              <HardcoverBook
+                                title={swatch.label}
+                                coverUrl=""
+                                coverDesign={buildClothCoverDesign(swatch)}
+                                size="xs"
+                              />
                             </button>
                           );
                         })}

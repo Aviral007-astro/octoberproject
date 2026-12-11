@@ -25,7 +25,6 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { DEFAULT_COVERS } from '../data/seedData';
 import { loadLocalOutlineColumns, saveLocalOutlineColumns } from '../services/storageService';
 import {
   CustomSticker,
@@ -1196,7 +1195,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             placeholder={
               quickType === 'quote'
                 ? 'Drop a resonant quote or paste a Pinterest URL...'
-                : 'Text box — jot a note or paste any Pinterest pin/board URL directly...'
+                : 'Text box: jot a note or paste any Pinterest pin or board URL directly...'
             }
             className="flex-1 bg-transparent px-2 py-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none min-w-0"
           />
@@ -1295,20 +1294,6 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                     placeholder="Direct image preview URL (auto-fetched or paste custom)"
                     className="w-full px-3.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
                   />
-                  <div className="flex gap-2">
-                    {DEFAULT_COVERS.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setImageUrl(c.url)}
-                        className={`w-10 h-14 rounded overflow-hidden border-2 transition-all ${
-                          imageUrl === c.url ? 'border-[var(--accent-primary)]' : 'border-transparent opacity-70'
-                        }`}
-                      >
-                        <img src={c.url} alt={c.label} className="w-full h-full object-cover" />
-                      </button>
-                    ))}
-                  </div>
                 </div>
               )}
 

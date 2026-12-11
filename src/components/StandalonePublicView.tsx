@@ -163,6 +163,25 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
     }, 2400);
   };
 
+  const onExitToStudioRef = useRef(onExitToStudio);
+  onExitToStudioRef.current = onExitToStudio;
+  const currentUidRef = useRef(currentUid);
+  currentUidRef.current = currentUid;
+
+  const routeKind = route.kind;
+  const routeBookSlug = route.kind === 'book' ? route.slugOrId : '';
+  const routeBookCode = route.kind === 'book' ? route.code || '' : '';
+  const routeCornerHandle = route.kind === 'corner' ? route.handle : '';
+  const routeCircleSlug = route.kind === 'circle' ? route.slug : '';
+
+  useEffect(() => {
+    if (routeKind === 'corner' && routeCornerHandle) {
+      setIsFollowing(
+        (currentProfile.followedHandles || []).includes(routeCornerHandle.toLowerCase())
+      );
+    }
+  }, [routeKind, routeCornerHandle, currentProfile.followedHandles]);
+
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -170,16 +189,16 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
       setCodeError(null);
       setIntegrityError(null);
 
-      if (route.kind === 'circle') {
-        onExitToStudio(route.slug);
+      if (routeKind === 'circle') {
+        onExitToStudioRef.current(routeCircleSlug);
         return;
       }
 
-      if (route.kind === 'book') {
+      if (routeKind === 'book') {
         // 1. If an access code was provided in the URL, check /documentInvites/{code} first
-        if (route.code) {
+        if (routeBookCode) {
           try {
-            const invite = await fetchDocumentInviteByCode(route.code);
+            const invite = await fetchDocumentInviteByCode(routeBookCode);
             if (active && invite) {
               setBook({
                 id: invite.docId,
@@ -209,7 +228,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
               void recordReadingActivity({
                 surface: 'restricted-invite',
                 wordCount: invite.wordCount,
-                uid: currentUid,
+                uid: currentUidRef.current,
               });
               setLoading(false);
               return;
@@ -228,16 +247,36 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
           }
         }
 
-        // 2. Fetch directly from Firestore public library by ID or slug
+        // 2. Instant match for built-in public Library editions (by id, slug, or unprefixed slug)
+        if (!routeBookCode) {
+          const demoBook = SEED_LIBRARY_DOCUMENTS.find(
+            (d) =>
+              d.id === routeBookSlug ||
+              d.slug === routeBookSlug ||
+              d.id.replace(/^lib-/, '') === routeBookSlug
+          );
+          if (active && demoBook) {
+            setBook(demoBook);
+            void recordReadingActivity({
+              surface: 'public-reader',
+              wordCount: demoBook.wordCount,
+              uid: currentUidRef.current,
+            });
+            setLoading(false);
+            return;
+          }
+        }
+
+        // 3. Fetch directly from Firestore public library by ID or slug
         try {
-          const res = await fetchPublicDocumentByIdOrSlug(route.slugOrId);
+          const res = await fetchPublicDocumentByIdOrSlug(routeBookSlug);
           if (active && res) {
             setBook(res.document);
             setBookComments(res.comments);
             void recordReadingActivity({
               surface: 'public-reader',
               wordCount: res.document.wordCount,
-              uid: currentUid,
+              uid: currentUidRef.current,
             });
             setLoading(false);
             return;
@@ -255,24 +294,9 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
           return;
         }
 
-        // 3. Fallback for built-in demo showcase books (explicitly labeled Sample)
-        const demoBook = SEED_LIBRARY_DOCUMENTS.find(
-          (d) => d.id === route.slugOrId || d.slug === route.slugOrId
-        );
-        if (active && demoBook) {
-          setBook(demoBook);
-          void recordReadingActivity({
-            surface: 'public-reader',
-            wordCount: demoBook.wordCount,
-            uid: currentUid,
-          });
-          setLoading(false);
-          return;
-        }
-
         if (active) {
           setBook(null);
-          if (route.code) {
+          if (routeBookCode) {
             setCodeError('This restricted link is invalid, expired, or has been revoked by the author.');
           }
           setLoading(false);
@@ -280,16 +304,13 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
         return;
       }
 
-      if (route.kind === 'corner') {
-        const res = await fetchPublicCornerByHandle(route.handle);
-        const books = await fetchPublicDocumentsByHandle(route.handle);
+      if (routeKind === 'corner') {
+        const res = await fetchPublicCornerByHandle(routeCornerHandle);
+        const books = await fetchPublicDocumentsByHandle(routeCornerHandle);
         if (active) {
           setCorner(res?.corner || null);
           setCornerGuestbook(res?.guestbook || []);
           setCornerBooks(books);
-          setIsFollowing(
-            (currentProfile.followedHandles || []).includes(route.handle.toLowerCase())
-          );
           setLoading(false);
         }
       }
@@ -299,7 +320,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
     return () => {
       active = false;
     };
-  }, [route, currentProfile.followedHandles, onExitToStudio]);
+  }, [routeKind, routeBookSlug, routeBookCode, routeCornerHandle, routeCircleSlug]);
 
   const handleUnlockByCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -477,7 +498,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
     });
     setReaderHighlightBar(null);
     window.getSelection()?.removeAllRanges();
-    showToastMessage('Line hearted — thank you!');
+    showToastMessage('Line hearted. Thank you.');
   };
 
   const handleNoteFromReaderSelection = () => {
@@ -490,7 +511,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
 
   const handleCopyReaderQuote = () => {
     if (!readerHighlightBar || !book) return;
-    void navigator.clipboard?.writeText(`“${readerHighlightBar.quote}” — ${book.title}`);
+    void navigator.clipboard?.writeText(`“${readerHighlightBar.quote}” (${book.title})`);
     setReaderHighlightBar(null);
     window.getSelection()?.removeAllRanges();
     showToastMessage('Copied quote to clipboard');
@@ -556,7 +577,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
             actorName: currentProfile.displayName || 'Reader',
             title: `${currentProfile.displayName || 'A reader'} left a margin note on "${book.title}"`,
             subtitle: comment.quoteText
-              ? `“${comment.quoteText.slice(0, 80)}” — ${comment.body.slice(0, 60)}`
+              ? `“${comment.quoteText.slice(0, 80)}” · ${comment.body.slice(0, 60)}`
               : comment.body.slice(0, 140),
             targetId: book.id,
             targetType: 'book',

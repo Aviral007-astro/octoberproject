@@ -17,7 +17,6 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { DEFAULT_COVERS } from '../data/seedData';
 import {
   CardArtHeight,
   CardArtLayout,
@@ -244,7 +243,7 @@ export const CardsView: React.FC<CardsViewProps> = ({
       title: 'New Character',
       subtitle: 'Protagonist',
       notes: 'Write a short logline describing who this character is and where their story begins.',
-      imageUrl: DEFAULT_COVERS[1].url,
+      imageUrl: '',
       accentHex: '#D4A359',
       traits: ['Charming', 'Imaginative', 'Curious', 'Artistic'],
       stats: [
@@ -1909,31 +1908,6 @@ export const CardsView: React.FC<CardsViewProps> = ({
                             )}
                           </div>
 
-                          <div className="flex items-center gap-2 pt-1 overflow-x-auto pb-1">
-                            <span className="text-[11px] text-[var(--text-muted)] shrink-0">
-                              Presets:
-                            </span>
-                            {DEFAULT_COVERS.map((preset) => (
-                              <button
-                                key={preset.id}
-                                type="button"
-                                onClick={() => setImageUrl(preset.url)}
-                                title={preset.label}
-                                className={`w-12 h-9 rounded-md overflow-hidden border transition-all shrink-0 ${
-                                  imageUrl === preset.url
-                                    ? 'border-[var(--accent-primary)] scale-105'
-                                    : 'border-[var(--border-hairline)] opacity-75 hover:opacity-100'
-                                }`}
-                              >
-                                <img
-                                  src={preset.url}
-                                  alt={preset.label}
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover"
-                                />
-                              </button>
-                            ))}
-                          </div>
 
                           {/* October AI Image Studio Integration */}
                           <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-4 space-y-3">

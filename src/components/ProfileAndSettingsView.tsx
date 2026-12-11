@@ -444,7 +444,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         Optional AI Writing Helper (Off by Default)
                       </p>
                       <p className="text-xs text-[var(--text-secondary)]">
-                        Disabled by default for a strictly human writing space. When enabled, requires explicit consent before sharing any excerpt—never ghostwrites or generates AI art.
+                        Disabled by default for a strictly human writing space. When enabled, requires explicit consent before sharing any excerpt. Never ghostwrites or generates AI art.
                       </p>
                     </div>
                     <button

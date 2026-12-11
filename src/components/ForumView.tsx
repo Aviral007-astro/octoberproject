@@ -33,7 +33,6 @@ import {
   WritingGroup,
   WritingGroupMember,
 } from '../types';
-import readingSalonImg from '../assets/images/october_reading_salon_1796757092475.jpg';
 import { writingGroupDocId } from '../services/storageService';
 import { SafetyVerdict, screenFieldsForSafety } from '../utils/safetyModeration';
 import { SketchOpenNotebook } from './HandIllustrations';
@@ -482,17 +481,6 @@ export const ForumView: React.FC<ForumViewProps> = ({
                     New Writing Circle
                   </button>
                 )}
-              </div>
-            </div>
-
-            <div className="md:col-span-4 hidden md:block">
-              <div className="aspect-[16/9] rounded-2xl overflow-hidden border border-[var(--border-hairline)]/65 bg-[var(--bg-surface)]">
-                <img
-                  src={readingSalonImg}
-                  alt="Candlelit evening reading circle around a wooden table with manuscripts and teacups"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
               </div>
             </div>
           </div>

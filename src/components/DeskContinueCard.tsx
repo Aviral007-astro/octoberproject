@@ -144,7 +144,7 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
                 ? lastSentence
                   ? `“${lastSentence}”`
                   : 'Pick up right where your last sentence left off.'
-                : 'A calm writing desk that turns your drafts into indie print books—connected to a cozy autumn island where people read and write together.'}
+                : 'A calm writing desk that turns your drafts into indie print books, connected to an autumn island where people read and write together.'}
             </p>
           </div>
 

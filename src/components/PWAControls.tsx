@@ -69,7 +69,7 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] shadow-lg">
       <WifiOff className="w-3.5 h-3.5 text-amber-400" />
-      <span>Offline Mode — Drafts save locally</span>
+      <span>Offline Mode · Drafts save locally</span>
     </div>
   );
 };

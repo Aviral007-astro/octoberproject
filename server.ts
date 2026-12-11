@@ -10,6 +10,12 @@ import { createServer as createViteServer } from 'vite';
 import crypto from 'crypto';
 import { screenContentForSafety, type SafetyContext } from './src/utils/safetyModeration.ts';
 import { PerUserAiQuotaLimiter, verifyFirebaseIdToken } from './src/server/firebaseAuthGuard.ts';
+import {
+  buildRequestOrigin,
+  injectBookOpenGraphHtml,
+  renderBookCoverOgSvg,
+  resolvePublicBookForOg,
+} from './src/server/bookOpenGraph.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -975,6 +981,40 @@ RULES:
       }
     });
 
+    // Dynamic Open Graph SVG card for clothbound book links (/api/og/book/:slug.svg)
+    app.get('/api/og/book/:slug.svg', async (req: Request, res: Response) => {
+      try {
+        const meta = await resolvePublicBookForOg(String(req.params.slug || ''), __dirname);
+        const svg = renderBookCoverOgSvg(meta);
+        res
+          .status(200)
+          .set('Content-Type', 'image/svg+xml; charset=utf-8')
+          .set('Cache-Control', 'public, max-age=300')
+          .send(svg);
+      } catch {
+        res.status(500).type('text/plain').send('Could not render preview card');
+      }
+    });
+
+    // Dynamic Open Graph HTML previews for /book/:slug in dev mode
+    app.get(/^\/book\/([^/]+)\/?$/, async (req: Request, res: Response, next) => {
+      try {
+        const slug = String(req.params[0] || '');
+        const indexPath = path.resolve(__dirname, 'index.html');
+        const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+        const origin = buildRequestOrigin(req.headers, process.env.APP_URL);
+        const meta = await resolvePublicBookForOg(slug, __dirname);
+        const canonicalUrl = `${origin}/book/${encodeURIComponent(meta.slug || slug)}`;
+        const ogImageUrl =
+          meta.coverUrl || `${origin}/api/og/book/${encodeURIComponent(meta.slug || slug)}.svg`;
+        const withOg = injectBookOpenGraphHtml(rawHtml, meta, canonicalUrl, ogImageUrl);
+        const transformed = await vite.transformIndexHtml(req.originalUrl, withOg);
+        res.status(200).type('text/html').set('Cache-Control', 'no-cache').send(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     // Serve SPA shell for public /@handle and /@handle/books routes without colliding with Vite's internal /@vite, /@fs, /@id, /@react-refresh routes
     app.get(/^\/@(?!vite(?:\/|$)|fs(?:\/|$)|id(?:\/|$)|react-refresh(?:\/|$))[^/]+(?:\/books)?\/?$/, async (req: Request, res: Response, next) => {
       try {
@@ -989,6 +1029,20 @@ RULES:
 
     app.use(vite.middlewares);
   } else {
+    app.get('/api/og/book/:slug.svg', async (req: Request, res: Response) => {
+      try {
+        const meta = await resolvePublicBookForOg(String(req.params.slug || ''), __dirname);
+        const svg = renderBookCoverOgSvg(meta);
+        res
+          .status(200)
+          .set('Content-Type', 'image/svg+xml; charset=utf-8')
+          .set('Cache-Control', 'public, max-age=600')
+          .send(svg);
+      } catch {
+        res.status(500).type('text/plain').send('Could not render preview card');
+      }
+    });
+
     app.use(
       '/assets',
       express.static(path.join(distDir, 'assets'), {
@@ -1008,6 +1062,29 @@ RULES:
         },
       })
     );
+
+    // Dynamic Open Graph HTML previews for /book/:slug in production mode
+    app.get(/^\/book\/([^/]+)\/?$/, async (req: Request, res: Response) => {
+      if (!fs.existsSync(distIndexPath)) {
+        res.status(404).send('Build not found');
+        return;
+      }
+      try {
+        const slug = String(req.params[0] || '');
+        const rawHtml = fs.readFileSync(distIndexPath, 'utf-8');
+        const origin = buildRequestOrigin(req.headers, process.env.APP_URL);
+        const meta = await resolvePublicBookForOg(slug, __dirname);
+        const canonicalUrl = `${origin}/book/${encodeURIComponent(meta.slug || slug)}`;
+        const ogImageUrl =
+          meta.coverUrl || `${origin}/api/og/book/${encodeURIComponent(meta.slug || slug)}.svg`;
+        const withOg = injectBookOpenGraphHtml(rawHtml, meta, canonicalUrl, ogImageUrl);
+        res.status(200).type('text/html').set('Cache-Control', 'no-cache').send(withOg);
+      } catch {
+        res.setHeader('Cache-Control', 'no-cache');
+        res.sendFile(distIndexPath);
+      }
+    });
+
     app.get('*', (req: Request, res: Response) => {
       if (
         req.path.startsWith('/assets/') ||

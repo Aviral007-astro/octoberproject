@@ -22,8 +22,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import libraryAlcoveImg from '../assets/images/october_library_alcove_1796757091807.jpg';
-import { DEFAULT_COVERS } from '../data/seedData';
 import {
   CuratedBookshelf,
   GuestbookEntry,
@@ -374,7 +372,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                 <p className="text-sm text-[var(--text-secondary)] mt-1.5 max-w-xl leading-relaxed">
                   {feedSection === 'library'
                     ? 'A quiet reader-first shelf of chapbooks, indie zines, letters, and undiscovered voices.'
-                    : 'Custom writing-room atmospheres crafted by independent writers — preview or remix any look.'}
+                    : 'Custom writing-room atmospheres crafted by independent writers. Preview or remix any look.'}
                 </p>
               </div>
 
@@ -384,7 +382,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                     <button
                       type="button"
                       onClick={handleSurpriseMe}
-                      className="px-4 py-2 rounded-xl text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      className="px-4 py-2 rounded-[6px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                     >
                       <Shuffle className="w-3.5 h-3.5" />
                       Surprise Me
@@ -393,7 +391,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowCreateShelf(true)}
-                        className="px-3.5 py-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        className="px-3.5 py-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         Curate Shelf
@@ -405,7 +403,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenPublishModal}
-                      className="px-4 py-2 rounded-xl text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      className="px-4 py-2 rounded-[6px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       Publish My Look
@@ -414,7 +412,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                       <button
                         type="button"
                         onClick={onOpenIndieStudio}
-                        className="px-3.5 py-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        className="px-3.5 py-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0"
                       >
                         <Sparkles className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
                         Customize Room
@@ -422,17 +420,6 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                     )}
                   </>
                 )}
-              </div>
-            </div>
-
-            <div className="md:col-span-4 hidden md:block">
-              <div className="aspect-[16/9] rounded-2xl overflow-hidden border border-[var(--border-hairline)]/65 bg-[var(--bg-surface)]">
-                <img
-                  src={libraryAlcoveImg}
-                  alt="Cozy independent bookshop reading alcove filled with clothbound books and chapbooks"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
               </div>
             </div>
           </div>
@@ -544,20 +531,18 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
 
             {/* Weekly Editorial Selection Spotlight (shown on All Works without search query) */}
             {shelfTab === 'all' && !query.trim() && weeklyEditorialPick && (
-              <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 md:p-7">
+              <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 md:p-7">
                 <div className="grid grid-cols-1 md:grid-cols-[175px_1fr] gap-6 items-center">
                   <button
                     type="button"
                     onClick={() => onOpenFlipbook(weeklyEditorialPick.id)}
-                    className="mx-auto md:mx-0 w-40 md:w-full focus:outline-none group"
+                    className="mx-auto md:mx-0 w-40 md:w-full bg-transparent border-0 p-0 focus:outline-none group transition-transform duration-200 hover:-translate-y-1"
                   >
                     <HardcoverBook
                       title={weeklyEditorialPick.title}
                       author={weeklyEditorialPick.ownerName}
-                      coverUrl={weeklyEditorialPick.coverUrl || DEFAULT_COVERS[2].url}
+                      coverUrl={weeklyEditorialPick.coverUrl || ''}
                       coverDesign={weeklyEditorialPick.coverDesign}
-                      mood={weeklyEditorialPick.mood}
-                      wordCount={weeklyEditorialPick.wordCount}
                       size="md"
                       className="w-full"
                     />
@@ -707,29 +692,25 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                           </p>
                         ) : (
                           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
-                            {shelfBooks.map((book, idx) => (
-                              <motion.button
+                            {shelfBooks.map((book) => (
+                              <button
                                 key={book.id}
                                 type="button"
-                                whileHover={{ y: -4 }}
-                                transition={{ duration: 0.16 }}
                                 onClick={() => onOpenFlipbook(book.id)}
-                                className="text-left flex flex-col gap-2 focus:outline-none"
+                                className="w-full text-left bg-transparent border-0 p-0 flex flex-col gap-2 focus:outline-none transition-transform duration-200 hover:-translate-y-1"
                               >
                                 <HardcoverBook
                                   title={book.title}
                                   author={book.ownerName}
-                                  coverUrl={book.coverUrl || DEFAULT_COVERS[idx % DEFAULT_COVERS.length].url}
+                                  coverUrl={book.coverUrl || ''}
                                   coverDesign={book.coverDesign}
-                                  mood={book.mood}
-                                  wordCount={book.wordCount}
                                   size="sm"
                                   className="w-full"
                                 />
                                 <span className="text-xs text-[var(--text-muted)] truncate">
                                   {getFormatLabel(book)} · {book.ownerName}
                                 </span>
-                              </motion.button>
+                              </button>
                             ))}
                           </div>
                         )}
@@ -739,7 +720,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                 )}
               </div>
             ) : filteredLibraryDocs.length === 0 ? (
-              <div className="indie-surface rounded-xl border border-[var(--border-hairline)] p-12 text-center space-y-3">
+              <div className="indie-surface rounded-[8px] border border-[var(--border-hairline)] p-12 text-center space-y-3">
                 <SketchOpenNotebook className="w-28 h-22 mx-auto text-[var(--text-muted)]" />
                 <h3 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
                   No works on this shelf yet
@@ -751,29 +732,25 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
             ) : (
               /* Library Hardcover Grid */
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-7 gap-y-9">
-                {filteredLibraryDocs.map((book, idx) => {
-                  const coverSrc = book.coverUrl || DEFAULT_COVERS[idx % DEFAULT_COVERS.length].url;
+                {filteredLibraryDocs.map((book) => {
+                  const coverSrc = book.coverUrl || '';
                   const formatLabel = getFormatLabel(book);
                   return (
                     <div key={book.id} className="flex flex-col gap-2.5">
-                      <motion.button
+                      <button
                         type="button"
-                        whileHover={{ y: -5 }}
-                        transition={{ duration: 0.18 }}
                         onClick={() => onOpenFlipbook(book.id)}
-                        className="group text-left focus:outline-none"
+                        className="group w-full text-left bg-transparent border-0 p-0 focus:outline-none transition-transform duration-200 hover:-translate-y-1.5"
                       >
                         <HardcoverBook
                           title={book.title}
                           author={book.ownerName}
                           coverUrl={coverSrc}
                           coverDesign={book.coverDesign}
-                          mood={book.mood}
-                          wordCount={book.wordCount}
                           size="md"
                           className="w-full"
                         />
-                      </motion.button>
+                      </button>
 
                       <div className="px-0.5 space-y-1">
                         <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">

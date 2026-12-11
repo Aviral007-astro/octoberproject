@@ -185,7 +185,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       <header
         data-protected-shell="true"
-        className="h-14 shrink-0 w-full border-b border-[var(--border-hairline)]/65 bg-[var(--bg-canvas)]/92 backdrop-blur-md px-5 md:px-10 flex items-center justify-between gap-8 z-40 select-none"
+        className="h-14 shrink-0 w-full border-b border-[var(--border-hairline)]/65 bg-[var(--bg-canvas)] px-5 md:px-10 flex items-center justify-between gap-8 z-40 select-none"
       >
         {/* Zone 1: Clean Serif Wordmark */}
         <button

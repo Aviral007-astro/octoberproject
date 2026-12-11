@@ -315,7 +315,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
     const win = iframeRef.current?.contentWindow;
     if (win) {
       win.postMessage(buildPlaceStoryCottageMessage(firstBook), window.location.origin);
-      setIslandNotice(`Story Cottage lit for “${firstBook.title}” — visitors can click it to read!`);
+      setIslandNotice(`Story Cottage lit for “${firstBook.title}”. Visitors can click it to read.`);
     }
   };
 

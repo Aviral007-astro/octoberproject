@@ -1,4 +1,3 @@
-import { DEFAULT_COVERS } from '../data/seedData';
 import {
   CharacterPanelKind,
   CharacterSheetBackdrop,
@@ -189,7 +188,7 @@ export function createPanelByKind(
         title: titleOverride || 'Visual Mood',
         column,
         height: 'standard',
-        imageUrl: seedImageUrl || DEFAULT_COVERS[2].url,
+        imageUrl: seedImageUrl || '',
         imageCaption: '',
       };
     case 'lists':
@@ -260,8 +259,8 @@ export function buildDefaultCharacterSheet(card: StoryCard): CharacterSheetData 
       value: f.value,
     }));
 
-  const portraitUrl = card.imageUrl || DEFAULT_COVERS[1].url;
-  const settingUrl = DEFAULT_COVERS[2].url;
+  const portraitUrl = card.imageUrl || '';
+  const settingUrl = '';
 
   const strengths =
     card.traits && card.traits.length > 0
@@ -392,7 +391,7 @@ export const CHARACTER_SHEET_TEMPLATES: CharacterSheetTemplatePreset[] = [
           title: 'Portrait',
           column: 1,
           height: 'standard',
-          imageUrl: card.imageUrl || DEFAULT_COVERS[1].url,
+          imageUrl: card.imageUrl || '',
         },
         {
           id: makeId('panel'),
@@ -465,7 +464,7 @@ export const CHARACTER_SHEET_TEMPLATES: CharacterSheetTemplatePreset[] = [
           title: 'Portrait',
           column: 1,
           height: 'standard',
-          imageUrl: card.imageUrl || DEFAULT_COVERS[0].url,
+          imageUrl: card.imageUrl || '',
         },
         {
           id: makeId('panel'),

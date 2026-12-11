@@ -18,7 +18,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { DEFAULT_COVERS } from '../data/seedData';
 import {
   OutlineCard,
   OutlineCardHighlight,
@@ -122,7 +121,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
     const newCol: OutlineColumn = {
       id: `col-${Date.now()}`,
       title: `${nextNum}. New Story Beat`,
-      coverImageUrl: DEFAULT_COVERS[columns.length % DEFAULT_COVERS.length].url,
+      coverImageUrl: '',
       cards: [
         {
           id: `oc-${Date.now()}`,
