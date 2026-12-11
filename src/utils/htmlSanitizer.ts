@@ -58,7 +58,7 @@ const DROP_ENTIRELY_HTML_TAGS = new Set([
   'noscript',
 ]);
 
-const ALLOWED_HTML_CLASSES = new Set(['october-spoiler']);
+const ALLOWED_HTML_CLASSES = new Set(['october-spoiler', 'october-mention-token']);
 
 const ALLOWED_INLINE_STYLE_PROPS = new Set([
   'text-align',
@@ -221,6 +221,10 @@ function sanitizeHtmlNode(node: Node, targetDoc: Document): Node | null {
     const revealed = el.getAttribute('data-revealed');
     if (revealed === 'true' || revealed === 'false') {
       cleanEl.setAttribute('data-revealed', revealed);
+    }
+    const cardId = el.getAttribute('data-card-id');
+    if (cardId && /^[a-zA-Z0-9_-]{1,64}$/.test(cardId)) {
+      cleanEl.setAttribute('data-card-id', cardId);
     }
     const titleAttr = el.getAttribute('title');
     if (titleAttr && titleAttr.length <= 120) {

@@ -3616,7 +3616,122 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const propsGroup = new THREE.Group();
   const creationsGroup = new THREE.Group();
   const villagersGroup = new THREE.Group();
-  scene.add(pathsGroup, propsGroup, creationsGroup, villagersGroup);
+  const writerLanternGroup = new THREE.Group();
+  const storyCottagesGroup = new THREE.Group();
+  scene.add(pathsGroup, propsGroup, creationsGroup, villagersGroup, writerLanternGroup, storyCottagesGroup);
+
+  // Writer's Daily Goal Lantern — lights up near the Grand October Library courtyard when daily word goal is hit
+  let writerLanternLit = false;
+  let writerLanternBulb = null;
+  let writerLanternHalo = null;
+  {
+    const postMat = new THREE.MeshLambertMaterial({ color: 0x5c3822 });
+    const brassMat = new THREE.MeshLambertMaterial({ color: 0xd48a29 });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0x6a574b });
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xffd26a,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.24, 0.68), new THREE.MeshLambertMaterial({ color: 0x8a7d6d }));
+    base.position.y = 0.12;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.3, 0.2), postMat);
+    post.position.y = 1.25;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.14), postMat);
+    arm.position.set(0.24, 2.34, 0);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.46), brassMat);
+    cap.position.set(0.52, 2.18, 0);
+    writerLanternBulb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 0.32), bulbMat);
+    writerLanternBulb.position.set(0.52, 1.9, 0);
+    writerLanternHalo = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), haloMat);
+    writerLanternHalo.position.set(0.52, 1.9, 0);
+    writerLanternGroup.add(base, post, arm, cap, writerLanternBulb, writerLanternHalo);
+    const lx = 4.6;
+    const lz = 7.4;
+    writerLanternGroup.position.set(lx, getIslandGroundHeight(lx, lz), lz);
+  }
+
+  function setWriterLanternLit(lit) {
+    writerLanternLit = Boolean(lit);
+    if (writerLanternBulb?.material) {
+      writerLanternBulb.material.color.setHex(writerLanternLit ? 0xffe494 : 0x6a574b);
+    }
+    if (writerLanternHalo?.material) {
+      writerLanternHalo.material.opacity = writerLanternLit ? 0.34 : 0;
+    }
+    return writerLanternLit;
+  }
+
+  // Clickable Story Cottages / Bookstalls for the writer's published books
+  const storyCottageSlots = [
+    [-5.8, 10.6, 0.25],
+    [6.4, 11.2, -0.35],
+    [-8.6, 4.8, 0.5],
+    [8.8, 4.6, -0.5],
+  ];
+  let storyCottageMeshes = [];
+
+  function setStoryCottages(books) {
+    while (storyCottagesGroup.children.length > 0) {
+      storyCottagesGroup.remove(storyCottagesGroup.children[0]);
+    }
+    storyCottageMeshes = [];
+    if (!Array.isArray(books) || books.length === 0) return;
+
+    const list = books.slice(0, storyCottageSlots.length);
+    const plasterMat = new THREE.MeshLambertMaterial({ color: 0xfff3de });
+    const timberMat = new THREE.MeshLambertMaterial({ color: 0x5c3822 });
+    const roofColors = [0xc25224, 0x3f5d47, 0xb86d24, 0x8d3b2e];
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xffe299 });
+
+    list.forEach((book, idx) => {
+      const [sx, sz, yaw] = storyCottageSlots[idx];
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.35, 1.45), plasterMat);
+      body.position.y = 0.68;
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(1.42, 0.95, 4),
+        new THREE.MeshLambertMaterial({ color: roofColors[idx % roofColors.length] }),
+      );
+      roof.position.y = 1.82;
+      roof.rotation.y = Math.PI / 4;
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.78, 0.08), timberMat);
+      door.position.set(0, 0.39, 0.74);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.08), glowMat);
+      win.position.set(0.48, 0.86, 0.74);
+      const stallCounter = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.42, 0.38), timberMat);
+      stallCounter.position.set(-0.26, 0.21, 0.96);
+      const bookStack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.16, 0.28),
+        new THREE.MeshLambertMaterial({ color: 0xd48a29 }),
+      );
+      bookStack.position.set(-0.26, 0.5, 0.96);
+      g.add(body, roof, door, win, stallCounter, bookStack);
+      g.position.set(sx, getIslandGroundHeight(sx, sz), sz);
+      g.rotation.y = yaw;
+      g.userData.storyBook = book;
+      g.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.userData.storyBook = book;
+          storyCottageMeshes.push(obj);
+        }
+      });
+      storyCottagesGroup.add(g);
+    });
+  }
+
+  function pickStoryBookAt(clientX, clientY) {
+    if (!storyCottageMeshes.length) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(mouse, fp.active ? fpCamera : isoCamera);
+    const hits = raycaster.intersectObjects(storyCottageMeshes, false);
+    if (!hits.length) return null;
+    return hits[0].object?.userData?.storyBook || null;
+  }
 
   let localAppearance = loadSavedAppearance();
   const localAvatarRig = buildCharacterAvatarRig(localAppearance, {
@@ -6467,6 +6582,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         }
       }
 
+      if (spotState.mode === "hidden") {
+        const storyBook = pickStoryBookAt(e.clientX, e.clientY);
+        if (storyBook) {
+          callbacks.onSelectStoryBook?.(storyBook);
+          return;
+        }
+      }
+
       const picked = pickCreationAt(e.clientX, e.clientY);
       if (picked) {
         if (picked.id !== "__city_sign__") {
@@ -7775,6 +7898,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     getPlotRadius: () => plotMarker.getPlotRadius(),
     setAtmosphereMode,
     getAtmosphereMode: () => atmosphereMode,
+    setWriterLanternLit,
+    setStoryCottages,
     isPointerActive: () =>
       Boolean(pointerGesture) ||
       Boolean(fpTouchLook) ||

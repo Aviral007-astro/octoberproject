@@ -1296,13 +1296,22 @@ function buildProceduralRoom(creation) {
     hotspots.push({
       id: "cast_lumos",
       kind: "interior_prop",
-      label: "Cast Lumos",
+      label: "Cast Lumos & Open Library",
       x: 0,
       y: 1.45,
       z: -3.2,
       onTrigger: () => {
         lumosBoost = 1.0;
         playChime([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.07, 0.28, "sine", 0.06);
+        try {
+          window.dispatchEvent(
+            new CustomEvent("october-island:interior-action", {
+              detail: { action: "open-library", source: "grand-library" },
+            }),
+          );
+        } catch {
+          // ignore
+        }
       },
     });
 

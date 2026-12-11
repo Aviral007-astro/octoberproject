@@ -12,17 +12,20 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import deskHeroImg from '../assets/images/october_desk_hero_1796757093539.jpg';
 import storyAtelierImg from '../assets/images/october_story_atelier_1796757092915.jpg';
 import { DEFAULT_COVERS } from '../data/seedData';
 import { AppTab, BookCoverDesign, WritingDocument, WritingMood } from '../types';
 import { BookCoverStudioModal } from './BookCoverStudioModal';
+import { DeskContinueCard } from './DeskContinueCard';
 import { SketchOpenNotebook } from './HandIllustrations';
 import { HardcoverBook } from './HardcoverBook';
+import { IslandWritingProgress, computeWritingProgress } from '../utils/islandBridge';
 
 interface NotebookViewProps {
   title: string;
   documents: WritingDocument[];
+  writingProgress?: IslandWritingProgress;
+  onUpdateDailyGoal?: (nextGoal: number) => void;
   onOpenDocument: (docId: string) => void;
   onOpenFlipbook: (docId: string) => void;
   onCreateDocument: (payload: {
@@ -61,6 +64,8 @@ function formatRelativeTime(ts: number): string {
 export const NotebookView: React.FC<NotebookViewProps> = ({
   title,
   documents,
+  writingProgress,
+  onUpdateDailyGoal,
   onOpenDocument,
   onOpenFlipbook,
   onCreateDocument,
@@ -152,110 +157,25 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
     return [...documents].sort((a, b) => b.updatedAt - a.updatedAt)[0];
   }, [documents]);
 
+  const effectiveProgress = useMemo(
+    () => writingProgress || computeWritingProgress(documents, 500),
+    [writingProgress, documents]
+  );
+
   return (
     <div className="flex-1 h-full overflow-y-auto px-6 md:px-12 py-8 md:py-10">
-      <div className="max-w-5xl mx-auto space-y-10">
-        {/* Illustrative Editorial Hero — Calm Split Layout */}
+      <div className="max-w-5xl mx-auto space-y-8">
+        {/* Streamlined Desk Continue Writing Hero */}
         {!isSharedView ? (
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch pb-9 border-b border-[var(--border-hairline)]/45">
-            <div className="lg:col-span-6 flex flex-col justify-between gap-6 py-1">
-              <div className="space-y-4">
-                <p className="text-[12px] font-medium text-[var(--ink-warm)]">
-                  Your Writing Room
-                </p>
-                <h1 className="font-editorial text-3xl md:text-[40px] font-medium tracking-tight text-[var(--text-primary)] leading-[1.12] [text-wrap:balance]">
-                  A quiet desk for everything you want to write.
-                </h1>
-                <p className="text-[15px] text-[var(--text-secondary)] leading-relaxed max-w-md">
-                  Draft privately, weave stories at your own pace, and share when the words feel ready.
-                </p>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowNewModal(true)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Start writing
-                  </button>
-
-                  {onImportFiles && (
-                    <label
-                      title="Supports Word (.docx), Google Docs exported as .docx, Markdown (.md), HTML, and TXT (multi-file supported)"
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Upload className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
-                      Import draft
-                      <input
-                        type="file"
-                        multiple
-                        accept=".docx,.md,.markdown,.txt,.html,.htm"
-                        onChange={(e) => {
-                          if (e.target.files && e.target.files.length > 0) {
-                            onImportFiles(e.target.files);
-                            e.target.value = '';
-                          }
-                        }}
-                        className="hidden"
-                      />
-                    </label>
-                  )}
-
-                  {mostRecentDoc && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenDocument(mostRecentDoc.id)}
-                      className="text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--ink-warm)] transition-colors truncate max-w-[260px]"
-                    >
-                      Continue “{mostRecentDoc.title}” →
-                    </button>
-                  )}
-                </div>
-
-                {onNavigateTab && (
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab('feed')}
-                      className="hover:text-[var(--text-primary)] transition-colors"
-                    >
-                      Explore Library
-                    </button>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab('forum')}
-                      className="hover:text-[var(--text-primary)] transition-colors"
-                    >
-                      Reading Circle
-                    </button>
-                    <span aria-hidden="true">·</span>
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab('profile')}
-                      className="hover:text-[var(--text-primary)] transition-colors"
-                    >
-                      My Corner
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="lg:col-span-6">
-              <div className="h-full min-h-[220px] rounded-2xl overflow-hidden border border-[var(--border-hairline)]/65 bg-[var(--bg-surface)]">
-                <img
-                  src={deskHeroImg}
-                  alt="Warm sunlit autumn writer's desk with an open notebook, fountain pen, and steaming teacup"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </div>
-          </section>
+          <DeskContinueCard
+            mostRecentDoc={mostRecentDoc}
+            progress={effectiveProgress}
+            onResumeDocument={onOpenDocument}
+            onStartNewPage={() => setShowNewModal(true)}
+            onImportFiles={onImportFiles}
+            onUpdateDailyGoal={onUpdateDailyGoal}
+            onOpenIsland={onNavigateTab ? () => onNavigateTab('island') : undefined}
+          />
         ) : (
           <section className="pb-6 border-b border-[var(--border-hairline)]/45 space-y-1">
             <h1 className="font-editorial text-3xl font-medium tracking-tight text-[var(--text-primary)]">

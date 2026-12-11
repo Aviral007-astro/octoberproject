@@ -1,0 +1,436 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Compass,
+  Flame,
+  HeartHandshake,
+  Home,
+  TreePine,
+  Users,
+} from 'lucide-react';
+import {
+  AppTheme,
+  CritiqueExchangeItem,
+  CuratedBookshelf,
+  ForumCommunity,
+  ForumPost,
+  PublishedOctoberSkin,
+  UserProfile,
+  WritingDocument,
+  WritingGroup,
+} from '../types';
+import {
+  IslandPublishedBookSummary,
+  IslandWritingProgress,
+  buildPlaceStoryCottageMessage,
+  buildSyncStateMessage,
+  isSameOriginEvent,
+  islandAtmosphereToTheme,
+  parseIslandToParentMessage,
+  summarizeBookForIsland,
+  themeToIslandAtmosphere,
+} from '../utils/islandBridge';
+import { CoWritingSprintSession } from './CoWritingSprintModal';
+import { ForumView } from './ForumView';
+import { LegalModalTab, ReportTargetContext } from './LegalSafetyModal';
+import { PublicFeedView } from './PublicFeedView';
+
+export type CommonsSubTab = 'library' | 'circle' | 'island';
+
+interface CommonsHubViewProps {
+  initialSubTab?: CommonsSubTab;
+  theme: AppTheme;
+  onSyncThemeFromIsland: (theme: AppTheme) => void;
+  profile: UserProfile;
+  writingProgress: IslandWritingProgress;
+  myDocuments: WritingDocument[];
+  displayedDocuments: WritingDocument[];
+  publishedSkins: PublishedOctoberSkin[];
+  curatedBookshelves: CuratedBookshelf[];
+  communities: ForumCommunity[];
+  joinedCommunityIds: string[];
+  posts: ForumPost[];
+  writingGroups: WritingGroup[];
+  critiqueQueue: CritiqueExchangeItem[];
+  currentUserId: string;
+  currentUserName: string;
+  previewingSkinId: string | null;
+  pendingCircleSlug?: string | null;
+  onOpenFlipbook: (docId: string) => void;
+  onStartSprint: (session: CoWritingSprintSession) => void;
+  onCreateBookshelf?: (shelf: Omit<CuratedBookshelf, 'id' | 'createdAt'>) => void;
+  onToggleBookInShelf?: (shelfId: string, docId: string) => void;
+  onTrySkinLive: (skin: PublishedOctoberSkin) => void;
+  onRemixSkin: (skin: PublishedOctoberSkin) => void;
+  onLikeSkin: (skinId: string) => void;
+  onDeleteSkin: (skinId: string) => void;
+  onOpenPublishSkinModal: () => void;
+  onOpenIndieStudio: () => void;
+  onSignAuthorGuestbook?: (
+    handle: string,
+    authorName: string,
+    message: string,
+    stamp?: string
+  ) => Promise<boolean>;
+  onOpenCornerUrl?: (handle: string) => void;
+  onCreatePost: (payload: {
+    communityId: string;
+    communitySlug: string;
+    title: string;
+    body: string;
+    postType: ForumPost['postType'];
+  }) => void;
+  onCreateCommunity: (payload: { slug: string; name: string; description: string }) => void;
+  onToggleJoinCommunity: (communityId: string) => void;
+  onUpdateWritingGroups: (groups: WritingGroup[]) => void;
+  onSyncWritingGroup?: (group: WritingGroup) => void;
+  onJoinGroupByCode?: (code: string) => Promise<WritingGroup | null>;
+  onUpvotePost: (postId: string) => void;
+  onAddReply: (postId: string, body: string) => void;
+  onSubmitCritiqueFeedback?: (itemId: string, body: string, quotedLine?: string) => void;
+  onHighlightCritiqueLine?: (itemId: string, lineText: string, note?: string) => void;
+  onSaveInspirationLine?: (title: string, quoteText: string) => void;
+  onPostToCritiqueExchange?: (item: Omit<CritiqueExchangeItem, 'id' | 'critiques' | 'createdAt'>) => void;
+  onOpenLegal?: (tab?: LegalModalTab) => void;
+  onReportContent?: (target: ReportTargetContext) => void;
+}
+
+export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
+  initialSubTab = 'library',
+  theme,
+  onSyncThemeFromIsland,
+  profile,
+  writingProgress,
+  myDocuments,
+  displayedDocuments,
+  publishedSkins,
+  curatedBookshelves,
+  communities,
+  joinedCommunityIds,
+  posts,
+  writingGroups,
+  critiqueQueue,
+  currentUserId,
+  currentUserName,
+  previewingSkinId,
+  pendingCircleSlug,
+  onOpenFlipbook,
+  onStartSprint,
+  onCreateBookshelf,
+  onToggleBookInShelf,
+  onTrySkinLive,
+  onRemixSkin,
+  onLikeSkin,
+  onDeleteSkin,
+  onOpenPublishSkinModal,
+  onOpenIndieStudio,
+  onSignAuthorGuestbook,
+  onOpenCornerUrl,
+  onCreatePost,
+  onCreateCommunity,
+  onToggleJoinCommunity,
+  onUpdateWritingGroups,
+  onSyncWritingGroup,
+  onJoinGroupByCode,
+  onUpvotePost,
+  onAddReply,
+  onSubmitCritiqueFeedback,
+  onHighlightCritiqueLine,
+  onSaveInspirationLine,
+  onPostToCritiqueExchange,
+  onOpenLegal,
+  onReportContent,
+}) => {
+  const [subTab, setSubTab] = useState<CommonsSubTab>(initialSubTab);
+  const [islandOnlineCount, setIslandOnlineCount] = useState(1);
+  const [islandNotice, setIslandNotice] = useState<string | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
+
+  const myPublishedBooks: IslandPublishedBookSummary[] = useMemo(
+    () => myDocuments.filter((d) => d.isPublic).map(summarizeBookForIsland),
+    [myDocuments]
+  );
+
+  const featuredCommunityBooks: IslandPublishedBookSummary[] = useMemo(
+    () =>
+      displayedDocuments
+        .filter((d) => d.isPublic)
+        .slice(0, 6)
+        .map(summarizeBookForIsland),
+    [displayedDocuments]
+  );
+
+  const postSyncToIsland = React.useCallback(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    const msg = buildSyncStateMessage({
+      theme,
+      atmosphere: themeToIslandAtmosphere(theme),
+      profile: {
+        displayName: profile.displayName || 'Writer',
+        handle: profile.handle || 'october_writer',
+        avatarColor: profile.avatarColor || '#C25224',
+      },
+      writingProgress,
+      publishedBooks: myPublishedBooks,
+      featuredBooks: featuredCommunityBooks,
+    });
+    win.postMessage(msg, window.location.origin);
+  }, [
+    theme,
+    profile.displayName,
+    profile.handle,
+    profile.avatarColor,
+    writingProgress,
+    myPublishedBooks,
+    featuredCommunityBooks,
+  ]);
+
+  // Push live state whenever theme, profile, progress, or published books change
+  useEffect(() => {
+    if (subTab === 'island') {
+      postSyncToIsland();
+    }
+  }, [subTab, postSyncToIsland]);
+
+  // Listen for Island -> Parent postMessage events
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (!isSameOriginEvent(event.origin, window.location.origin)) return;
+      const parsed = parseIslandToParentMessage(event.data);
+      if (!parsed) return;
+
+      if (parsed.type === 'october:island-ready') {
+        setIslandOnlineCount(parsed.payload.onlineCount);
+        postSyncToIsland();
+        return;
+      }
+
+      if (parsed.type === 'october:online-count') {
+        setIslandOnlineCount(parsed.payload.onlineCount);
+        return;
+      }
+
+      if (parsed.type === 'october:atmosphere-changed') {
+        const nextTheme = islandAtmosphereToTheme(parsed.payload.atmosphere);
+        if (nextTheme !== theme) {
+          onSyncThemeFromIsland(nextTheme);
+        }
+        return;
+      }
+
+      if (parsed.type === 'october:open-library') {
+        if (parsed.payload.bookId) {
+          onOpenFlipbook(parsed.payload.bookId);
+        } else {
+          setSubTab('library');
+        }
+        return;
+      }
+
+      if (parsed.type === 'october:open-book') {
+        onOpenFlipbook(parsed.payload.bookId);
+        return;
+      }
+
+      if (parsed.type === 'october:start-sprint') {
+        onStartSprint(parsed.payload);
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [theme, onSyncThemeFromIsland, onOpenFlipbook, onStartSprint, postSyncToIsland]);
+
+  const handlePlaceStoryCottage = () => {
+    const firstBook = myPublishedBooks[0] || featuredCommunityBooks[0];
+    if (!firstBook) {
+      setIslandNotice('Publish any story from your Desk first to place a clickable Story Cottage on the island.');
+      return;
+    }
+    const win = iframeRef.current?.contentWindow;
+    if (win) {
+      win.postMessage(buildPlaceStoryCottageMessage(firstBook), window.location.origin);
+      setIslandNotice(`Story Cottage lit for “${firstBook.title}” — visitors can click it to read!`);
+    }
+  };
+
+  return (
+    <div className="flex-1 h-full min-w-0 flex flex-col overflow-hidden">
+      {/* Unified Commons Top Strip */}
+      <header className="shrink-0 px-5 md:px-8 py-3 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/85 backdrop-blur-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          <h1 className="font-editorial text-lg font-medium tracking-tight text-[var(--text-primary)]">
+            Commons
+          </h1>
+          <nav
+            aria-label="Commons sections"
+            role="tablist"
+            className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)]/80"
+          >
+            {(
+              [
+                { id: 'library', label: 'Library', icon: Compass },
+                { id: 'circle', label: 'Reading Circle', icon: HeartHandshake },
+                { id: 'island', label: 'October Island', icon: TreePine },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = subTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSubTab(item.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-[var(--accent-primary)]' : ''}`} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Connected Island Controls when viewing October Island */}
+        {subTab === 'island' && (
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-muted)]">
+            <span className="inline-flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-[var(--accent-saved)]" />
+              <span>{islandOnlineCount} online</span>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1">
+              <Flame
+                className={`w-3.5 h-3.5 ${
+                  writingProgress.goalMet
+                    ? 'text-[var(--accent-highlight)]'
+                    : 'text-[var(--text-muted)]'
+                }`}
+              />
+              <span>
+                {writingProgress.goalMet
+                  ? 'Writer’s Lantern lit'
+                  : `${writingProgress.todayWords}/${writingProgress.dailyWordGoal}w to light lantern`}
+              </span>
+            </span>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={handlePlaceStoryCottage}
+              className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline"
+            >
+              <Home className="w-3.5 h-3.5" />
+              <span>Place Story Cottage</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onStartSprint({
+                  location: 'bonfire',
+                  locationName: 'October Bonfire Ring',
+                  onlineCount: islandOnlineCount,
+                  durationMinutes: 25,
+                })
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium hover:opacity-90"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>25m Bonfire Sprint</span>
+            </button>
+          </div>
+        )}
+      </header>
+
+      {subTab === 'island' && islandNotice && (
+        <div className="shrink-0 px-5 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-hairline)] flex items-center justify-between text-xs text-[var(--text-primary)]">
+          <span>{islandNotice}</span>
+          <button
+            type="button"
+            onClick={() => setIslandNotice(null)}
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] ml-3"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Active Sub-View */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        {subTab === 'library' && (
+          <PublicFeedView
+            documents={displayedDocuments}
+            publishedSkins={publishedSkins}
+            curatedBookshelves={curatedBookshelves}
+            currentUserId={currentUserId}
+            currentUserName={currentUserName}
+            currentUserHandle={profile.handle}
+            previewingSkinId={previewingSkinId}
+            onOpenFlipbook={onOpenFlipbook}
+            onCreateBookshelf={onCreateBookshelf}
+            onToggleBookInShelf={onToggleBookInShelf}
+            onTrySkinLive={onTrySkinLive}
+            onRemixSkin={onRemixSkin}
+            onLikeSkin={onLikeSkin}
+            onDeleteSkin={onDeleteSkin}
+            onOpenPublishModal={onOpenPublishSkinModal}
+            onOpenIndieStudio={onOpenIndieStudio}
+            onSignAuthorGuestbook={onSignAuthorGuestbook}
+            onOpenCornerUrl={onOpenCornerUrl}
+          />
+        )}
+
+        {subTab === 'circle' && (
+          <ForumView
+            communities={communities}
+            joinedCommunityIds={joinedCommunityIds}
+            posts={posts}
+            writingGroups={writingGroups}
+            documents={displayedDocuments}
+            critiqueQueue={critiqueQueue}
+            critiqueKarma={profile.critiqueKarma ?? 2}
+            profile={profile}
+            currentUserId={currentUserId}
+            currentUserName={currentUserName}
+            onCreatePost={onCreatePost}
+            onCreateCommunity={onCreateCommunity}
+            onToggleJoinCommunity={onToggleJoinCommunity}
+            onUpdateWritingGroups={onUpdateWritingGroups}
+            onSyncWritingGroup={onSyncWritingGroup}
+            onJoinGroupByCode={onJoinGroupByCode}
+            initialCommunitySlug={pendingCircleSlug}
+            onUpvotePost={onUpvotePost}
+            onAddReply={onAddReply}
+            onSubmitCritiqueFeedback={onSubmitCritiqueFeedback}
+            onHighlightCritiqueLine={onHighlightCritiqueLine}
+            onSaveInspirationLine={onSaveInspirationLine}
+            onPostToCritiqueExchange={onPostToCritiqueExchange}
+            onOpenLegal={onOpenLegal}
+            onReportContent={onReportContent}
+          />
+        )}
+
+        {subTab === 'island' && (
+          <iframe
+            ref={iframeRef}
+            onLoad={postSyncToIsland}
+            className="block h-full min-h-0 w-full flex-1 border-0"
+            src="/october-island/"
+            title="October Island"
+            allow="fullscreen"
+          />
+        )}
+      </div>
+    </div>
+  );
+};

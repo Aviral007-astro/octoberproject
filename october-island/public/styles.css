@@ -776,16 +776,16 @@ body[data-walk-mobile="1"] .dock-pill {
 
 .weave-toast {
   position: fixed;
-  top: max(18px, env(safe-area-inset-top, 18px));
+  top: calc(max(14px, env(safe-area-inset-top, 14px)) + 52px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 14;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 253, 249, 0.96);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 8px 16px;
   font-size: 0.82rem;
-  color: var(--ink-muted);
+  color: var(--ink);
   box-shadow: var(--shadow-pill);
   pointer-events: none;
   max-width: min(90vw, 520px);
@@ -794,7 +794,7 @@ body[data-walk-mobile="1"] .dock-pill {
 
 @media (max-width: 780px) {
   .weave-toast {
-    top: calc(max(12px, env(safe-area-inset-top, 12px)) + 48px);
+    top: calc(max(12px, env(safe-area-inset-top, 12px)) + 56px);
   }
 }
 
@@ -1265,12 +1265,166 @@ body[data-walk-mobile="1"] .walk-esc-hint {
   }
 }
 
+/* Contextual Landmark Action Card (Grand Library / Story Cottages / Sprints) */
+.landmark-action-card {
+  position: fixed;
+  left: 50%;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(92vw, 620px);
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(255, 253, 249, 0.94);
+  color: #231914;
+  border: 1px solid rgba(35, 25, 20, 0.14);
+  box-shadow: 0 12px 30px rgba(35, 25, 20, 0.16);
+  backdrop-filter: blur(12px);
+}
+
+.landmark-action-card[hidden] {
+  display: none !important;
+}
+
+.landmark-action-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.landmark-action-title {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #231914;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.landmark-action-sub {
+  font-size: 0.77rem;
+  color: #6a574b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.landmark-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.landmark-action-btn {
+  appearance: none;
+  border: 1px solid rgba(35, 25, 20, 0.14);
+  border-radius: 10px;
+  background: #f7f1e6;
+  color: #231914;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 6px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.landmark-action-btn:hover {
+  background: #efe6d8;
+}
+
+.landmark-action-btn.is-primary {
+  background: #c25224;
+  border-color: #c25224;
+  color: #fffdf9;
+}
+
+.landmark-action-btn.is-primary:hover {
+  opacity: 0.92;
+}
+
+body[data-atmo="dusk"] {
+  --white: #201a17;
+  --ink: #f4ece2;
+  --ink-muted: #b4a294;
+  --ink-subtle: #8c7b6f;
+  --border: rgba(244, 236, 226, 0.14);
+  --border-strong: rgba(244, 236, 226, 0.28);
+  --surface-soft: #2a221e;
+  --meadow-accent: #e07438;
+  --harvest-gold: #e8b254;
+}
+
+body[data-atmo="dusk"] .brand-mark,
+body[data-atmo="dusk"] .cam-segment,
+body[data-atmo="dusk"] .cam-pill,
+body[data-atmo="dusk"] .dock-pill,
+body[data-atmo="dusk"] .weave-toast,
+body[data-atmo="dusk"] .hover-card,
+body[data-atmo="dusk"] .online-pill {
+  background: rgba(32, 26, 23, 0.92);
+  color: #f4ece2;
+  border-color: rgba(244, 236, 226, 0.15);
+}
+
+body[data-atmo="dusk"] .cam-btn {
+  color: #b4a294;
+}
+
+body[data-atmo="dusk"] .cam-btn.is-active {
+  background: #e07438;
+  color: #161210;
+}
+
+body[data-atmo="dusk"] .landmark-action-card {
+  background: rgba(32, 26, 23, 0.94);
+  color: #f4ece2;
+  border-color: rgba(244, 236, 226, 0.16);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.44);
+}
+
+body[data-atmo="dusk"] .landmark-action-title {
+  color: #f4ece2;
+}
+
+body[data-atmo="dusk"] .landmark-action-sub {
+  color: #b4a294;
+}
+
+body[data-atmo="dusk"] .landmark-action-btn {
+  background: #2a221e;
+  border-color: rgba(244, 236, 226, 0.15);
+  color: #f4ece2;
+}
+
+body[data-atmo="dusk"] .landmark-action-btn.is-primary {
+  background: #e07438;
+  border-color: #e07438;
+  color: #161210;
+}
+
+@media (max-width: 640px) {
+  .landmark-action-card {
+    flex-wrap: wrap;
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    padding: 9px 11px;
+  }
+}
+
 body[data-og-capture="1"] .brand-mark,
 body[data-og-capture="1"] .cam-controls,
 body[data-og-capture="1"] #avatar-btn,
 body[data-og-capture="1"] #atmosphere-btn,
 body[data-og-capture="1"] #online-pill,
 body[data-og-capture="1"] #interact-prompt,
+body[data-og-capture="1"] #landmark-action-card,
 body[data-og-capture="1"] #walk-esc-hint,
 body[data-og-capture="1"] .walk-esc-hint,
 body[data-og-capture="1"] #avatar-dialog,

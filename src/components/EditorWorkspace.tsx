@@ -109,7 +109,9 @@ import {
   SketchTeacupPages,
   SketchWaxLetter,
 } from './HandIllustrations';
+import { extractMentionQuery, filterMentionCards } from '../utils/islandBridge';
 import { StickerStudioModal } from './StickerStudioModal';
+import { StoryBibleDrawer, StoryBibleTab } from './StoryBibleDrawer';
 import { TimelineView } from './TimelineView';
 import { WikiReferencePane } from './WikiReferencePane';
 import { WritingMusicPlayer } from './WritingMusicPlayer';
@@ -272,6 +274,11 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   const [focusedWikiCardId, setFocusedWikiCardId] = useState<string | null>(null);
   const [betaPreviewMode, setBetaPreviewMode] = useState(false);
   const [showWritingRoomModal, setShowWritingRoomModal] = useState(false);
+  const [showStoryBibleDrawer, setShowStoryBibleDrawer] = useState(false);
+  const [storyBibleTab, setStoryBibleTab] = useState<StoryBibleTab>('wiki');
+  const [storyBibleCardId, setStoryBibleCardId] = useState<string | null>(null);
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [quickPeekCard, setQuickPeekCard] = useState<StoryCard | null>(null);
   const [editorToast, setEditorToast] = useState<string | null>(null);
 
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
@@ -670,8 +677,81 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     window.addEventListener('pointerup', onUp);
   };
 
+  const mentionMatches = useMemo(
+    () => (mentionQuery !== null ? filterMentionCards(cards, mentionQuery) : []),
+    [cards, mentionQuery]
+  );
+
+  const detectCaretMention = () => {
+    const sel = window.getSelection();
+    if (!sel || !sel.isCollapsed || !editorRef.current) {
+      setMentionQuery(null);
+      return;
+    }
+    const anchor = sel.anchorNode;
+    if (!anchor || !editorRef.current.contains(anchor)) {
+      setMentionQuery(null);
+      return;
+    }
+    if (anchor.nodeType === Node.TEXT_NODE) {
+      const beforeCaret = (anchor.textContent || '').slice(0, sel.anchorOffset);
+      const found = extractMentionQuery(beforeCaret);
+      setMentionQuery(found ? found.query : null);
+    } else {
+      setMentionQuery(null);
+    }
+  };
+
+  const handleInsertMentionCard = (card: StoryCard, replaceTrailingQuery = false) => {
+    if (!editorRef.current || betaPreviewMode) return;
+    editorRef.current.focus();
+    const sel = window.getSelection();
+    if (replaceTrailingQuery && sel && sel.isCollapsed && sel.anchorNode?.nodeType === Node.TEXT_NODE) {
+      const textNode = sel.anchorNode as Text;
+      const before = (textNode.textContent || '').slice(0, sel.anchorOffset);
+      const match = before.match(/(^|[\s(>])@([a-zA-Z0-9' -]{0,28})$/);
+      if (match) {
+        const atIndex = before.lastIndexOf('@');
+        const range = window.document.createRange();
+        range.setStart(textNode, atIndex);
+        range.setEnd(textNode, sel.anchorOffset);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    }
+    const safeId = escapeHtmlText(card.id);
+    const safeTitle = escapeHtmlText(card.title);
+    const safeKind = escapeHtmlText(card.cardType || 'entry');
+    window.document.execCommand(
+      'insertHTML',
+      false,
+      `<span class="october-mention-token" data-card-id="${safeId}" title="Story Bible · ${safeKind}">@${safeTitle}</span>&nbsp;`
+    );
+    setMentionQuery(null);
+    handleContentInput();
+  };
+
+  const handleEditorClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    const mentionEl = target?.closest?.('.october-mention-token') as HTMLElement | null;
+    if (mentionEl) {
+      const cardId = mentionEl.getAttribute('data-card-id');
+      if (cardId) {
+        const found = cards.find((c) => c.id === cardId);
+        if (found) {
+          setQuickPeekCard(found);
+          return;
+        }
+      }
+    }
+    if (quickPeekCard) {
+      setQuickPeekCard(null);
+    }
+  };
+
   const handleContentInput = () => {
     if (!editorRef.current || betaPreviewMode) return;
+    detectCaretMention();
     const html = sanitizeRichHtml(editorRef.current.innerHTML);
     const wc = countWordsFromHtml(html);
     if (activeDraft) {
@@ -1340,8 +1420,27 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             </div>
           </div>
 
-          {/* Right Top Controls: Split-Screen, Writing Room, Words, Goals, Timer, Focus Mode, Inspector */}
+          {/* Right Top Controls: Story Bible, Split-Screen, Writing Room, Words, Goals, Timer, Focus Mode, Inspector */}
           <div className="flex items-center gap-1.5 shrink-0 relative">
+            {/* Story Bible Slide-Over Drawer Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                setStoryBibleTab('wiki');
+                setStoryBibleCardId(null);
+                setShowStoryBibleDrawer((v) => !v);
+              }}
+              title="Story Bible (Outline, Wiki, Characters, Timeline & @mentions)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                showStoryBibleDrawer
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Story Bible</span>
+            </button>
+
             {/* Split-Screen Writing Toggle */}
             <button
               type="button"
@@ -2019,12 +2118,96 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 />
                 <SketchDivider className="w-28 h-4 text-[var(--ink-warm)] opacity-55 mb-5" />
 
+                {/* @character / @location Autocomplete & Quick-Peek Card */}
+                {mentionQuery !== null && mentionMatches.length > 0 && (
+                  <div
+                    role="listbox"
+                    aria-label="Story Bible mention suggestions"
+                    className="mb-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-lg p-1.5 max-w-sm"
+                  >
+                    <div className="px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
+                      Insert @mention from Story Bible
+                    </div>
+                    {mentionMatches.map((card) => (
+                      <button
+                        key={card.id}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleInsertMentionCard(card, true);
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-xs font-medium text-[var(--text-primary)] truncate block">
+                            @{card.title}
+                          </span>
+                          {card.subtitle && (
+                            <span className="text-[11px] text-[var(--text-muted)] truncate block">
+                              {card.subtitle}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] uppercase tracking-wider text-[var(--accent-primary)] shrink-0">
+                          {card.cardType || 'entry'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {quickPeekCard && (
+                  <div className="mb-4 rounded-xl border border-[var(--accent-primary)]/35 bg-[var(--bg-surface)] p-4 shadow-md flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 text-[11px] font-medium text-[var(--accent-primary)]">
+                        <span>Story Bible Quick-Peek</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="uppercase tracking-wider">{quickPeekCard.cardType || 'entry'}</span>
+                      </div>
+                      <h4 className="font-editorial text-lg font-medium text-[var(--text-primary)]">
+                        {quickPeekCard.title}
+                      </h4>
+                      {quickPeekCard.subtitle && (
+                        <p className="text-xs text-[var(--text-muted)]">{quickPeekCard.subtitle}</p>
+                      )}
+                      {quickPeekCard.notes && (
+                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-3">
+                          {quickPeekCard.notes}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStoryBibleCardId(quickPeekCard.id);
+                          setStoryBibleTab(quickPeekCard.cardType === 'character' ? 'characters' : 'wiki');
+                          setShowStoryBibleDrawer(true);
+                          setQuickPeekCard(null);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90"
+                      >
+                        Open in Drawer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQuickPeekCard(null)}
+                        className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                        aria-label="Close quick-peek card"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Main Rich Writing Area */}
                 <div
                   ref={editorRef}
                   contentEditable={!betaPreviewMode}
                   suppressContentEditableWarning
                   onInput={handleContentInput}
+                  onClick={handleEditorClick}
                   onMouseUp={handleEditorMouseUp}
                   style={{
                     fontSize: `${writingRoom.fontSizePx}px`,
@@ -3367,6 +3550,38 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           onClose={() => setShowWritingRoomModal(false)}
         />
       )}
+
+      <StoryBibleDrawer
+        open={showStoryBibleDrawer}
+        initialTab={storyBibleTab}
+        focusedCardId={storyBibleCardId}
+        document={docItem}
+        sections={sections}
+        activeSectionId={activeSectionId}
+        cards={cards}
+        moodboardItems={moodboardItems}
+        timelineEvents={timelineEvents}
+        currentUserId={currentUserId}
+        onClose={() => setShowStoryBibleDrawer(false)}
+        onSelectSection={(secId) => {
+          setActiveSectionId(secId);
+          setActiveDraftId(null);
+        }}
+        onInsertMention={(card) => {
+          handleInsertMentionCard(card, false);
+          setShowStoryBibleDrawer(false);
+        }}
+        onAddCard={onAddCard}
+        onAddTimelineEvent={onAddTimelineEvent}
+        onOpenFullStoryBible={
+          onOpenWikiCardInStudio
+            ? (_tab, cardId) => {
+                setShowStoryBibleDrawer(false);
+                if (cardId) onOpenWikiCardInStudio(cardId);
+              }
+            : undefined
+        }
+      />
     </div>
   );
 };

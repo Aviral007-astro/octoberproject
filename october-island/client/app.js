@@ -62,6 +62,60 @@ const interactKeyEl = document.getElementById("interact-key");
 const interactLabelEl = document.getElementById("interact-label");
 const walkEscHintBtn = document.getElementById("walk-esc-hint");
 const avatarDialog = document.getElementById("avatar-dialog");
+const landmarkActionCard = document.getElementById("landmark-action-card");
+const landmarkActionTitle = document.getElementById("landmark-action-title");
+const landmarkActionSub = document.getElementById("landmark-action-sub");
+const landmarkActionButtons = document.getElementById("landmark-action-buttons");
+const landmarkActionClose = document.getElementById("landmark-action-close");
+
+const ISLAND_BRIDGE_CHANNEL = "october-island-bridge-v1";
+let latestOnlineCount = 1;
+let syncedFeaturedBooks = [];
+let syncedPublishedBooks = [];
+let writerLanternWasLit = false;
+
+function postToParent(type, payload = {}) {
+  try {
+    if (!window.parent || window.parent === window) return;
+    window.parent.postMessage(
+      {
+        channel: ISLAND_BRIDGE_CHANNEL,
+        source: "october-island",
+        type,
+        payload,
+      },
+      window.location.origin,
+    );
+  } catch {
+    // Ignore cross-origin or standalone frame errors
+  }
+}
+
+function hideLandmarkActions() {
+  if (landmarkActionCard) landmarkActionCard.hidden = true;
+}
+
+function showLandmarkActions({ title, subtitle, actions }) {
+  if (!landmarkActionCard || !landmarkActionTitle || !landmarkActionSub || !landmarkActionButtons) {
+    return;
+  }
+  landmarkActionTitle.textContent = title || "";
+  landmarkActionSub.textContent = subtitle || "";
+  landmarkActionButtons.innerHTML = "";
+  for (const act of actions || []) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `landmark-action-btn${act.primary ? " is-primary" : ""}`;
+    btn.textContent = act.label;
+    btn.addEventListener("click", () => {
+      act.onClick?.();
+    });
+    landmarkActionButtons.appendChild(btn);
+  }
+  landmarkActionCard.hidden = false;
+}
+
+landmarkActionClose?.addEventListener("click", hideLandmarkActions);
 
 const walkJoystick = document.getElementById("walk-joystick");
 const walkJoystickKnob = document.getElementById("walk-joystick-knob");
@@ -193,10 +247,12 @@ function updateOnlinePill(count) {
     return;
   }
   const clean = Math.max(1, Math.trunc(count));
+  latestOnlineCount = clean;
   if (onlineCountEl) {
     onlineCountEl.textContent = String(clean);
   }
   onlinePill.hidden = false;
+  postToParent("october:online-count", { onlineCount: clean });
 }
 
 function isMobileWalkViewport() {
@@ -339,6 +395,87 @@ engine = createMeadowWorldEngine(
           : reading.summary
         : baseDesc;
       showToast(detail ? `${creation.name} — ${detail}` : creation.name);
+
+      const id = String(creation.id || "");
+      const nameLower = String(creation.name || "").toLowerCase();
+
+      // 1. Grand October Library or Maple Leaf Bookshop -> Open Public Library or Featured Book
+      if (id === "oct-hogwarts-library" || id === "oct-maple-bookshop" || nameLower.includes("library")) {
+        const featured = syncedFeaturedBooks[0] || syncedPublishedBooks[0] || null;
+        const actions = [
+          {
+            label: "Open Public Library",
+            primary: true,
+            onClick: () => {
+              postToParent("october:open-library", {
+                source: id === "oct-hogwarts-library" ? "grand-library" : "bookshop",
+              });
+            },
+          },
+        ];
+        if (featured) {
+          actions.push({
+            label: `Read "${featured.title.slice(0, 22)}"`,
+            onClick: () => {
+              postToParent("october:open-book", { bookId: featured.id, title: featured.title });
+            },
+          });
+        }
+        if (id === "oct-hogwarts-library") {
+          actions.push({
+            label: "Step Inside",
+            onClick: () => {
+              hideLandmarkActions();
+              engine?.enterBuildingById?.("oct-hogwarts-library");
+            },
+          });
+        }
+        showLandmarkActions({
+          title: creation.name,
+          subtitle: "Browse the community library or open a featured book in the Flipbook Reader.",
+          actions,
+        });
+        return;
+      }
+
+      // 2. Bonfire Ring or Cider Mill -> 25-minute live co-writing sprint
+      if (id === "oct-bonfire-ring" || id === "oct-cider-mill" || nameLower.includes("bonfire") || nameLower.includes("cider mill")) {
+        const isMill = id === "oct-cider-mill" || nameLower.includes("cider mill");
+        const location = isMill ? "cider-mill" : "bonfire";
+        showLandmarkActions({
+          title: creation.name,
+          subtitle: `${latestOnlineCount} ${latestOnlineCount === 1 ? "writer" : "writers"} on the island · Start a 25-minute silent sprint`,
+          actions: [
+            {
+              label: "Join 25m Writing Sprint",
+              primary: true,
+              onClick: () => {
+                hideLandmarkActions();
+                postToParent("october:start-sprint", {
+                  location,
+                  locationName: creation.name,
+                  onlineCount: latestOnlineCount,
+                  durationMinutes: 25,
+                });
+              },
+            },
+          ],
+        });
+        postToParent("october:start-sprint", {
+          location,
+          locationName: creation.name,
+          onlineCount: latestOnlineCount,
+          durationMinutes: 25,
+        });
+        return;
+      }
+
+      hideLandmarkActions();
+    },
+    onSelectStoryBook(book) {
+      if (!book || isOgCapture) return;
+      showToast(`Opening "${book.title}" by ${book.authorName || "October Writer"}…`, 3400);
+      postToParent("october:open-book", { bookId: book.id, title: book.title });
     },
     onInteractiveEvent(_creation, message) {
       if (!message || isOgCapture) return;
@@ -475,6 +612,7 @@ let currentAtmosphere = (() => {
 function applyAtmosphereUI(mode, persist = false) {
   const isDusk = mode === "dusk";
   currentAtmosphere = isDusk ? "dusk" : "day";
+  document.body.dataset.atmo = currentAtmosphere;
   engine?.setAtmosphereMode?.(currentAtmosphere);
   if (atmosphereBtn) {
     atmosphereBtn.classList.toggle("is-dusk", isDusk);
@@ -498,7 +636,9 @@ function applyAtmosphereUI(mode, persist = false) {
 applyAtmosphereUI(currentAtmosphere, false);
 
 atmosphereBtn?.addEventListener("click", () => {
-  applyAtmosphereUI(currentAtmosphere === "dusk" ? "day" : "dusk", true);
+  const next = currentAtmosphere === "dusk" ? "day" : "dusk";
+  applyAtmosphereUI(next, true);
+  postToParent("october:atmosphere-changed", { atmosphere: next });
   atmosphereBtn.blur();
 });
 
@@ -1223,4 +1363,82 @@ async function initWorld(attempt = 0) {
   }
 }
 
+// Listen for Grand Library interior lectern action -> open parent Library
+window.addEventListener("october-island:interior-action", (evt) => {
+  const detail = evt?.detail || {};
+  if (detail.action === "open-library") {
+    showToast("Lumos! Opening the Grand October Library…", 3200);
+    postToParent("october:open-library", { source: detail.source || "grand-library" });
+  }
+});
+
+// Listen for parent October Studio postMessage bridge commands
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin) return;
+  const msg = event.data;
+  if (!msg || typeof msg !== "object") return;
+  if (msg.channel !== ISLAND_BRIDGE_CHANNEL || msg.source !== "october-studio") return;
+
+  if (msg.type === "october:sync-state" && msg.payload) {
+    const p = msg.payload;
+    if (p.atmosphere === "day" || p.atmosphere === "dusk") {
+      if (p.atmosphere !== currentAtmosphere) {
+        applyAtmosphereUI(p.atmosphere, true);
+      }
+    }
+    if (p.profile && typeof p.profile.displayName === "string" && p.profile.displayName.trim()) {
+      const currentApp = engine?.getLocalAppearance?.() || {};
+      const nextApp = {
+        ...currentApp,
+        name: p.profile.displayName.trim().slice(0, 24),
+        ...(typeof p.profile.avatarColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.profile.avatarColor)
+          ? { topColor: p.profile.avatarColor }
+          : {}),
+      };
+      const updated = engine?.setLocalAppearance?.(nextApp);
+      if (updated) {
+        syncAvatarSwatchDot(updated);
+        mpClient?.sendProfile?.(updated);
+      }
+    }
+    if (p.writingProgress) {
+      const lit = Boolean(p.writingProgress.goalMet);
+      engine?.setWriterLanternLit?.(lit);
+      if (lit && !writerLanternWasLit) {
+        showToast("Daily word goal reached — your Writer's Lantern is lit by the Grand Library!", 4600);
+      }
+      writerLanternWasLit = lit;
+    }
+    if (Array.isArray(p.publishedBooks)) {
+      syncedPublishedBooks = p.publishedBooks;
+      engine?.setStoryCottages?.(p.publishedBooks);
+    }
+    if (Array.isArray(p.featuredBooks)) {
+      syncedFeaturedBooks = p.featuredBooks;
+    }
+    return;
+  }
+
+  if (msg.type === "october:place-story-cottage" && msg.payload?.book) {
+    const book = msg.payload.book;
+    if (!syncedPublishedBooks.some((b) => b.id === book.id)) {
+      syncedPublishedBooks = [book, ...syncedPublishedBooks];
+      engine?.setStoryCottages?.(syncedPublishedBooks);
+    }
+    engine?.focusOn?.(0, 10.5, 1.5);
+    showToast(`Story Stall placed for "${book.title}" — click it anytime to read!`, 4600);
+    return;
+  }
+
+  if (msg.type === "october:focus-landmark" && msg.payload?.landmarkId) {
+    const lid = String(msg.payload.landmarkId);
+    engine?.focusCreationById?.(lid);
+  }
+});
+
 initWorld();
+postToParent("october:island-ready", {
+  atmosphere: currentAtmosphere,
+  onlineCount: latestOnlineCount,
+});
+

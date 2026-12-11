@@ -183,14 +183,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const themes: { id: AppTheme; name: string; desc: string; swatch: string; accent: string }[] = [
-    { id: 'obsidian', name: 'Obsidian Night', desc: 'Deep charcoal studio with warm gold ink', swatch: '#141416', accent: '#D4A359' },
-    { id: 'espresso', name: 'Espresso Roast', desc: 'Dark roasted walnut with warm caramel accents', swatch: '#221A16', accent: '#E0A96D' },
-    { id: 'velvet', name: 'Burgundy Velvet', desc: 'Moody oxblood plum with rose-brass highlights', swatch: '#21171C', accent: '#E29CA7' },
-    { id: 'matcha', name: 'Matcha Ink', desc: 'Botanical deep moss for calm longform drafts', swatch: '#151B17', accent: '#8FB996' },
-    { id: 'twilight', name: 'Twilight Folio', desc: 'Midnight indigo slate with soft copper', swatch: '#161822', accent: '#D99B66' },
-    { id: 'paper', name: 'Warm Linen Paper', desc: 'High-contrast daylight stationery canvas', swatch: '#F8F6F1', accent: '#9A5B13' },
-    { id: 'sepia', name: 'Sepia Archive', desc: 'Vintage library parchment with deep umber ink', swatch: '#F3EAD6', accent: '#7C3F1D' },
-    { id: 'nordic', name: 'Nordic Frost', desc: 'Crisp cool architectural daylight & cobalt ink', swatch: '#F2F5F8', accent: '#214E82' },
+    {
+      id: 'autumn-folio',
+      name: 'Autumn Folio (Light)',
+      desc: 'Warm parchment, espresso ink, and burnt maple · syncs with Golden Day Island',
+      swatch: '#F7F1E6',
+      accent: '#C25224',
+    },
+    {
+      id: 'hearth-dusk',
+      name: 'Hearth Dusk (Dark)',
+      desc: 'Charred cedar, candlelit ivory, and ember orange · syncs with Harvest Dusk Island',
+      swatch: '#161210',
+      accent: '#E07438',
+    },
   ];
 
   return (

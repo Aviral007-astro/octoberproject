@@ -3,20 +3,18 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   Bell,
-  BookOpen,
-  Calendar,
+  BookMarked,
   Check,
   Cloud,
   CloudOff,
   Compass,
-  HeartHandshake,
+  FlaskConical,
   HelpCircle,
   Home,
-  LayoutGrid,
   Loader2,
   LogIn,
   LogOut,
-  Paintbrush,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -24,7 +22,7 @@ import {
   Settings,
   SlidersHorizontal,
   Sparkles,
-  TreePine,
+  Sun,
   User,
   Users,
 } from 'lucide-react';
@@ -60,19 +58,34 @@ interface SidebarProps {
   onOpenInbox?: () => void;
 }
 
-const CORE_ITEMS: { id: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'notebook', label: 'My Desk', icon: Home },
-  { id: 'feed', label: 'Library', icon: Compass },
-  { id: 'island', label: 'Island', icon: TreePine },
-  { id: 'forum', label: 'Reading Circle', icon: HeartHandshake },
-  { id: 'profile', label: 'My Corner', icon: User },
-];
-
-const STUDIO_ITEMS: { id: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'moodboard', label: 'Story Outline', icon: LayoutGrid },
-  { id: 'cards', label: 'Story Wiki', icon: BookOpen },
-  { id: 'timeline', label: 'Timeline', icon: Calendar },
-  { id: 'shared', label: 'Shared with me', icon: Users },
+const PILLAR_ITEMS: {
+  id: 'notebook' | 'story-bible' | 'commons';
+  label: string;
+  hint: string;
+  icon: React.ComponentType<{ className?: string }>;
+  matchTabs: AppTab[];
+}[] = [
+  {
+    id: 'notebook',
+    label: 'Desk',
+    hint: 'Write & resume manuscripts',
+    icon: Home,
+    matchTabs: ['notebook', 'shared'],
+  },
+  {
+    id: 'story-bible',
+    label: 'Story Bible',
+    hint: 'Outline, Wiki, Characters & Timeline',
+    icon: BookMarked,
+    matchTabs: ['story-bible', 'moodboard', 'cards', 'timeline'],
+  },
+  {
+    id: 'commons',
+    label: 'Commons',
+    hint: 'Library, Reading Circle & October Island',
+    icon: Compass,
+    matchTabs: ['commons', 'feed', 'forum', 'island'],
+  },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -93,47 +106,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onReplayOnboarding,
   onOpenLegal,
   onQuickCreatePage,
-  workspaceMode = 'simple',
-  onChangeWorkspaceMode,
   syncStatus,
   onRetrySync,
   unreadInboxCount = 0,
   onOpenInbox,
 }) => {
-  const isStudioTab = STUDIO_ITEMS.some((i) => i.id === activeTab);
-  const showAdvanced = workspaceMode === 'advanced' || isStudioTab;
   const [showHelp, setShowHelp] = useState(false);
-  const [showThemePicker, setShowThemePicker] = useState(false);
+  const [showLabs, setShowLabs] = useState(false);
 
-  const themes: { id: AppTheme; label: string; swatch: string }[] = [
-    { id: 'obsidian', label: 'Obsidian', swatch: '#141416' },
-    { id: 'espresso', label: 'Espresso', swatch: '#221A16' },
-    { id: 'velvet', label: 'Burgundy', swatch: '#21171C' },
-    { id: 'matcha', label: 'Matcha Ink', swatch: '#151B17' },
-    { id: 'twilight', label: 'Twilight', swatch: '#161822' },
-    { id: 'paper', label: 'Warm Paper', swatch: '#F8F6F1' },
-    { id: 'sepia', label: 'Sepia Folio', swatch: '#F3EAD6' },
-    { id: 'nordic', label: 'Nordic Frost', swatch: '#F2F5F8' },
-  ];
+  const isLight = theme === 'autumn-folio';
 
   const renderSaveIndicator = () => {
     const st = syncStatus?.status || (isOnline ? (isSignedIn ? 'synced' : 'saved-local') : 'offline');
     if (st === 'saving') {
       return (
         <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)]">
-          <Loader2 className="w-3 h-3 animate-spin text-[var(--ink-warm)]" /> Saving…
+          <Loader2 className="w-3 h-3 animate-spin text-[var(--accent-primary)]" /> Saving…
         </span>
       );
     }
     if (st === 'sync-failed') {
       return (
-        <span className="inline-flex items-center gap-1 text-[10.5px] text-rose-400">
+        <span className="inline-flex items-center gap-1 text-[10.5px] text-rose-500">
           <AlertTriangle className="w-3 h-3" /> Sync failed
           {onRetrySync && (
             <button
               type="button"
               onClick={onRetrySync}
-              className="underline ml-1 hover:text-rose-300"
+              className="underline ml-1 hover:opacity-80"
             >
               Retry
             </button>
@@ -143,62 +143,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
     if (st === 'offline' || !isOnline) {
       return (
-        <span className="inline-flex items-center gap-1 text-[10.5px] text-amber-400">
+        <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent-highlight)]">
           <CloudOff className="w-3 h-3" /> Offline · Saved locally
         </span>
       );
     }
     if (isSignedIn && st === 'synced') {
       return (
-        <span className="inline-flex items-center gap-1 text-[10.5px] text-emerald-400/90">
+        <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent-saved)]">
           <Cloud className="w-3 h-3" /> Synced
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)]">
-        <Check className="w-3 h-3" /> Saved locally
+        <Check className="w-3 h-3 text-[var(--accent-saved)]" /> Saved locally
       </span>
-    );
-  };
-
-  const renderNavBtn = (
-    item: {
-      id: AppTab;
-      label: string;
-      icon: React.ComponentType<{ className?: string }>;
-    },
-    subtle = false
-  ) => {
-    const Icon = item.icon;
-    const active = activeTab === item.id;
-    return (
-      <button
-        key={item.id}
-        onClick={() => onSelectTab(item.id)}
-        title={item.label}
-        className={`relative flex items-center gap-3 px-3 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-          subtle ? 'text-[13px]' : 'text-[13.5px] font-medium'
-        } ${
-          active
-            ? 'text-[var(--text-primary)] font-medium'
-            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/45'
-        }`}
-      >
-        {active && (
-          <motion.span
-            layoutId="october-sidebar-pill"
-            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className="absolute inset-0 rounded-lg bg-[var(--bg-elevated)]/80"
-          />
-        )}
-        <Icon
-          className={`relative z-10 w-4 h-4 shrink-0 ${
-            active ? 'text-[var(--ink-warm)]' : 'opacity-75'
-          }`}
-        />
-        {!collapsed && <span className="relative z-10 truncate">{item.label}</span>}
-      </button>
     );
   };
 
@@ -208,8 +168,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         data-protected-shell="true"
         className={`hidden md:flex h-full shrink-0 ${
           sidebarPosition === 'right' ? 'border-l' : 'border-r'
-        } border-[var(--border-hairline)]/40 bg-[var(--bg-sidebar)] flex-col justify-between transition-[width] duration-200 select-none ${
-          collapsed ? 'w-[64px]' : 'w-[232px]'
+        } border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex-col justify-between transition-[width] duration-200 select-none ${
+          collapsed ? 'w-[64px]' : 'w-[236px]'
         }`}
       >
         <div className="p-3.5 flex flex-col gap-5 overflow-y-auto">
@@ -217,20 +177,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex items-center justify-between px-1.5 pt-1">
             {!collapsed && (
               <button
+                type="button"
                 onClick={() => onSelectTab('notebook')}
                 className="flex items-center gap-2 text-[var(--text-primary)] whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
               >
-                <SketchOctopusEmblem className="w-5 h-5 text-[var(--text-primary)]" />
+                <SketchOctopusEmblem className="w-5 h-5 text-[var(--accent-primary)]" />
                 <span className="font-editorial text-[20px] font-medium tracking-tight">
                   October
                 </span>
               </button>
             )}
             <button
+              type="button"
               onClick={onToggleCollapse}
               title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 transition-colors shrink-0"
+              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors shrink-0"
             >
               {collapsed ? (
                 <PanelLeftOpen className="w-4 h-4" />
@@ -246,114 +208,177 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               onClick={onQuickCreatePage}
               title="Start a new private page"
-              className={`flex items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium text-[13px] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 ${
+              className={`flex items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium text-[13px] hover:opacity-92 transition-opacity whitespace-nowrap shrink-0 ${
                 collapsed ? 'p-2' : 'px-3.5 py-2.5'
               }`}
             >
               <Plus className="w-4 h-4 shrink-0" />
-              {!collapsed && <span>Write</span>}
+              {!collapsed && <span>New Page</span>}
             </button>
           )}
 
-          {/* Core 4 Simple Workspace Pillars */}
+          {/* 3 Clear Pillars: Desk · Story Bible · Commons */}
           <nav className="flex flex-col gap-1" aria-label="Primary">
-            {CORE_ITEMS.map((item) => renderNavBtn(item))}
+            {PILLAR_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = item.matchTabs.includes(activeTab);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectTab(item.id)}
+                  title={item.hint}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors whitespace-nowrap shrink-0 text-[13.5px] ${
+                    active
+                      ? 'text-[var(--text-primary)] font-semibold'
+                      : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="october-sidebar-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]/80"
+                    />
+                  )}
+                  <Icon
+                    className={`relative z-10 w-4 h-4 shrink-0 ${
+                      active ? 'text-[var(--accent-primary)]' : 'opacity-75'
+                    }`}
+                  />
+                  {!collapsed && <span className="relative z-10 truncate">{item.label}</span>}
+                </button>
+              );
+            })}
           </nav>
 
-          {/* Progressive Disclosure: Simple Workspace vs Advanced Studio */}
-          {!collapsed && onChangeWorkspaceMode && (
-            <div className="px-1">
-              <div className="grid grid-cols-2 p-0.5 rounded-lg bg-[var(--bg-elevated)]/60 border border-[var(--border-hairline)]/40 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => onChangeWorkspaceMode('simple')}
-                  className={`py-1 rounded-md font-medium transition-colors ${
-                    workspaceMode === 'simple'
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Simple
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeWorkspaceMode('advanced')}
-                  className={`py-1 rounded-md font-medium transition-colors ${
-                    workspaceMode === 'advanced'
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Studio
-                </button>
-              </div>
-            </div>
-          )}
-
-          {showAdvanced && (
-            <div className="space-y-1">
-              {!collapsed && (
-                <div className="px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                  Advanced Studio
-                </div>
-              )}
-              <nav className="flex flex-col gap-0.5" aria-label="Advanced Studio">
-                {STUDIO_ITEMS.map((item) => renderNavBtn(item, true))}
-              </nav>
-            </div>
-          )}
-
-          {/* Quiet Utility Links: Inbox, Optional Opt-in AI Helper, Settings */}
-          <div className="pt-2 border-t border-[var(--border-hairline)]/40 flex flex-col gap-0.5">
+          {/* Quiet Utility Section */}
+          <div className="pt-3 border-t border-[var(--border-hairline)]/60 flex flex-col gap-0.5">
             {onOpenInbox && (
               <button
                 type="button"
                 onClick={onOpenInbox}
-                title="Little things that happened"
-                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/45 transition-colors whitespace-nowrap shrink-0"
+                title="Activity & notifications"
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/55 transition-colors whitespace-nowrap shrink-0"
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Bell className="w-4 h-4 shrink-0 opacity-80" />
                   {!collapsed && <span className="truncate">Inbox</span>}
                 </span>
                 {unreadInboxCount > 0 && (
-                  <span className="text-[11px] font-medium text-[var(--ink-warm)] tabular-nums shrink-0">
+                  <span className="text-[11px] font-medium text-[var(--accent-primary)] tabular-nums shrink-0">
                     {unreadInboxCount}
                   </span>
                 )}
               </button>
             )}
 
-            {/* AI Helper is strictly opt-in (off by default in Settings) */}
             {profile.aiHelperEnabled && (
               <button
                 type="button"
                 onClick={onOpenOctoberAi}
                 title="Optional Writing Helper (No Ghostwriting)"
-                className="flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/45 transition-colors whitespace-nowrap shrink-0"
+                className="flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/55 transition-colors whitespace-nowrap shrink-0"
               >
-                <Sparkles className="w-4 h-4 text-[var(--ink-warm)] shrink-0 opacity-85" />
+                <Sparkles className="w-4 h-4 text-[var(--accent-primary)] shrink-0 opacity-85" />
                 {!collapsed && <span className="truncate">Writing Helper</span>}
               </button>
             )}
 
-            {renderNavBtn({ id: 'settings', label: 'Settings', icon: Settings }, true)}
+            <button
+              type="button"
+              onClick={() => {
+                setShowLabs((v) => !v);
+                setShowHelp(false);
+              }}
+              title="Optional Labs & Decorative Studios"
+              aria-expanded={showLabs}
+              className={`flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'profile' || activeTab === 'shared' || showLabs
+                  ? 'text-[var(--text-primary)] bg-[var(--bg-elevated)]/65 font-medium'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/55'
+              }`}
+            >
+              <FlaskConical className="w-4 h-4 shrink-0 opacity-80" />
+              {!collapsed && <span className="truncate">Labs</span>}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectTab('settings')}
+              title="Settings"
+              className={`flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'settings'
+                  ? 'text-[var(--text-primary)] bg-[var(--bg-elevated)]/65 font-medium'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/55'
+              }`}
+            >
+              <Settings className="w-4 h-4 shrink-0 opacity-80" />
+              {!collapsed && <span className="truncate">Settings</span>}
+            </button>
           </div>
         </div>
 
-        {/* Footer with Honest Save Status + Account */}
-        <div className="p-3 border-t border-[var(--border-hairline)]/40 flex flex-col gap-2 relative">
+        {/* Footer: 2-Palette Switcher (syncs with Island) + Account */}
+        <div className="p-3 border-t border-[var(--border-hairline)]/70 flex flex-col gap-2.5 relative">
           {!collapsed && syncStatus?.storageWarning && (
-            <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/35 text-[10.5px] text-amber-200 leading-snug">
+            <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/35 text-[10.5px] text-amber-700 dark:text-amber-200 leading-snug">
               {syncStatus.storageWarning}
             </div>
           )}
 
           {!collapsed && <PWAInstallButton />}
 
+          {/* Signature 2-Palette Toggle (Autumn Folio <-> Hearth Dusk) */}
+          {!collapsed ? (
+            <div
+              role="group"
+              aria-label="October palette"
+              className="grid grid-cols-2 p-0.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[11px]"
+            >
+              <button
+                type="button"
+                onClick={() => onChangeTheme('autumn-folio')}
+                aria-pressed={isLight}
+                className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg font-medium transition-colors ${
+                  isLight
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5 text-[var(--accent-highlight)]" />
+                <span>Autumn Folio</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeTheme('hearth-dusk')}
+                aria-pressed={!isLight}
+                className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg font-medium transition-colors ${
+                  !isLight
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Moon className="w-3.5 h-3.5 text-[var(--accent-highlight)]" />
+                <span>Hearth Dusk</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onChangeTheme(isLight ? 'hearth-dusk' : 'autumn-folio')}
+              title={isLight ? 'Switch to Hearth Dusk' : 'Switch to Autumn Folio'}
+              aria-label={isLight ? 'Switch to Hearth Dusk' : 'Switch to Autumn Folio'}
+              className="mx-auto p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+            >
+              {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </button>
+          )}
+
           {!collapsed && (
-            <div className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg hover:bg-[var(--bg-elevated)]/35 transition-colors">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 px-1 py-1 rounded-lg hover:bg-[var(--bg-elevated)]/45 transition-colors">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
                 {profile.avatarUrl ? (
                   <img
                     src={profile.avatarUrl}
@@ -363,128 +388,121 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   />
                 ) : (
                   <div
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 text-[#141416]"
-                    style={{ backgroundColor: profile.avatarColor || '#D4A359' }}
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 text-[#FFFDF9]"
+                    style={{ backgroundColor: profile.avatarColor || '#C25224' }}
                   >
                     {(profile.displayName || 'W').charAt(0).toUpperCase()}
                   </div>
                 )}
-                <div className="min-w-0">
+                <div className="flex-1 min-w-0 overflow-hidden">
                   <p className="text-xs font-medium text-[var(--text-primary)] truncate">
                     {profile.displayName}
                   </p>
-                  <div className="truncate">{renderSaveIndicator()}</div>
+                  <div className="text-[10.5px] leading-tight overflow-hidden whitespace-nowrap text-ellipsis">
+                    {renderSaveIndicator()}
+                  </div>
                 </div>
               </div>
-              {isSignedIn ? (
-                <div className="flex items-center gap-0.5 shrink-0">
-                  {syncStatus?.status === 'sync-failed' && onRetrySync && (
-                    <button
-                      onClick={onRetrySync}
-                      title="Retry cloud sync"
-                      className="p-1 rounded-md text-rose-400 hover:bg-[var(--bg-elevated)]"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button
-                    onClick={onSignOut}
-                    title="Sign out"
-                    className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors shrink-0"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ) : (
+              <div className="flex items-center gap-0.5 shrink-0">
                 <button
-                  onClick={onSignIn}
-                  title="Sign in with Google for cloud sync"
-                  className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-[var(--ink-warm)] hover:bg-[var(--bg-elevated)] transition-colors shrink-0"
+                  type="button"
+                  onClick={() => {
+                    setShowHelp((v) => !v);
+                    setShowLabs(false);
+                  }}
+                  title="Field guide"
+                  aria-label="Open October field guide"
+                  className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
                 >
-                  <LogIn className="w-3 h-3" />
-                  <span>Sync</span>
+                  <HelpCircle className="w-3.5 h-3.5" />
                 </button>
-              )}
+                {isSignedIn ? (
+                  <>
+                    {syncStatus?.status === 'sync-failed' && onRetrySync && (
+                      <button
+                        type="button"
+                        onClick={onRetrySync}
+                        title="Retry cloud sync"
+                        className="p-1 rounded-md text-rose-500 hover:bg-[var(--bg-elevated)]"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onSignOut}
+                      title="Sign out"
+                      aria-label="Sign out"
+                      className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors shrink-0"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    title="Sign in with Google for cloud sync"
+                    className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-[var(--accent-primary)] hover:bg-[var(--bg-elevated)] transition-colors shrink-0"
+                  >
+                    <LogIn className="w-3 h-3" />
+                    <span>Sync</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
-          <div
-            className={`flex items-center ${
-              collapsed ? 'flex-col gap-1.5' : 'justify-between px-1'
-            }`}
-          >
-            <button
-              onClick={() => {
-                setShowHelp((v) => !v);
-                setShowThemePicker(false);
-              }}
-              title="Writing guide"
-              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 transition-colors"
-            >
-              <HelpCircle className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => {
-                setShowHelp(false);
-                setShowThemePicker(false);
-                onOpenIndieStudio();
-              }}
-              title="Customize Look & Skins"
-              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--ink-warm)] hover:bg-[var(--bg-elevated)]/60 transition-colors"
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => {
-                setShowThemePicker((v) => !v);
-                setShowHelp(false);
-              }}
-              title="Switch theme"
-              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 transition-colors"
-            >
-              <Paintbrush className="w-4 h-4" />
-            </button>
-          </div>
-
+          {/* Optional Labs Menu (Decorative Studios & Shared Drafts) */}
           <AnimatePresence>
-            {showThemePicker && (
+            {showLabs && (
               <motion.div
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 6 }}
-                className="absolute bottom-14 left-3 z-40 w-64 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 shadow-2xl"
+                className="absolute bottom-24 left-3 z-40 w-60 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 shadow-2xl space-y-1"
               >
-                <p className="px-2 py-1 text-xs font-medium text-[var(--text-muted)]">Appearance</p>
-                <div className="mt-1 grid grid-cols-2 gap-1">
-                  {themes.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => {
-                        onChangeTheme(t.id);
-                        setShowThemePicker(false);
-                      }}
-                      className={`flex items-center justify-between px-2 py-2 rounded-lg text-xs font-medium transition-colors ${
-                        theme === t.id
-                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/60'
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className="w-3 h-3 rounded-full border border-[var(--border-hairline)] shrink-0"
-                          style={{ backgroundColor: t.swatch }}
-                        />
-                        <span className="truncate">{t.label}</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                <p className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Labs &amp; Extras
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLabs(false);
+                    onSelectTab('shared');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
+                >
+                  <Users className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                  <span>Shared with me</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLabs(false);
+                    onSelectTab('profile');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
+                >
+                  <User className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                  <span>My Corner (Neocities)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLabs(false);
+                    onOpenIndieStudio();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                  <span>Custom Skins Studio</span>
+                </button>
               </motion.div>
             )}
           </AnimatePresence>
 
+          {/* Quiet Field Guide Popover */}
           <AnimatePresence>
             {showHelp && (
               <motion.div
@@ -497,8 +515,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   October Field Guide
                 </p>
                 <p>
-                  Stay in Simple mode for calm writing, or switch to Studio mode whenever you want
-                  outlines, timelines, and story wikis.
+                  Draft on your Desk, keep your Story Bible in a slide-over drawer with @mentions,
+                  and visit the Commons to read books or explore October Island.
                 </p>
                 <div className="flex flex-col gap-1.5 pt-1">
                   {onOpenLegal && (
@@ -527,6 +545,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </button>
                     )}
                     <button
+                      type="button"
                       onClick={() => setShowHelp(false)}
                       className="flex-1 py-1.5 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium hover:opacity-90"
                     >
@@ -540,31 +559,40 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </aside>
 
-      {/* Compact Mobile Bottom Navigation Bar (<= 56px, well under 15% mobile viewport cap) */}
+      {/* Compact Mobile Bottom Navigation Bar — 3 Clear Pillars + Quick Write */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-[var(--bg-sidebar)]/95 backdrop-blur border-t border-[var(--border-hairline)]/60 flex items-center justify-around px-1"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-[var(--bg-sidebar)]/95 backdrop-blur border-t border-[var(--border-hairline)] flex items-center justify-around px-2"
       >
         <button
           type="button"
           onClick={() => onSelectTab('notebook')}
-          className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 text-[10px] ${
-            activeTab === 'notebook' ? 'text-[var(--ink-warm)] font-medium' : 'text-[var(--text-muted)]'
+          className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 text-[10.5px] ${
+            activeTab === 'notebook' || activeTab === 'shared'
+              ? 'text-[var(--accent-primary)] font-semibold'
+              : 'text-[var(--text-muted)]'
           }`}
         >
           <Home className="w-4 h-4" />
           <span>Desk</span>
         </button>
+
         <button
           type="button"
-          onClick={() => onSelectTab('feed')}
-          className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 text-[10px] ${
-            activeTab === 'feed' ? 'text-[var(--ink-warm)] font-medium' : 'text-[var(--text-muted)]'
+          onClick={() => onSelectTab('story-bible')}
+          className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 text-[10.5px] ${
+            activeTab === 'story-bible' ||
+            activeTab === 'moodboard' ||
+            activeTab === 'cards' ||
+            activeTab === 'timeline'
+              ? 'text-[var(--accent-primary)] font-semibold'
+              : 'text-[var(--text-muted)]'
           }`}
         >
-          <Compass className="w-4 h-4" />
-          <span>Library</span>
+          <BookMarked className="w-4 h-4" />
+          <span>Story Bible</span>
         </button>
+
         {onQuickCreatePage && (
           <button
             type="button"
@@ -575,37 +603,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Plus className="w-5 h-5" />
           </button>
         )}
+
         <button
           type="button"
-          onClick={() => onSelectTab('island')}
-          className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 text-[10px] ${
-            activeTab === 'island' ? 'text-[var(--ink-warm)] font-medium' : 'text-[var(--text-muted)]'
-          }`}
-        >
-          <TreePine className="w-4 h-4" />
-          <span>Island</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelectTab('forum')}
-          className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 text-[10px] ${
-            activeTab === 'forum' ? 'text-[var(--ink-warm)] font-medium' : 'text-[var(--text-muted)]'
-          }`}
-        >
-          <HeartHandshake className="w-4 h-4" />
-          <span>Circle</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onSelectTab('profile')}
-          className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 text-[10px] ${
-            activeTab === 'profile' || activeTab === 'settings'
-              ? 'text-[var(--ink-warm)] font-medium'
+          onClick={() => onSelectTab('commons')}
+          className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 text-[10.5px] ${
+            activeTab === 'commons' ||
+            activeTab === 'feed' ||
+            activeTab === 'forum' ||
+            activeTab === 'island'
+              ? 'text-[var(--accent-primary)] font-semibold'
               : 'text-[var(--text-muted)]'
           }`}
         >
-          <User className="w-4 h-4" />
-          <span>Corner</span>
+          <Compass className="w-4 h-4" />
+          <span>Commons</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('settings')}
+          className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 text-[10.5px] ${
+            activeTab === 'settings' || activeTab === 'profile'
+              ? 'text-[var(--accent-primary)] font-semibold'
+              : 'text-[var(--text-muted)]'
+          }`}
+        >
+          <Settings className="w-4 h-4" />
+          <span>Settings</span>
         </button>
       </nav>
     </>

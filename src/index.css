@@ -1,141 +1,47 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Default: Ellipsus-inspired Monastic Obsidian + Warm Alabaster Ink */
-:root {
-  --bg-canvas: #1c1c1e;
-  --bg-sidebar: #0a0a0b;
-  --bg-surface: #141416;
-  --bg-elevated: #242427;
-  --text-primary: #f2f0eb;
-  --text-secondary: #b4b2ac;
-  --text-muted: #7b7974;
-  --border-hairline: rgba(255, 255, 255, 0.11);
-  --accent-primary: #f2f0eb;
-  --accent-contrast: #141416;
-  --ink-warm: #d4a359;
-  --paper-surface: #1c1c1e;
-  --paper-ink: #eceae3;
-  --dot-color: rgba(255, 255, 255, 0.14);
+/* Signature October Palette 1: Autumn Folio (Light — syncs with Golden Day Island) */
+:root,
+[data-theme="autumn-folio"] {
+  --bg-canvas: #F7F1E6;
+  --bg-sidebar: #EFE6D8;
+  --bg-surface: #FFFDF9;
+  --bg-elevated: #EAE0CF;
+  --text-primary: #231914;
+  --text-secondary: #4D3D34;
+  --text-muted: #6A574B;
+  --border-hairline: rgba(35, 25, 20, 0.13);
+  --accent-primary: #C25224;
+  --accent-contrast: #FFFDF9;
+  --accent-saved: #3F5D47;
+  --accent-highlight: #D48A29;
+  --ink-warm: #C25224;
+  --paper-surface: #FFFDF9;
+  --paper-ink: #231914;
+  --dot-color: rgba(35, 25, 20, 0.14);
+  --oct-accent-text: #FFFDF9;
 }
 
-[data-theme="paper"] {
-  --bg-canvas: #f8f6f1;
-  --bg-sidebar: #efeCE4;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f1eee6;
-  --text-primary: #191816;
-  --text-secondary: #57534e;
-  --text-muted: #847e77;
-  --border-hairline: rgba(25, 24, 22, 0.11);
-  --accent-primary: #191816;
-  --accent-contrast: #faf8f4;
-  --ink-warm: #9a5b13;
-  --paper-surface: #fffdf9;
-  --paper-ink: #1e1d1a;
-  --dot-color: rgba(25, 24, 22, 0.16);
-}
-
-[data-theme="matcha"] {
-  --bg-canvas: #151b17;
-  --bg-sidebar: #0c100d;
-  --bg-surface: #111613;
-  --bg-elevated: #1e2721;
-  --text-primary: #edf2ec;
-  --text-secondary: #a5b4a7;
-  --text-muted: #707f72;
-  --border-hairline: rgba(237, 242, 236, 0.11);
-  --accent-primary: #e4ede4;
-  --accent-contrast: #101512;
-  --ink-warm: #8fb996;
-  --paper-surface: #151b17;
-  --paper-ink: #e8efe9;
-  --dot-color: rgba(237, 242, 236, 0.14);
-}
-
-[data-theme="twilight"] {
-  --bg-canvas: #161822;
-  --bg-sidebar: #0b0c12;
-  --bg-surface: #11131b;
-  --bg-elevated: #202332;
-  --text-primary: #eef0f7;
-  --text-secondary: #a6acc2;
-  --text-muted: #727890;
-  --border-hairline: rgba(238, 240, 247, 0.11);
-  --accent-primary: #eef0f7;
-  --accent-contrast: #11131b;
-  --ink-warm: #d99b66;
-  --paper-surface: #161822;
-  --paper-ink: #ebeef7;
-  --dot-color: rgba(238, 240, 247, 0.14);
-}
-
-[data-theme="espresso"] {
-  --bg-canvas: #1b1512;
-  --bg-sidebar: #110c0a;
-  --bg-surface: #221a16;
-  --bg-elevated: #2d231e;
-  --text-primary: #f5ece4;
-  --text-secondary: #c5b3a6;
-  --text-muted: #8a786c;
-  --border-hairline: rgba(245, 236, 228, 0.11);
-  --accent-primary: #e0a96d;
-  --accent-contrast: #140f0c;
-  --ink-warm: #e0a96d;
-  --paper-surface: #1d1613;
-  --paper-ink: #f3eae1;
-  --dot-color: rgba(245, 236, 228, 0.13);
-}
-
-[data-theme="velvet"] {
-  --bg-canvas: #1a1216;
-  --bg-sidebar: #100a0d;
-  --bg-surface: #21171c;
-  --bg-elevated: #2d1f26;
-  --text-primary: #f5ebf0;
-  --text-secondary: #c3adb8;
-  --text-muted: #8a727e;
-  --border-hairline: rgba(245, 235, 240, 0.11);
-  --accent-primary: #e29ca7;
-  --accent-contrast: #150d11;
-  --ink-warm: #e29ca7;
-  --paper-surface: #1c1318;
-  --paper-ink: #f2e8ed;
-  --dot-color: rgba(245, 235, 240, 0.13);
-}
-
-[data-theme="nordic"] {
-  --bg-canvas: #f2f5f8;
-  --bg-sidebar: #e6ebf0;
-  --bg-surface: #ffffff;
-  --bg-elevated: #e9eef3;
-  --text-primary: #141c24;
-  --text-secondary: #4a5968;
-  --text-muted: #768494;
-  --border-hairline: rgba(20, 28, 36, 0.11);
-  --accent-primary: #214e82;
-  --accent-contrast: #ffffff;
-  --ink-warm: #214e82;
-  --paper-surface: #fcfdff;
-  --paper-ink: #16202a;
-  --dot-color: rgba(20, 28, 36, 0.14);
-}
-
-[data-theme="sepia"] {
-  --bg-canvas: #f3ead6;
-  --bg-sidebar: #e7dac0;
-  --bg-surface: #faf4e6;
-  --bg-elevated: #ede1c9;
-  --text-primary: #2a1d13;
-  --text-secondary: #634d3c;
-  --text-muted: #8c7461;
-  --border-hairline: rgba(42, 29, 19, 0.13);
-  --accent-primary: #7c3f1d;
-  --accent-contrast: #fdf8ee;
-  --ink-warm: #8f471e;
-  --paper-surface: #fcf7eb;
-  --paper-ink: #2a1d13;
-  --dot-color: rgba(42, 29, 19, 0.15);
+/* Signature October Palette 2: Hearth Dusk (Dark — syncs with Harvest Dusk Island) */
+[data-theme="hearth-dusk"] {
+  --bg-canvas: #161210;
+  --bg-sidebar: #100D0C;
+  --bg-surface: #201A17;
+  --bg-elevated: #2A221E;
+  --text-primary: #F4ECE2;
+  --text-secondary: #D4C6B9;
+  --text-muted: #B4A294;
+  --border-hairline: rgba(244, 236, 226, 0.13);
+  --accent-primary: #E07438;
+  --accent-contrast: #161210;
+  --accent-saved: #5B8566;
+  --accent-highlight: #E8B254;
+  --ink-warm: #E8B254;
+  --paper-surface: #201A17;
+  --paper-ink: #F4ECE2;
+  --dot-color: rgba(244, 236, 226, 0.14);
+  --oct-accent-text: #161210;
 }
 
 :root,
@@ -146,14 +52,7 @@
   --oct-text: var(--text-primary);
   --oct-text-muted: var(--text-secondary);
   --oct-border: var(--border-hairline);
-  --oct-accent: var(--ink-warm);
-  --oct-accent-text: #141416;
-}
-
-[data-theme="paper"],
-[data-theme="nordic"],
-[data-theme="sepia"] {
-  --oct-accent-text: #ffffff;
+  --oct-accent: var(--accent-primary);
 }
 
 * {
@@ -175,6 +74,10 @@ body,
   font-family: 'Fraunces', Georgia, serif;
 }
 
+.font-manuscript {
+  font-family: 'Newsreader', Georgia, serif;
+}
+
 .font-ui {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 }
@@ -192,9 +95,9 @@ body,
 [data-indie-canvas="true"] {
   --indie-radius: 0.75rem;
   --editor-measure: 68ch;
-  --editor-font: 'Fraunces', Georgia, serif;
+  --editor-font: 'Newsreader', Georgia, serif;
   --editor-heading-font: 'Fraunces', Georgia, serif;
-  --editor-font-size: 16px;
+  --editor-font-size: 17px;
   --editor-line-height: 1.78;
 }
 
@@ -311,7 +214,8 @@ body,
 .october-editor {
   outline: none;
   color: var(--paper-ink);
-  font-size: var(--editor-font-size, 16px);
+  font-family: var(--editor-font, 'Newsreader', Georgia, serif);
+  font-size: var(--editor-font-size, 17px);
   line-height: var(--editor-line-height, 1.78);
   word-break: break-word;
 }
@@ -424,6 +328,25 @@ body,
   cursor: pointer;
 }
 
+/* Inline Story Bible @character / @location quick-peek mention */
+.october-mention-token {
+  display: inline-block;
+  background: rgba(194, 82, 36, 0.12);
+  color: var(--accent-primary);
+  border-bottom: 1.5px dashed var(--accent-primary);
+  border-radius: 4px;
+  padding: 0 4px;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 0.88em;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.october-mention-token:hover {
+  background: rgba(194, 82, 36, 0.22);
+}
+
 /* Mood-specific writing surfaces */
 .mood-diary-paper {
   background-image: linear-gradient(to bottom, transparent 31px, var(--border-hairline) 32px);
@@ -436,8 +359,8 @@ body,
 }
 
 .mood-novel-prose {
-  font-family: 'Fraunces', Georgia, serif;
-  font-size: 1.0625rem;
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 1.08rem;
 }
 
 /* Realistic 3D Flipbook Page Turning (Heyzine-inspired) */

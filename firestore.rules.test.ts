@@ -51,15 +51,12 @@ import {
   syncDocumentInviteToCloud,
   syncDocumentToCloud,
   syncDraftToCloud,
-  syncIslandToCloud,
   syncPublicCornerToCloud,
   syncVersionToCloud,
-  toggleLikeIslandInCloud,
   unpublishBookFromCloud,
 } from './src/services/storageService';
 import { migrateLegacyUserWorkspace } from './src/services/schemaMigrationService';
 import { DEFAULT_WRITER_CORNER } from './src/data/seedData';
-import { createIslandFromTemplate } from './src/utils/islandTerrain';
 import { generateSecureInviteCode } from './src/utils/manuscriptSyncEngine';
 import type {
   CritiqueExchangeItem,
@@ -807,7 +804,7 @@ test('Audit #10 End-to-End Social + Invite Revocation + Second-Device Restoratio
     bio: 'Coastal novelist',
     pronouns: 'she/her',
     avatarColor: '#d4a359',
-    theme: 'obsidian',
+    theme: 'hearth-dusk',
     defaultMood: 'novel',
     corner: {
       ...DEFAULT_WRITER_CORNER,
@@ -973,66 +970,5 @@ test('Security Hardening: Forum upvote replay prevention, inbox forgery rejectio
     })
   );
   await assertFails(getDocs(collection(bdb, 'documentInvites')));
-});
-
-test('October Island: Private island isolation, public publishing, overwrite denial, and anti-replay likes', async () => {
-  const adb = aliceDb();
-  const bdb = bobDb();
-  const gdb = guestDb();
-
-  // 1. Alice creates a PRIVATE island using the real app service function
-  setFirestoreDbForTesting(adb);
-  const aliceIsland = createIslandFromTemplate(
-    'october-harbour',
-    {
-      uid: ALICE_UID,
-      name: 'Alice',
-      handle: 'alice_harbour',
-    },
-    { id: 'island-alice-01' }
-  );
-  const createRes = await syncIslandToCloud(aliceIsland, ALICE_UID);
-  assert.equal(createRes.ok, true, `Expected private island create ok, got: ${createRes.error}`);
-
-  // 2. Bob and Guest are strictly DENIED reading Alice's private island
-  await assertFails(getDoc(doc(bdb, 'islands', 'island-alice-01')));
-  await assertFails(getDoc(doc(gdb, 'islands', 'island-alice-01')));
-
-  // 3. Alice publishes her island to the Community Island Library
-  const publishRes = await syncIslandToCloud(
-    { ...aliceIsland, title: 'Alice’s Lantern Harbour', isPublic: true },
-    ALICE_UID
-  );
-  assert.equal(publishRes.ok, true, `Expected island publish ok, got: ${publishRes.error}`);
-
-  // 4. Guest and Bob can now read the published island
-  const guestSnap = await assertSucceeds(getDoc(doc(gdb, 'islands', 'island-alice-01')));
-  assert.equal(guestSnap.data()?.title, 'Alice’s Lantern Harbour');
-
-  // 5. Bob CANNOT overwrite Alice's island or spoof likes directly without a like record
-  await assertFails(
-    updateDoc(doc(bdb, 'islands', 'island-alice-01'), {
-      title: 'Hijacked Island',
-      updatedAt: serverTimestamp(),
-    })
-  );
-  await assertFails(
-    updateDoc(doc(bdb, 'islands', 'island-alice-01'), {
-      likes: 99,
-      updatedAt: serverTimestamp(),
-    })
-  );
-
-  // 6. Bob toggles like using the real atomic service function -> likes increments to 1, then unlikes back to 0
-  setFirestoreDbForTesting(bdb);
-  const likeRes = await toggleLikeIslandInCloud('island-alice-01', BOB_UID);
-  assert.equal(likeRes.ok, true);
-  assert.equal(likeRes.liked, true);
-  assert.equal(likeRes.likes, 1);
-
-  const unlikeRes = await toggleLikeIslandInCloud('island-alice-01', BOB_UID);
-  assert.equal(unlikeRes.ok, true);
-  assert.equal(unlikeRes.liked, false);
-  assert.equal(unlikeRes.likes, 0);
 });
 

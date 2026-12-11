@@ -94,10 +94,8 @@ const ROOM_OPTIONS: {
   ink: string;
   accent: string;
 }[] = [
-  { id: 'paper', label: 'Warm Paper', bg: '#F8F6F1', ink: '#1E1B18', accent: '#A86428' },
-  { id: 'obsidian', label: 'Obsidian Night', bg: '#141416', ink: '#F3F1EC', accent: '#D4A359' },
-  { id: 'sepia', label: 'Sepia Folio', bg: '#F3EAD6', ink: '#2A2118', accent: '#9E5B2A' },
-  { id: 'matcha', label: 'Matcha Ink', bg: '#151B17', ink: '#EDF2EC', accent: '#93B88C' },
+  { id: 'autumn-folio', label: 'Autumn Folio', bg: '#F7F1E6', ink: '#231914', accent: '#C25224' },
+  { id: 'hearth-dusk', label: 'Hearth Dusk', bg: '#161210', ink: '#F4ECE2', accent: '#E07438' },
 ];
 
 function buildSafeHandle(raw: string): string {
@@ -122,7 +120,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     profile.displayName && profile.displayName !== 'Writer' ? profile.displayName : ''
   );
   const [draftTitle, setDraftTitle] = useState('');
-  const [selectedTheme, setSelectedTheme] = useState<AppTheme>(profile.theme || 'paper');
+  const [selectedTheme, setSelectedTheme] = useState<AppTheme>(profile.theme || 'autumn-folio');
   const [ageConfirmed, setAgeConfirmed] = useState<'18-plus' | 'minor-with-guardian-consent'>(
     profile.termsAcceptance?.ageConfirmed || '18-plus'
   );

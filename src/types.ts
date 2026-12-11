@@ -1,15 +1,9 @@
 export type WritingMood = 'casual' | 'diary' | 'letter' | 'novel' | 'zine';
-export type AppTheme =
-  | 'obsidian'
-  | 'paper'
-  | 'matcha'
-  | 'twilight'
-  | 'espresso'
-  | 'velvet'
-  | 'nordic'
-  | 'sepia';
+export type AppTheme = 'autumn-folio' | 'hearth-dusk';
 export type AppTab =
   | 'notebook'
+  | 'story-bible'
+  | 'commons'
   | 'shared'
   | 'feed'
   | 'island'

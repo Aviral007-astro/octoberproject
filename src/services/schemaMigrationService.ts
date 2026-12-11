@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { DEFAULT_WRITER_CORNER } from '../data/seedData';
 import { UserProfile, WritingDocument } from '../types';
+import { normalizeAppTheme } from '../utils/islandBridge';
 import {
   fetchCloudDocumentById,
   getActiveFirestoreDb,
@@ -133,18 +134,7 @@ export async function migrateLegacyUserWorkspace(uid: string): Promise<Migration
       if (!privSnap.exists()) {
         const privPayload: Record<string, unknown> = {
           uid,
-          theme: [
-            'obsidian',
-            'paper',
-            'matcha',
-            'twilight',
-            'espresso',
-            'velvet',
-            'nordic',
-            'sepia',
-          ].includes(userData.theme)
-            ? userData.theme
-            : 'obsidian',
+          theme: normalizeAppTheme(userData.theme, 'autumn-folio'),
           defaultMood: ['casual', 'diary', 'letter', 'novel', 'zine'].includes(
             userData.defaultMood
           )
@@ -182,8 +172,8 @@ export async function migrateLegacyUserWorkspace(uid: string): Promise<Migration
           handle,
           bio: String(userData.bio || ''),
           pronouns: String(userData.pronouns || ''),
-          avatarColor: String(userData.avatarColor || '#d4a359'),
-          theme: userData.theme || 'obsidian',
+          avatarColor: String(userData.avatarColor || '#C25224'),
+          theme: normalizeAppTheme(userData.theme, 'autumn-folio'),
           defaultMood: userData.defaultMood || 'casual',
           corner: userData.corner || DEFAULT_WRITER_CORNER,
         };

@@ -82,7 +82,6 @@ import {
   ManuscriptSection,
   MoodboardConnection,
   MoodboardItem,
-  OctoberIslandData,
   OutlineColumn,
   PublicCornerRecord,
   PublishedOctoberSkin,
@@ -95,11 +94,7 @@ import {
   WritingDocument,
   WritingGroup,
 } from '../types';
-import {
-  createIslandFromTemplate,
-  createStarterCommunityIslands,
-  sanitizeIslandData,
-} from '../utils/islandTerrain';
+import { normalizeAppTheme } from '../utils/islandBridge';
 import {
   DEFAULT_CUSTOMIZATION,
   SEED_PUBLISHED_SKINS,
@@ -616,8 +611,8 @@ export function loadLocalProfile(fallbackUid = 'local-writer'): UserProfile {
     handle: 'october_writer',
     bio: 'Collecting late-night drafts, unsent letters, and story fragments.',
     pronouns: '',
-    avatarColor: '#E5A93B',
-    theme: 'obsidian',
+    avatarColor: '#C25224',
+    theme: 'autumn-folio',
     defaultMood: 'casual',
     critiqueKarma: 2,
     workspaceMode: 'simple',
@@ -630,21 +625,11 @@ export function loadLocalProfile(fallbackUid = 'local-writer'): UserProfile {
     guestbook: isGuestScope() ? SEED_GUESTBOOK : [],
   };
   const profile = readScopedJson<UserProfile>(KEYS.PROFILE, defaultProfile, LEGACY_KEYS.PROFILE);
-  const validThemes = new Set([
-    'obsidian',
-    'paper',
-    'matcha',
-    'twilight',
-    'espresso',
-    'velvet',
-    'nordic',
-    'sepia',
-  ]);
   return {
     ...defaultProfile,
     ...profile,
-    theme: validThemes.has(profile.theme) ? profile.theme : 'obsidian',
-    avatarColor: profile.avatarColor === '#F2A8B6' ? '#E5A93B' : profile.avatarColor || '#E5A93B',
+    theme: normalizeAppTheme(profile.theme, 'autumn-folio'),
+    avatarColor: profile.avatarColor === '#F2A8B6' ? '#C25224' : profile.avatarColor || '#C25224',
     critiqueKarma: typeof profile.critiqueKarma === 'number' ? profile.critiqueKarma : 2,
     workspaceMode: profile.workspaceMode === 'advanced' ? 'advanced' : 'simple',
     aiHelperEnabled: Boolean(profile.aiHelperEnabled),
@@ -4688,7 +4673,7 @@ export async function syncUserProfileToCloud(profile: UserProfile, uid: string):
     await setDoc(privRef, {
       uid: safeUid,
       email: (profile.email || 'writer@october.app').slice(0, 200),
-      theme: profile.theme || 'obsidian',
+      theme: normalizeAppTheme(profile.theme, 'autumn-folio'),
       defaultMood: profile.defaultMood || 'casual',
       workspaceMode: profile.workspaceMode || 'simple',
       aiHelperEnabled: Boolean(profile.aiHelperEnabled),
@@ -4759,272 +4744,4 @@ export async function fetchUserProfileFromCloud(
   }
 }
 
-// ============================================================================
-// October Island (3D Sculptable Literary Island + Community Island Library)
-// ============================================================================
-
-const LOCAL_ISLAND_KEY = 'october_my_island_v1';
-const LOCAL_ISLAND_LIKES_KEY = 'october_liked_islands_v1';
-
-export function loadLocalMyIsland(profile: {
-  uid?: string;
-  id?: string;
-  displayName?: string;
-  handle?: string;
-}): OctoberIslandData {
-  const saved = readScopedJson<Partial<OctoberIslandData> | null>(LOCAL_ISLAND_KEY, null);
-  if (saved && Array.isArray(saved.heightsQ) && saved.heightsQ.length === 2401) {
-    return sanitizeIslandData(saved);
-  }
-  const ownerId = sanitizeId(profile.uid || profile.id || 'local-writer');
-  return createIslandFromTemplate(
-    'october-harbour',
-    {
-      uid: ownerId,
-      name: profile.displayName || 'Writer',
-      handle: normalizeHandle(profile.handle || 'writer'),
-    },
-    { id: `island-${ownerId}` }
-  );
-}
-
-export function saveLocalMyIsland(island: OctoberIslandData): boolean {
-  try {
-    writeScopedJson(LOCAL_ISLAND_KEY, sanitizeIslandData(island));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function loadLocalLikedIslandIds(): string[] {
-  const raw = readScopedJson<unknown>(LOCAL_ISLAND_LIKES_KEY, []);
-  return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [];
-}
-
-export function saveLocalLikedIslandIds(ids: string[]): void {
-  writeScopedJson(LOCAL_ISLAND_LIKES_KEY, ids.slice(0, 200));
-}
-
-function hydrateIslandFromDoc(raw: DocumentData, fallbackId: string): OctoberIslandData {
-  const createdMs =
-    raw.createdAt instanceof Timestamp
-      ? raw.createdAt.toMillis()
-      : typeof raw.createdAt === 'number'
-        ? raw.createdAt
-        : Date.now();
-  const updatedMs =
-    raw.updatedAt instanceof Timestamp
-      ? raw.updatedAt.toMillis()
-      : typeof raw.updatedAt === 'number'
-        ? raw.updatedAt
-        : createdMs;
-  return sanitizeIslandData({
-    id: typeof raw.id === 'string' ? raw.id : fallbackId,
-    ownerId: typeof raw.ownerId === 'string' ? raw.ownerId : 'writer',
-    ownerName: typeof raw.ownerName === 'string' ? raw.ownerName : 'Writer',
-    ownerHandle: typeof raw.ownerHandle === 'string' ? raw.ownerHandle : 'writer',
-    title: typeof raw.title === 'string' ? raw.title : 'October Island',
-    description: typeof raw.description === 'string' ? raw.description : '',
-    atmosphere: raw.atmosphere,
-    gridSize: typeof raw.gridSize === 'number' ? raw.gridSize : 49,
-    heightsQ: Array.isArray(raw.heightsQ) ? raw.heightsQ : undefined,
-    paintBiomes: Array.isArray(raw.paintBiomes) ? raw.paintBiomes : undefined,
-    items: Array.isArray(raw.items) ? raw.items : [],
-    isPublic: Boolean(raw.isPublic),
-    templateId: raw.templateId,
-    likes: typeof raw.likes === 'number' ? raw.likes : 0,
-    remixes: typeof raw.remixes === 'number' ? raw.remixes : 0,
-    createdAt: createdMs,
-    updatedAt: updatedMs,
-  });
-}
-
-export async function syncIslandToCloud(
-  island: OctoberIslandData,
-  uid: string
-): Promise<ServiceResult<OctoberIslandData>> {
-  if (!uid || uid === 'local-writer') {
-    return { ok: false, error: 'Sign in with a verified account to save your island to the cloud.' };
-  }
-  const safeUid = sanitizeId(uid);
-  const clean = sanitizeIslandData({
-    ...island,
-    id: sanitizeId(island.id || `island-${safeUid}`),
-    ownerId: safeUid,
-    ownerHandle: normalizeHandle(island.ownerHandle || 'writer'),
-  });
-  const path = `islands/${clean.id}`;
-  try {
-    const ref = doc(db, 'islands', clean.id);
-    const snap = await getDoc(ref);
-    const serializedItems = clean.items.slice(0, 120).map((it) => {
-      const base: Record<string, unknown> = {
-        id: sanitizeId(it.id),
-        kind: it.kind,
-        x: it.x,
-        z: it.z,
-        rotationY: it.rotationY,
-        scale: it.scale,
-        createdAt: it.createdAt,
-      };
-      if (it.label) base.label = it.label.slice(0, 64);
-      if (it.inscription) base.inscription = it.inscription.slice(0, 240);
-      if (it.linkedDocId) base.linkedDocId = sanitizeId(it.linkedDocId);
-      return base;
-    });
-
-    if (snap.exists()) {
-      const existing = snap.data();
-      if (existing.ownerId !== safeUid) {
-        return { ok: false, error: 'You can only update your own island.' };
-      }
-      await updateDoc(ref, {
-        ownerName: clean.ownerName.slice(0, 80),
-        ownerHandle: clean.ownerHandle,
-        title: clean.title.slice(0, 80),
-        description: clean.description.slice(0, 320),
-        atmosphere: clean.atmosphere,
-        heightsQ: clean.heightsQ,
-        paintBiomes: clean.paintBiomes,
-        items: serializedItems,
-        isPublic: Boolean(clean.isPublic),
-        templateId: clean.templateId,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(ref, {
-        id: clean.id,
-        ownerId: safeUid,
-        ownerName: clean.ownerName.slice(0, 80),
-        ownerHandle: clean.ownerHandle,
-        title: clean.title.slice(0, 80),
-        description: clean.description.slice(0, 320),
-        atmosphere: clean.atmosphere,
-        gridSize: 49,
-        heightsQ: clean.heightsQ,
-        paintBiomes: clean.paintBiomes,
-        items: serializedItems,
-        isPublic: Boolean(clean.isPublic),
-        templateId: clean.templateId,
-        likes: 0,
-        remixes: 0,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-    return { ok: true, data: clean };
-  } catch (err) {
-    if (isPermissionErr(err)) {
-      handleFirestoreError(err, OperationType.WRITE, path);
-    }
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : 'Could not sync island to cloud.',
-    };
-  }
-}
-
-export async function fetchUserIslandFromCloud(uid: string): Promise<OctoberIslandData | null> {
-  if (!uid || uid === 'local-writer') return null;
-  const safeUid = sanitizeId(uid);
-  try {
-    const q = query(
-      collection(db, 'islands'),
-      where('ownerId', '==', safeUid),
-      orderBy('updatedAt', 'desc'),
-      limit(1)
-    );
-    const snap = await getDocs(q);
-    if (snap.empty) return null;
-    const first = snap.docs[0];
-    return hydrateIslandFromDoc(first.data(), first.id);
-  } catch {
-    return null;
-  }
-}
-
-export function subscribeCommunityIslands(
-  onUpdate: (islands: OctoberIslandData[]) => void
-): Unsubscribe {
-  const starters = createStarterCommunityIslands();
-  try {
-    const q = query(
-      collection(db, 'islands'),
-      where('isPublic', '==', true),
-      orderBy('updatedAt', 'desc'),
-      limit(30)
-    );
-    return onSnapshot(
-      q,
-      (snap) => {
-        const cloud = snap.docs.map((d) => hydrateIslandFromDoc(d.data(), d.id));
-        const seen = new Set(cloud.map((c) => c.id));
-        onUpdate([...cloud, ...starters.filter((s) => !seen.has(s.id))]);
-      },
-      () => {
-        onUpdate(starters);
-      }
-    );
-  } catch {
-    onUpdate(starters);
-    return () => {};
-  }
-}
-
-export async function toggleLikeIslandInCloud(
-  islandId: string,
-  uid: string
-): Promise<{ ok: boolean; liked: boolean; likes?: number }> {
-  if (!uid || uid === 'local-writer') return { ok: false, liked: false };
-  const safeIslandId = sanitizeId(islandId);
-  const safeUid = sanitizeId(uid);
-  try {
-    const islandRef = doc(db, 'islands', safeIslandId);
-    const likeRef = doc(db, 'islands', safeIslandId, 'likes', safeUid);
-    const [islandSnap, likeSnap] = await Promise.all([getDoc(islandRef), getDoc(likeRef)]);
-    if (!islandSnap.exists() || islandSnap.data().isPublic !== true) {
-      return { ok: false, liked: false };
-    }
-    const currentLikes = Number(islandSnap.data().likes || 0);
-    const batch = writeBatch(db);
-    if (likeSnap.exists()) {
-      const nextLikes = Math.max(0, currentLikes - 1);
-      batch.delete(likeRef);
-      batch.update(islandRef, {
-        likes: nextLikes,
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-      return { ok: true, liked: false, likes: nextLikes };
-    } else {
-      const nextLikes = currentLikes + 1;
-      batch.set(likeRef, {
-        uid: safeUid,
-        islandId: safeIslandId,
-        createdAt: serverTimestamp(),
-      });
-      batch.update(islandRef, {
-        likes: nextLikes,
-        updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-      return { ok: true, liked: true, likes: nextLikes };
-    }
-  } catch {
-    return { ok: false, liked: false };
-  }
-}
-
-export async function deleteIslandFromCloud(islandId: string, uid: string): Promise<void> {
-  if (!uid || uid === 'local-writer') return;
-  const safeId = sanitizeId(islandId);
-  try {
-    await deleteDoc(doc(db, 'islands', safeId));
-  } catch (err) {
-    if (isPermissionErr(err)) {
-      handleFirestoreError(err, OperationType.DELETE, `islands/${safeId}`);
-    }
-  }
-}
 

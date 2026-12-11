@@ -2,21 +2,19 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { ActivityInboxModal } from './components/ActivityInboxModal';
-import { CardsView } from './components/CardsView';
+import { CommonsHubView, CommonsSubTab } from './components/CommonsHubView';
+import { CoWritingSprintModal, CoWritingSprintSession } from './components/CoWritingSprintModal';
 import { EditorWorkspace } from './components/EditorWorkspace';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FlipbookModal } from './components/FlipbookModal';
-import { ForumView } from './components/ForumView';
 import { IndieStudioDrawer } from './components/IndieStudioDrawer';
 import { LegalModalTab, LegalSafetyModal, ReportTargetContext } from './components/LegalSafetyModal';
-import { MoodboardView } from './components/MoodboardView';
 import { NotebookView } from './components/NotebookView';
 import { OctoberAiPanel } from './components/OctoberAiPanel';
 import { OnboardingFlow, OnboardingResult } from './components/OnboardingFlow';
 
 import { OfflineIndicator } from './components/PWAControls';
 import { ProfileView, SettingsView } from './components/ProfileAndSettingsView';
-import { PublicFeedView } from './components/PublicFeedView';
 import { PublishSkinModal } from './components/PublishSkinModal';
 import { SafetyNoticeBanner } from './components/SafetyNoticeBanner';
 import { Sidebar } from './components/Sidebar';
@@ -25,8 +23,14 @@ import {
   StandalonePublicView,
   parsePublicRouteFromLocation,
 } from './components/StandalonePublicView';
-import { TimelineView } from './components/TimelineView';
+import { StoryBibleTab } from './components/StoryBibleDrawer';
+import { StoryBibleHubView } from './components/StoryBibleHubView';
 import { DEFAULT_COVERS } from './data/seedData';
+import {
+  computeWritingProgress,
+  isLightTheme,
+  normalizeAppTheme,
+} from './utils/islandBridge';
 import {
   auth,
   signInWithGoogle,
@@ -307,6 +311,15 @@ function OctoberApp() {
   const [activeEditorSectionId, setActiveEditorSectionId] = useState<string | null>(null);
   const [pendingWikiCardId, setPendingWikiCardId] = useState<string | null>(null);
   const [flipbookDocId, setFlipbookDocId] = useState<string | null>(null);
+  const [dailyWordGoal, setDailyWordGoal] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('october_daily_word_goal_v1'));
+      return Number.isFinite(saved) && saved >= 50 ? Math.min(20000, Math.round(saved)) : 500;
+    } catch {
+      return 500;
+    }
+  });
+  const [activeSprintSession, setActiveSprintSession] = useState<CoWritingSprintSession | null>(null);
   const [customization, setCustomization] = useState<NotebookCustomization>(() =>
     loadNotebookCustomization()
   );
@@ -461,15 +474,20 @@ function OctoberApp() {
     customization.lineHeight,
   ]);
 
-  // Sync HTML theme & dark mode class
+  // Sync HTML theme, dark mode class, and browser chrome theme-color
   useEffect(() => {
     const root = window.document.documentElement;
-    if (profile.theme === 'paper' || profile.theme === 'sepia' || profile.theme === 'nordic') {
+    const normalized = normalizeAppTheme(profile.theme, 'autumn-folio');
+    if (isLightTheme(normalized)) {
       root.classList.remove('dark');
     } else {
       root.classList.add('dark');
     }
-    root.setAttribute('data-theme', profile.theme);
+    root.setAttribute('data-theme', normalized);
+    const metaTheme = window.document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', normalized === 'autumn-folio' ? '#F7F1E6' : '#161210');
+    }
   }, [profile.theme]);
 
   // Inject uploaded custom @font-face declarations dynamically
@@ -1055,13 +1073,19 @@ function OctoberApp() {
   );
 
   const activeEditorDoc = useMemo(
-    () => displayedDocuments.find((d) => d.id === activeEditorDocId) || null,
-    [displayedDocuments, activeEditorDocId]
+    () =>
+      documents.find((d) => d.id === activeEditorDocId) ||
+      displayedDocuments.find((d) => d.id === activeEditorDocId) ||
+      null,
+    [documents, displayedDocuments, activeEditorDocId]
   );
 
   const flipbookDoc = useMemo(
-    () => displayedDocuments.find((d) => d.id === flipbookDocId) || null,
-    [displayedDocuments, flipbookDocId]
+    () =>
+      documents.find((d) => d.id === flipbookDocId) ||
+      displayedDocuments.find((d) => d.id === flipbookDocId) ||
+      null,
+    [documents, displayedDocuments, flipbookDocId]
   );
 
   const myNotebookDocs = useMemo(
@@ -1095,6 +1119,21 @@ function OctoberApp() {
     [inboxItems]
   );
 
+  const writingProgress = useMemo(
+    () => computeWritingProgress(myNotebookDocs, dailyWordGoal),
+    [myNotebookDocs, dailyWordGoal]
+  );
+
+  const handleUpdateDailyGoal = (nextGoal: number) => {
+    const clamped = Math.max(50, Math.min(20000, Math.round(nextGoal)));
+    setDailyWordGoal(clamped);
+    try {
+      window.localStorage.setItem('october_daily_word_goal_v1', String(clamped));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
   // Handlers
   const handleUpdateProfile = (next: UserProfile) => {
     setProfile(next);
@@ -1103,7 +1142,8 @@ function OctoberApp() {
   };
 
   const handleChangeTheme = (theme: AppTheme) => {
-    handleUpdateProfile({ ...profile, theme });
+    const normalized = normalizeAppTheme(theme, 'autumn-folio');
+    handleUpdateProfile({ ...profile, theme: normalized });
   };
 
   const handleChangeWorkspaceMode = (mode: WorkspaceMode) => {
@@ -3030,8 +3070,10 @@ function OctoberApp() {
                 >
                   {activeTab === 'notebook' && (
                     <NotebookView
-                      title="Notebook"
+                      title="Desk"
                       documents={myNotebookDocs}
+                      writingProgress={writingProgress}
+                      onUpdateDailyGoal={handleUpdateDailyGoal}
                       onOpenDocument={(id) => setActiveEditorDocId(id)}
                       onOpenFlipbook={(id) => setFlipbookDocId(id)}
                       onCreateDocument={handleCreateDocument}
@@ -3059,57 +3101,53 @@ function OctoberApp() {
                     />
                   )}
 
-                  {activeTab === 'feed' && (
-                    <PublicFeedView
-                      documents={displayedDocuments}
+                  {(activeTab === 'commons' ||
+                    activeTab === 'feed' ||
+                    activeTab === 'forum' ||
+                    activeTab === 'island') && (
+                    <CommonsHubView
+                      initialSubTab={
+                        (activeTab === 'island'
+                          ? 'island'
+                          : activeTab === 'forum'
+                          ? 'circle'
+                          : 'library') as CommonsSubTab
+                      }
+                      theme={normalizeAppTheme(profile.theme, 'autumn-folio')}
+                      onSyncThemeFromIsland={handleChangeTheme}
+                      profile={profile}
+                      writingProgress={writingProgress}
+                      myDocuments={myNotebookDocs}
+                      displayedDocuments={displayedDocuments}
                       publishedSkins={publishedSkins}
                       curatedBookshelves={displayedBookshelves}
+                      communities={displayedCommunities}
+                      joinedCommunityIds={joinedCommunityIds}
+                      posts={displayedPosts}
+                      writingGroups={displayedWritingGroups}
+                      critiqueQueue={displayedCritiqueQueue}
                       currentUserId={currentUserId}
                       currentUserName={currentUserName}
-                      currentUserHandle={profile.handle}
                       previewingSkinId={previewingSkin?.id || null}
+                      pendingCircleSlug={pendingCircleSlug}
                       onOpenFlipbook={(id) => setFlipbookDocId(id)}
+                      onStartSprint={(session) => setActiveSprintSession(session)}
                       onCreateBookshelf={handleCreateBookshelf}
                       onToggleBookInShelf={handleToggleBookInShelf}
                       onTrySkinLive={handleTrySkinLive}
                       onRemixSkin={handleRemixSkin}
                       onLikeSkin={handleLikeSkin}
                       onDeleteSkin={handleDeleteSkin}
-                      onOpenPublishModal={() => setShowPublishSkinModal(true)}
+                      onOpenPublishSkinModal={() => setShowPublishSkinModal(true)}
                       onOpenIndieStudio={() => setShowIndieStudio(true)}
                       onSignAuthorGuestbook={handleSignAuthorGuestbook}
                       onOpenCornerUrl={handleOpenCornerUrl}
-                    />
-                  )}
-
-                  {activeTab === 'island' && (
-                    <iframe
-                      className="block h-full min-h-0 w-full flex-1 border-0"
-                      src="/october-island/"
-                      title="October Island"
-                      allow="fullscreen"
-                    />
-                  )}
-
-                  {activeTab === 'forum' && (
-                    <ForumView
-                      communities={displayedCommunities}
-                      joinedCommunityIds={joinedCommunityIds}
-                      posts={displayedPosts}
-                      writingGroups={displayedWritingGroups}
-                      documents={displayedDocuments}
-                      critiqueQueue={displayedCritiqueQueue}
-                      critiqueKarma={profile.critiqueKarma ?? 2}
-                      profile={profile}
-                      currentUserId={currentUserId}
-                      currentUserName={currentUserName}
                       onCreatePost={handleCreatePost}
                       onCreateCommunity={handleCreateCommunity}
                       onToggleJoinCommunity={handleToggleJoinCommunity}
                       onUpdateWritingGroups={handleUpdateWritingGroups}
                       onSyncWritingGroup={handleSyncWritingGroup}
                       onJoinGroupByCode={handleJoinGroupByCode}
-                      initialCommunitySlug={pendingCircleSlug}
                       onUpvotePost={handleUpvotePost}
                       onAddReply={handleAddForumReply}
                       onSubmitCritiqueFeedback={handleSubmitCritiqueFeedback}
@@ -3121,50 +3159,41 @@ function OctoberApp() {
                     />
                   )}
 
-                  {activeTab === 'moodboard' && (
-                    <MoodboardView
-                      items={moodboardItems}
-                      connections={moodboardConnections}
-                      palette={palette}
-                      stickers={stickers}
-                      ownerId={currentUserId}
-                      currentUserName={currentUserName}
+                  {(activeTab === 'story-bible' ||
+                    activeTab === 'moodboard' ||
+                    activeTab === 'cards' ||
+                    activeTab === 'timeline') && (
+                    <StoryBibleHubView
+                      initialSubTab={
+                        (activeTab === 'moodboard'
+                          ? 'outline'
+                          : activeTab === 'timeline'
+                          ? 'timeline'
+                          : 'wiki') as StoryBibleTab
+                      }
                       documents={myNotebookDocs}
                       cards={cards}
-                      onAddItem={handleAddMoodboardItem}
-                      onUpdateItem={handleUpdateMoodboardItem}
-                      onDeleteItem={handleDeleteMoodboardItem}
-                      onAddConnection={handleAddMoodboardConnection}
-                      onDeleteConnection={handleDeleteMoodboardConnection}
-                      onUpdatePalette={handleUpdatePalette}
-                      onOpenManuscriptSection={handleOpenManuscriptSection}
-                      onOpenWikiCard={(cardId) => {
-                        setPendingWikiCardId(cardId);
-                        setActiveTab('cards');
-                      }}
-                    />
-                  )}
-
-                  {activeTab === 'cards' && (
-                    <CardsView
-                      cards={cards}
+                      moodboardItems={moodboardItems}
+                      moodboardConnections={moodboardConnections}
+                      palette={palette}
+                      stickers={stickers}
+                      timelineEvents={timelineEvents}
                       ownerId={currentUserId}
-                      initialFocusedCardId={pendingWikiCardId}
+                      currentUserName={currentUserName}
+                      pendingWikiCardId={pendingWikiCardId}
                       onConsumeFocusedCardId={() => setPendingWikiCardId(null)}
                       onAddCard={handleAddCard}
                       onUpdateCard={handleUpdateCard}
                       onDeleteCard={handleDeleteCard}
-                    />
-                  )}
-
-                  {activeTab === 'timeline' && (
-                    <TimelineView
-                      documents={myNotebookDocs}
-                      cards={cards}
-                      events={timelineEvents}
-                      onAddEvent={handleAddTimelineEvent}
-                      onUpdateEvent={handleUpdateTimelineEvent}
-                      onDeleteEvent={handleDeleteTimelineEvent}
+                      onAddMoodboardItem={handleAddMoodboardItem}
+                      onUpdateMoodboardItem={handleUpdateMoodboardItem}
+                      onDeleteMoodboardItem={handleDeleteMoodboardItem}
+                      onAddMoodboardConnection={handleAddMoodboardConnection}
+                      onDeleteMoodboardConnection={handleDeleteMoodboardConnection}
+                      onUpdatePalette={handleUpdatePalette}
+                      onAddTimelineEvent={handleAddTimelineEvent}
+                      onUpdateTimelineEvent={handleUpdateTimelineEvent}
+                      onDeleteTimelineEvent={handleDeleteTimelineEvent}
                       onOpenManuscriptSection={handleOpenManuscriptSection}
                     />
                   )}
@@ -3578,6 +3607,13 @@ function OctoberApp() {
           </div>
         )}
       </AnimatePresence>
+
+      <CoWritingSprintModal
+        session={activeSprintSession}
+        activeDocument={unfinishedDoc}
+        onClose={() => setActiveSprintSession(null)}
+        onOpenEditor={(docId) => setActiveEditorDocId(docId)}
+      />
 
       <OfflineIndicator />
     </div>
