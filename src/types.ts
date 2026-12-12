@@ -960,6 +960,7 @@ export interface UserProfile {
   joinedCommunityIds?: string[];
   termsAcceptance?: TermsAcceptanceRecord;
   workspaceMode?: WorkspaceMode;
+  extrasEnabled?: boolean;
   aiHelperEnabled?: boolean;
   aiConsentGranted?: boolean;
   showDemoSamples?: boolean;

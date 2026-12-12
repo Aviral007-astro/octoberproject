@@ -200,8 +200,8 @@ interface EditorWorkspaceProps {
   activeCustomFont?: CustomFontAsset | null;
   customDictionary?: DictionaryEntry[];
   onAddDictionaryWord?: (word: string, category?: DictionaryEntry['category']) => void;
+  extrasEnabled?: boolean;
   onOpenIndieStudio?: () => void;
-  onOpenOctoberAi?: () => void;
   onBookLinkShared?: (docId: string) => void;
   onSyncRestrictedInvite?: (
     doc: WritingDocument,
@@ -260,8 +260,8 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   activeCustomFont = null,
   customDictionary = [],
   onAddDictionaryWord,
+  extrasEnabled = false,
   onOpenIndieStudio,
-  onOpenOctoberAi,
   onBookLinkShared,
   onSyncRestrictedInvite,
   onRevokeRestrictedInvite,
@@ -301,7 +301,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   const [draftsExpanded, setDraftsExpanded] = useState(true);
   const [zoomPercent, setZoomPercent] = useState(100);
 
-  // Top popovers
+  // Top popovers & More menu
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showFormattingBar, setShowFormattingBar] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [showGoalPopover, setShowGoalPopover] = useState(false);
   const [showTimerPopover, setShowTimerPopover] = useState(false);
   const [showBellPopover, setShowBellPopover] = useState(false);
@@ -409,13 +412,26 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   // Keyboard shortcut: Escape exits Focus Mode or closes popovers
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && quietMode) {
-        setQuietMode(false);
+      if (e.key === 'Escape') {
+        if (showMoreMenu) setShowMoreMenu(false);
+        if (showGoalPopover) setShowGoalPopover(false);
+        if (showTimerPopover) setShowTimerPopover(false);
+        if (showBellPopover) setShowBellPopover(false);
+        if (quietMode) setQuietMode(false);
+      }
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      if (showMoreMenu && moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setShowMoreMenu(false);
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [quietMode]);
+    window.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [quietMode, showMoreMenu, showGoalPopover, showTimerPopover, showBellPopover]);
 
   // Sync contentEditable when switching doc/section/draft
   useEffect(() => {
@@ -1463,227 +1479,357 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
       {/* CENTER WRITING CANVAS */}
       <div className="flex-1 h-full flex flex-col min-w-0 relative">
-        {/* Top Editor Header (Whisper-Quiet Chrome, Brightens on Hover) */}
-        <header className="px-5 py-2.5 border-b border-[var(--border-hairline)]/30 flex items-center justify-between gap-3 shrink-0 opacity-50 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-          <div className="flex items-center gap-1.5 min-w-0">
-            {(!leftOpen || quietMode) && (
-              <>
-                <button
-                  type="button"
-                  onClick={onBackToNotebook}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[5px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 whitespace-nowrap"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Desk</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuietMode(false);
-                    setLeftOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[5px] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 whitespace-nowrap"
-                >
-                  <ListTree className="w-3.5 h-3.5" />
-                  <span>Chapters</span>
-                </button>
-              </>
-            )}
-
-            {/* Mood Selector */}
-            <div className="flex items-center gap-1 overflow-x-auto">
-              {MOOD_OPTIONS.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() =>
-                    onUpdateDocument({ ...docItem, mood: m.id, updatedAt: Date.now() })
-                  }
-                  title={m.hint}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    docItem.mood === m.id
-                      ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
+        {/* Top Editor Header — 5 calm controls: ← Desk · Chapters · {words}w · Share · ⋯ */}
+        <header className="px-5 sm:px-7 py-2.5 border-b border-[var(--border-hairline)]/30 flex items-center justify-between gap-4 shrink-0 opacity-70 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={onBackToNotebook}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[5px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Desk</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setQuietMode(false);
+                setLeftOpen((v) => !v);
+              }}
+              aria-expanded={showLeft}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[5px] text-xs transition-colors whitespace-nowrap shrink-0 ${
+                showLeft
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
+              }`}
+            >
+              <ListTree className="w-3.5 h-3.5" />
+              <span>Chapters</span>
+            </button>
           </div>
 
-          {/* Right Top Controls: Story Bible, Split-Screen, Writing Room, Words, Goals, Timer, Focus Mode, Inspector */}
-          <div className="flex items-center gap-1.5 shrink-0 relative">
-            {/* Story Bible Slide-Over Drawer Toggle */}
-            <button
-              type="button"
-              onClick={() => {
-                setStoryBibleTab('wiki');
-                setStoryBibleCardId(null);
-                setShowStoryBibleDrawer((v) => !v);
-              }}
-              title="Story Bible (Outline, Wiki, Characters, Timeline & @mentions)"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                showStoryBibleDrawer
-                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Story Bible</span>
-            </button>
-
-            {/* Split-Screen Writing Toggle */}
-            <button
-              type="button"
-              onClick={() => {
-                setQuietMode(false);
-                setSplitMode((m) => (m === 'none' ? 'wiki' : 'none'));
-              }}
-              title="Split-Screen Writing (Wiki, Diff, Timeline, 2nd Section, Feedback)"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                showSplit
-                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
-              }`}
-            >
-              <Columns className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Split</span>
-            </button>
-
-            {/* Per-Project Writing Room Atmosphere */}
-            <button
-              type="button"
-              onClick={() => setShowWritingRoomModal(true)}
-              title="Project Writing Room (paper, lighting, cursor & ambient sound)"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                writingRoom.lighting !== 'studio' || writingRoom.ambientSound !== 'none'
-                  ? 'bg-[var(--ink-warm)]/15 text-[var(--ink-warm)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
-              }`}
-            >
-              <LampDesk className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">Room</span>
-            </button>
-
-            {!showLeft && (
+          <div className="flex items-center gap-2 shrink-0 relative" ref={moreMenuRef}>
+            {timerRunning && (
               <button
-                onClick={() => setShowMusicPopover((v) => !v)}
-                title={musicLabel}
-                className={`p-2 rounded-lg transition-colors relative ${
-                  musicActive || showMusicPopover
-                    ? 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
-                }`}
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  setShowGoalPopover(false);
+                  setShowTimerPopover((v) => !v);
+                }}
+                title="Active sprint timer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[5px] bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-mono-nums text-xs whitespace-nowrap"
               >
-                <Music className="w-4 h-4" />
+                <Hourglass className="w-3 h-3" />
+                <span>{formatTimer(timerSeconds)}</span>
               </button>
             )}
-            <span className="font-mono-nums text-xs text-[var(--text-secondary)] hidden sm:inline px-1">
-              {activeWordCount}w
-            </span>
 
             <button
+              type="button"
               onClick={() => {
+                setShowMoreMenu(false);
+                setShowTimerPopover(false);
+                setShowBellPopover(false);
                 setShowGoalPopover((v) => !v);
-                setShowTimerPopover(false);
-                setShowBellPopover(false);
               }}
-              title="Word Goal"
-              className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
+              title="Word count & session goal"
+              className="font-mono-nums text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1.5 rounded-[5px] hover:bg-[var(--bg-elevated)]/60 transition-colors whitespace-nowrap"
             >
-              <Target className="w-4 h-4" />
+              {activeWordCount}w
             </button>
 
             <button
-              onClick={() => {
-                setShowTimerPopover((v) => !v);
-                setShowGoalPopover(false);
-                setShowBellPopover(false);
-              }}
-              title="Variable Sprint Timer"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
-                timerRunning || timerCompleted
-                  ? 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
-              }`}
-            >
-              <Hourglass className="w-4 h-4" />
-              {(timerRunning ||
-                timerCompleted ||
-                timerSeconds !==
-                  (timerMode === 'countdown'
-                    ? configuredMinutes * 60 + configuredSeconds
-                    : 0)) && (
-                <span className="font-mono-nums">{formatTimer(timerSeconds)}</span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setQuietMode((v) => !v)}
-              title="Focus Mode — hide all panels (Esc to restore)"
-              className={`p-2 rounded-lg transition-colors ${
-                quietMode
-                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
-              }`}
-            >
-              <Moon className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => {
-                setShowBellPopover((v) => !v);
-                setShowGoalPopover(false);
-                setShowTimerPopover(false);
-              }}
-              title="Activity & Comments"
-              className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
-            >
-              <Bell className="w-4 h-4" />
-            </button>
-
-            <button
+              type="button"
               onClick={() => {
                 setQuietMode(false);
-                setRightOpen((v) => !v);
+                setShowMoreMenu(false);
+                setShowGoalPopover(false);
+                setShowTimerPopover(false);
+                if (showRight && rightTool === 'share') {
+                  setRightOpen(false);
+                } else {
+                  setRightTool('share');
+                  setRightOpen(true);
+                }
               }}
-              title="Toggle Inspector"
-              className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                showRight && rightTool === 'share'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
+                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 border border-[var(--border-hairline)]/70'
+              }`}
             >
-              {showRight ? (
-                <PanelRightClose className="w-4 h-4" />
-              ) : (
-                <PanelRightOpen className="w-4 h-4" />
-              )}
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Share</span>
             </button>
-
-            {onOpenIndieStudio && (
-              <button
-                onClick={onOpenIndieStudio}
-                title="Customize Layout & CSS (Indie-Web Studio)"
-                className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--ink-warm)] hover:bg-[var(--bg-surface)] transition-colors"
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-              </button>
-            )}
-
-            {onOpenOctoberAi && (
-              <button
-                onClick={onOpenOctoberAi}
-                title="October AI — Thinking, Search & Art"
-                className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--ink-warm)] hover:bg-[var(--bg-surface)] transition-colors"
-              >
-                <Sparkles className="w-4 h-4" />
-              </button>
-            )}
 
             <button
-              onClick={onOpenSettings}
-              title="Settings"
-              className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
+              type="button"
+              onClick={() => {
+                setShowGoalPopover(false);
+                setShowTimerPopover(false);
+                setShowBellPopover(false);
+                setShowMoreMenu((v) => !v);
+              }}
+              aria-label="More studio tools"
+              aria-expanded={showMoreMenu}
+              title="Studio tools & page settings"
+              className={`p-1.5 rounded-[5px] transition-colors shrink-0 ${
+                showMoreMenu
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
+              }`}
             >
-              <Settings className="w-4 h-4" />
+              <MoreHorizontal className="w-4 h-4" />
             </button>
+
+            {/* Consolidated ⋯ Studio Menu */}
+            {showMoreMenu && (
+              <div
+                role="menu"
+                aria-label="Studio tools"
+                className="absolute right-0 top-10 z-50 w-[276px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl p-1.5 text-xs space-y-0.5"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setStoryBibleTab('wiki');
+                    setStoryBibleCardId(null);
+                    setShowStoryBibleDrawer((v) => !v);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <BookOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Story Bible</span>
+                  </span>
+                  {showStoryBibleDrawer && (
+                    <span className="text-[10px] text-[var(--accent-primary)] font-medium">Open</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setQuietMode(false);
+                    setSplitMode((m) => (m === 'none' ? 'wiki' : 'none'));
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Columns className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Split View</span>
+                  </span>
+                  {showSplit && (
+                    <span className="text-[10px] text-[var(--accent-primary)] font-medium">On</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowWritingRoomModal(true);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <LampDesk className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Room &amp; Sound</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMusicPopover((v) => !v);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Music className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Music Player</span>
+                  </span>
+                  {musicActive && (
+                    <span className="text-[10px] text-[var(--accent-primary)] font-medium">Playing</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowTimerPopover(true);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Hourglass className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Sprint Timer</span>
+                  </span>
+                  {timerRunning && (
+                    <span className="font-mono-nums text-[10px] text-[var(--accent-primary)]">
+                      {formatTimer(timerSeconds)}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setQuietMode(false);
+                    setRightTool('menu');
+                    setRightOpen((v) => !v);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <PanelRightOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Inspector</span>
+                  </span>
+                  {showRight && (
+                    <span className="text-[10px] text-[var(--accent-primary)] font-medium">Open</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onOpenFlipbook();
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                  <span>Read as Flipbook</span>
+                </button>
+
+                <div className="my-1 border-t border-[var(--border-hairline)]/60" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setQuietMode((v) => !v);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Moon className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Focus Mode</span>
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {quietMode ? 'On' : 'Esc'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowFormattingBar((v) => !v);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Type className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Formatting Toolbar</span>
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {showFormattingBar ? 'Shown' : 'Hidden'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setQuietMode(false);
+                    setRightTool('comments');
+                    setRightOpen(true);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Comments &amp; Notes</span>
+                  </span>
+                  {comments.length > 0 && (
+                    <span className="font-mono-nums text-[10px] text-[var(--accent-primary)]">
+                      {comments.length}
+                    </span>
+                  )}
+                </button>
+
+                {/* Page Format (Mood) moved into document settings */}
+                <div className="my-1 border-t border-[var(--border-hairline)]/60 pt-2 pb-1 px-2">
+                  <p className="text-[10.5px] text-[var(--text-muted)] mb-1.5">Page format</p>
+                  <div className="grid grid-cols-5 gap-1">
+                    {MOOD_OPTIONS.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateDocument({ ...docItem, mood: m.id, updatedAt: Date.now() })
+                        }
+                        title={m.hint}
+                        className={`px-1 py-1 rounded-[4px] text-[11px] text-center transition-colors whitespace-nowrap ${
+                          docItem.mood === m.id
+                            ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="my-1 border-t border-[var(--border-hairline)]/60" />
+
+                {extrasEnabled && onOpenIndieStudio && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onOpenIndieStudio();
+                      setShowMoreMenu(false);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Indie-Web CSS Studio</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    onOpenSettings();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  <Settings className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                  <span>Settings</span>
+                </button>
+              </div>
+            )}
 
             {/* Popovers */}
             {showGoalPopover && (
@@ -1915,15 +2061,16 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 <p className="text-[11px] text-[var(--text-muted)] truncate">{card.subtitle}</p>
               </div>
             ))}
-            {moodboardItems.slice(0, 2).map((mb) => (
-              <div
-                key={mb.id}
-                className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs shrink-0 max-w-[200px]"
-              >
-                <p className="font-medium text-[var(--accent-primary)] truncate">{mb.title}</p>
-                <p className="text-[11px] text-[var(--text-muted)] truncate">{mb.content}</p>
-              </div>
-            ))}
+            {extrasEnabled &&
+              moodboardItems.slice(0, 2).map((mb) => (
+                <div
+                  key={mb.id}
+                  className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs shrink-0 max-w-[200px]"
+                >
+                  <p className="font-medium text-[var(--accent-primary)] truncate">{mb.title}</p>
+                  <p className="text-[11px] text-[var(--text-muted)] truncate">{mb.content}</p>
+                </div>
+              ))}
           </div>
         )}
 
@@ -2749,15 +2896,16 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           </div>
         )}
 
-        {/* Customizable Formatting Bar (Whisper-Quiet on Idle, Full Clarity on Hover) */}
+        {/* Optional Formatting Toolbar (hidden by default; highlight text for inline bubble bar or toggle from ⋯) */}
+        {showFormattingBar && (
         <div
           className={
             customization.toolbarDock === 'top'
-              ? 'order-first mx-auto mt-2 mb-1 z-30 max-w-[95%] overflow-x-auto opacity-55 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200'
-              : 'absolute bottom-4 left-1/2 -translate-x-1/2 z-30 max-w-[95%] overflow-x-auto opacity-45 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200'
+              ? 'order-first mx-auto mt-2 mb-1 z-30 max-w-[95%] overflow-x-auto opacity-80 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200'
+              : 'absolute bottom-4 left-1/2 -translate-x-1/2 z-30 max-w-[95%] overflow-x-auto opacity-80 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200'
           }
         >
-          <div className="flex items-center gap-1 px-3 py-1.5 rounded-[6px] border border-[var(--border-hairline)]/65 bg-[var(--bg-surface)]/88 backdrop-blur-md shadow-xl">
+          <div className="flex items-center gap-1 px-3 py-1.5 rounded-[6px] border border-[var(--border-hairline)]/65 bg-[var(--bg-surface)]/92 backdrop-blur-md shadow-xl">
             <button onClick={() => execFormat('undo')} title="Undo" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               <Undo2 className="w-4 h-4" />
             </button>
@@ -2882,6 +3030,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             </select>
           </div>
         </div>
+        )}
       </div>
 
       {/* RIGHT INSPECTOR SIDEBAR (Quiet Edge) */}
@@ -2895,11 +3044,11 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 </p>
                 {(
                   [
-                    { id: 'format', label: 'Format', icon: Type },
+                    { id: 'format', label: 'Page & format', icon: Type },
                     { id: 'outline', label: 'Outline', icon: ListTree },
                     { id: 'find', label: 'Find & replace', icon: Search },
                     { id: 'spell', label: 'Spell check', icon: SpellCheck },
-                    { id: 'stickers', label: 'Stickers', icon: Sticker },
+                    ...(extrasEnabled ? [{ id: 'stickers', label: 'Stickers', icon: Sticker } as const] : []),
                     { id: 'history', label: 'Version history', icon: History },
                   ] as const
                 ).map((item) => {
@@ -2989,9 +3138,32 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
-                {/* FORMAT PANEL */}
+                {/* FORMAT & DOCUMENT STYLE PANEL */}
                 {rightTool === 'format' && (
                   <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <p className="text-[var(--text-muted)] font-medium">Page Format</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {MOOD_OPTIONS.map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() =>
+                              onUpdateDocument({ ...docItem, mood: m.id, updatedAt: Date.now() })
+                            }
+                            title={m.hint}
+                            className={`px-2.5 py-1.5 rounded-[5px] text-xs transition-colors ${
+                              docItem.mood === m.id
+                                ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium'
+                                : 'border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
                     <div className="space-y-1.5">
                       <p className="text-[var(--text-muted)] font-medium">Block Style</p>
                       <div className="grid grid-cols-2 gap-1.5">
@@ -3752,7 +3924,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         sections={sections}
         activeSectionId={activeSectionId}
         cards={cards}
-        moodboardItems={moodboardItems}
+        moodboardItems={extrasEnabled ? moodboardItems : []}
         timelineEvents={timelineEvents}
         currentUserId={currentUserId}
         onClose={() => setShowStoryBibleDrawer(false)}

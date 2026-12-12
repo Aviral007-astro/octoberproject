@@ -7,7 +7,6 @@ import { EditorWorkspace } from './components/EditorWorkspace';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LegalModalTab, LegalSafetyModal, ReportTargetContext } from './components/LegalSafetyModal';
 import { NotebookView } from './components/NotebookView';
-import { OnboardingFlow, OnboardingResult } from './components/OnboardingFlow';
 
 import { OfflineIndicator } from './components/PWAControls';
 import { ProfileView, SettingsView } from './components/ProfileAndSettingsView';
@@ -40,14 +39,13 @@ import {
   parseSprintInviteFromLocation,
 } from './utils/sprintInvite';
 
+import { isExtrasEnabled, resolveInitialLandingView } from './utils/editorialHelpers';
+
 const FlipbookModal = lazy(() =>
   import('./components/FlipbookModal').then((m) => ({ default: m.FlipbookModal }))
 );
 const IndieStudioDrawer = lazy(() =>
   import('./components/IndieStudioDrawer').then((m) => ({ default: m.IndieStudioDrawer }))
-);
-const OctoberAiPanel = lazy(() =>
-  import('./components/OctoberAiPanel').then((m) => ({ default: m.OctoberAiPanel }))
 );
 const PublishSkinModal = lazy(() =>
   import('./components/PublishSkinModal').then((m) => ({ default: m.PublishSkinModal }))
@@ -285,9 +283,6 @@ function OctoberApp() {
   );
   const [pendingCircleSlug, setPendingCircleSlug] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<AppTab>(() =>
-    initialSprintInviteRef.current ? 'island' : 'notebook'
-  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [profile, setProfile] = useState<UserProfile>(() => loadLocalProfile());
@@ -295,6 +290,25 @@ function OctoberApp() {
   const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>(() => getSyncStatusSnapshot());
 
   const [documents, setDocuments] = useState<WritingDocument[]>(() => loadLocalDocuments(true));
+  const initialLandingRef = useRef(
+    resolveInitialLandingView({
+      hasPublicRoute: Boolean(publicRoute),
+      hasSprintInvite: Boolean(initialSprintInviteRef.current),
+      search: typeof window !== 'undefined' ? window.location.search : '',
+      hasVisitedBefore: (() => {
+        try {
+          return (
+            typeof window !== 'undefined' &&
+            localStorage.getItem('october_first_visit_landed_v1') === 'true'
+          );
+        } catch {
+          return false;
+        }
+      })(),
+      documents,
+    })
+  );
+  const [activeTab, setActiveTab] = useState<AppTab>(() => initialLandingRef.current.initialTab);
   const [draftsByDoc, setDraftsByDoc] = useState<Record<string, DocumentDraft[]>>(() =>
     loadLocalDrafts()
   );
@@ -338,7 +352,9 @@ function OctoberApp() {
   const [inboxItems, setInboxItems] = useState<ActivityInboxItem[]>(() => loadLocalInbox());
   const [showInboxModal, setShowInboxModal] = useState(false);
 
-  const [activeEditorDocId, setActiveEditorDocId] = useState<string | null>(null);
+  const [activeEditorDocId, setActiveEditorDocId] = useState<string | null>(
+    () => initialLandingRef.current.initialEditorDocId
+  );
   const [activeEditorSectionId, setActiveEditorSectionId] = useState<string | null>(null);
   const [pendingWikiCardId, setPendingWikiCardId] = useState<string | null>(null);
   const [flipbookDocId, setFlipbookDocId] = useState<string | null>(null);
@@ -384,7 +400,6 @@ function OctoberApp() {
     loadNotebookCustomization()
   );
   const [showIndieStudio, setShowIndieStudio] = useState(false);
-  const [showOctoberAi, setShowOctoberAi] = useState(false);
   const [publishedSkins, setPublishedSkins] = useState<PublishedOctoberSkin[]>(() =>
     loadLocalPublishedSkins()
   );
@@ -392,19 +407,16 @@ function OctoberApp() {
   const [previewingSkin, setPreviewingSkin] = useState<PublishedOctoberSkin | null>(null);
   const [previewRollbackConfig, setPreviewRollbackConfig] =
     useState<NotebookCustomization | null>(null);
-  // First-visit welcome guide (auto-skipped for direct public links, sprint invites, and ?autostart=1)
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    if (parsePublicRouteFromLocation()) return false;
-    if (initialSprintInviteRef.current) return false;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') return false;
+  const extrasEnabled = isExtrasEnabled(profile);
+
+  useEffect(() => {
+    if (publicRoute || initialSprintInviteRef.current) return;
     try {
-      return localStorage.getItem('october_onboarding_completed_v2') !== 'true';
+      localStorage.setItem('october_first_visit_landed_v1', 'true');
     } catch {
-      return false;
+      // Ignore private browsing storage restrictions
     }
-  });
+  }, [publicRoute]);
   const [activeSyncConflict, setActiveSyncConflict] = useState<SyncConflictRecord | null>(null);
   const [guestMigrationCandidates, setGuestMigrationCandidates] = useState<
     GuestMigrationCandidate[]
@@ -1383,20 +1395,6 @@ function OctoberApp() {
     showToast('Retrying cloud sync...');
   };
 
-  const markOnboardingSeen = () => {
-    try {
-      localStorage.setItem('october_onboarding_completed_v1', 'true');
-      localStorage.setItem('october_onboarding_completed_v2', 'true');
-    } catch {
-      // Ignore storage quota / private mode failures
-    }
-  };
-
-  const handleSkipOnboarding = () => {
-    markOnboardingSeen();
-    setShowOnboarding(false);
-  };
-
   const handleInviteFriendToBonfireSprint = useCallback(() => {
     const roomCode = generateSprintRoomCode();
     const hostName = profile.displayName || 'Writer';
@@ -1424,50 +1422,6 @@ function OctoberApp() {
     });
     showToast('Bonfire sprint invite link copied! Send it to drop a friend right beside you.');
   }, [profile.displayName, sharedSprint?.participants.length, showToast]);
-
-  const handleCompleteOnboarding = (result: OnboardingResult) => {
-    markOnboardingSeen();
-    const updatedProfile: UserProfile = {
-      ...profile,
-      displayName: result.displayName,
-      handle: result.handle,
-      pronouns: result.pronouns,
-      theme: result.theme,
-      defaultMood: result.defaultMood,
-      termsAcceptance: result.termsAcceptance,
-    };
-    handleUpdateProfile(updatedProfile);
-    setShowOnboarding(false);
-
-    if (result.action === 'create-draft' && result.draftTitle) {
-      setActiveTab('notebook');
-      handleCreateDocument({
-        title: result.draftTitle,
-        mood: result.defaultMood,
-        coverUrl: '',
-        synopsis: '',
-      });
-    } else if (result.action === 'join-bonfire-sprint') {
-      setActiveEditorDocId(null);
-      setActiveTab('island');
-      setActiveSprintSession({
-        location: 'bonfire',
-        locationName: 'October Bonfire Ring',
-        onlineCount: Math.max(1, sharedSprint?.participants.length || 1),
-        durationMinutes: 25,
-        roomCode: generateSprintRoomCode(),
-      });
-      setSprintCommand({
-        seq: Date.now(),
-        action: 'join',
-        location: 'bonfire',
-        durationMinutes: 25,
-      });
-    } else {
-      setActiveEditorDocId(null);
-      setActiveTab(result.landingTab);
-    }
-  };
 
   const handleCreateDocument = (payload: {
     title: string;
@@ -1561,8 +1515,6 @@ function OctoberApp() {
       for (const item of imported) {
         scheduleDocCloudSync(item, true);
       }
-      markOnboardingSeen();
-      setShowOnboarding(false);
       setActiveTab('notebook');
       setActiveEditorDocId(imported[0].id);
       if (persisted) {
@@ -3092,10 +3044,8 @@ function OctoberApp() {
             onAddDictionaryWord={(word, category = 'term') =>
               handleAddDictionaryEntry({ word, category })
             }
-            onOpenIndieStudio={() => setShowIndieStudio(true)}
-            onOpenOctoberAi={
-              profile.aiHelperEnabled ? () => setShowOctoberAi(true) : undefined
-            }
+            extrasEnabled={extrasEnabled}
+            onOpenIndieStudio={extrasEnabled ? () => setShowIndieStudio(true) : undefined}
             onBookLinkShared={() => void trackProductEvent('book_link_shared', authUid)}
             onSyncRestrictedInvite={handleSyncRestrictedInvite}
             onRevokeRestrictedInvite={handleRevokeRestrictedInvite}
@@ -3150,12 +3100,7 @@ function OctoberApp() {
             onSignOut={() => void signOutAccount()}
             isOnline={isOnline}
             sidebarPosition={customization.sidebarPosition}
-            onOpenIndieStudio={() => setShowIndieStudio(true)}
-            onOpenOctoberAi={() => {
-              if (profile.aiHelperEnabled) {
-                setShowOctoberAi(true);
-              }
-            }}
+            onOpenIndieStudio={extrasEnabled ? () => setShowIndieStudio(true) : undefined}
             onQuickCreatePage={() => {
               setActiveTab('notebook');
               handleCreateDocument({
@@ -3165,7 +3110,6 @@ function OctoberApp() {
                 synopsis: '',
               });
             }}
-            onReplayOnboarding={() => setShowOnboarding(true)}
             onOpenLegal={openLegalModal}
             workspaceMode={workspaceMode}
             onChangeWorkspaceMode={handleChangeWorkspaceMode}
@@ -3295,11 +3239,14 @@ function OctoberApp() {
                     <StoryBibleHubView
                       initialSubTab={
                         (activeTab === 'moodboard'
-                          ? 'outline'
+                          ? extrasEnabled
+                            ? 'outline'
+                            : 'wiki'
                           : activeTab === 'timeline'
                           ? 'timeline'
                           : 'wiki') as StoryBibleTab
                       }
+                      extrasEnabled={extrasEnabled}
                       documents={myNotebookDocs}
                       cards={cards}
                       moodboardItems={moodboardItems}
@@ -3357,7 +3304,6 @@ function OctoberApp() {
                       onClearCache={handleClearCache}
                       onOpenIndieStudio={() => setShowIndieStudio(true)}
                       onResetCustomization={handleResetCustomization}
-                      onReplayOnboarding={() => setShowOnboarding(true)}
                       onOpenLegal={openLegalModal}
                       safetyReports={safetyReports}
                     />
@@ -3381,70 +3327,6 @@ function OctoberApp() {
               setShowPublishSkinModal(true);
             }}
             onClose={() => setShowIndieStudio(false)}
-          />
-        </Suspense>
-      )}
-
-      {profile.aiHelperEnabled && showOctoberAi && (
-        <Suspense fallback={null}>
-          <OctoberAiPanel
-            isOpen={showOctoberAi}
-            onClose={() => setShowOctoberAi(false)}
-            activeTab={activeTab}
-            activeDocument={activeEditorDoc}
-            documents={myNotebookDocs}
-            cards={cards}
-            moodboardItems={moodboardItems}
-            consentGranted={Boolean(profile.aiConsentGranted)}
-            onGrantConsent={() =>
-              handleUpdateProfile({ ...profile, aiConsentGranted: true })
-            }
-            onNavigateMatch={(kind, id) => {
-              if (kind === 'doc') {
-                setActiveEditorDocId(id);
-                setShowOctoberAi(false);
-              } else if (kind === 'card') {
-                setActiveEditorDocId(null);
-                setActiveTab('cards');
-                setShowOctoberAi(false);
-              } else if (kind === 'moodboard') {
-                setActiveEditorDocId(null);
-                setActiveTab('moodboard');
-                setShowOctoberAi(false);
-              }
-            }}
-            onSendBeatsToMarginNotes={(docId, notesBlock) => {
-              const target = documents.find((d) => d.id === docId);
-              if (!target) return;
-              const combined = target.marginNotes?.trim()
-                ? `${target.marginNotes.trim()}\n\n${notesBlock}`
-                : notesBlock;
-              handleUpdateDocument({
-                ...target,
-                marginNotes: combined,
-                updatedAt: Date.now(),
-              });
-            }}
-            onCreateCardFromBeats={(title, subtitle, details) => {
-              const now = Date.now();
-              const newCard: StoryCard = {
-                id: makeId('card'),
-                ownerId: currentUserId,
-                cardType: 'scene',
-                customTypeLabel: 'Outline',
-                title,
-                subtitle,
-                notes: details,
-                accentHex: '#d4a359',
-                traits: ['Outline', 'Beats'],
-                stats: [],
-                templateStyle: 'scene',
-                frameStyle: 'minimal',
-                createdAt: now,
-                updatedAt: now,
-              };
-              handleAddCard(newCard);
-            }}
           />
         </Suspense>
       )}
@@ -3590,19 +3472,6 @@ function OctoberApp() {
               onOpenLegal={openLegalModal}
             />
           </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {showOnboarding && (
-          <OnboardingFlow
-            profile={profile}
-            onPreviewTheme={handleChangeTheme}
-            onComplete={handleCompleteOnboarding}
-            onSkip={handleSkipOnboarding}
-            onOpenLegal={openLegalModal}
-            onImportFiles={(files) => void handleImportManuscriptFiles(files)}
-          />
         )}
       </AnimatePresence>
 

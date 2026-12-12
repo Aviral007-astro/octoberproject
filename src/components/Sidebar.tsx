@@ -15,7 +15,6 @@ import {
   RefreshCw,
   Settings,
   SlidersHorizontal,
-  Sparkles,
   Sun,
   User,
   Users,
@@ -37,9 +36,7 @@ interface SidebarProps {
   onSignOut: () => void;
   isOnline: boolean;
   sidebarPosition?: 'left' | 'right';
-  onOpenIndieStudio: () => void;
-  onOpenOctoberAi: () => void;
-  onReplayOnboarding?: () => void;
+  onOpenIndieStudio?: () => void;
   onOpenLegal?: (tab?: LegalModalTab) => void;
   onQuickCreatePage?: () => void;
   workspaceMode?: WorkspaceMode;
@@ -92,8 +89,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSignOut,
   isOnline,
   onOpenIndieStudio,
-  onOpenOctoberAi,
-  onReplayOnboarding,
   onOpenLegal,
   onQuickCreatePage,
   syncStatus,
@@ -369,29 +364,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <span>Author Page</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onOpenIndieStudio();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5 opacity-80" />
-                      <span>Paper &amp; Skins</span>
-                    </button>
-
-                    {profile.aiHelperEnabled && (
+                    {profile.extrasEnabled && onOpenIndieStudio && (
                       <button
                         type="button"
                         onClick={() => {
                           setMenuOpen(false);
-                          onOpenOctoberAi();
+                          onOpenIndieStudio();
                         }}
                         className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
                       >
-                        <Sparkles className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-                        <span>Writing Helper</span>
+                        <SlidersHorizontal className="w-3.5 h-3.5 opacity-80" />
+                        <span>Paper &amp; Skins</span>
                       </button>
                     )}
 
@@ -401,15 +384,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
                     >
                       <HelpCircle className="w-3.5 h-3.5 opacity-80" />
-                      <span>Field Guide &amp; Safety</span>
+                      <span>About October</span>
                     </button>
                   </div>
 
                   {showGuide && (
                     <div className="mx-1.5 my-1.5 p-2.5 rounded-[6px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)]/70 text-[11.5px] text-[var(--text-secondary)] space-y-2">
                       <p className="leading-relaxed">
-                        Write privately on your Desk, share any story as a print-book link with line
-                        highlighting, or sit by the Bonfire on October Island.
+                        100% human-made writing studio. Write on a calm page, share a book link
+                        friends can highlight without an account, or co-write together by the
+                        bonfire.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {onOpenLegal && (
@@ -422,18 +406,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             className="text-[var(--accent-primary)] hover:underline font-medium"
                           >
                             Safety &amp; Terms
-                          </button>
-                        )}
-                        {onReplayOnboarding && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMenuOpen(false);
-                              onReplayOnboarding();
-                            }}
-                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline"
-                          >
-                            Welcome setup
                           </button>
                         )}
                       </div>

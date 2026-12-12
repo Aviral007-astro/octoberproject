@@ -93,3 +93,61 @@ export function buildHighlightNotificationTitle(
   }
   return `${who} highlighted your line in “${title}”`;
 }
+
+export interface InitialLandingInput {
+  hasPublicRoute: boolean;
+  hasSprintInvite: boolean;
+  search: string;
+  hasVisitedBefore: boolean;
+  documents: Pick<WritingDocument, 'id' | 'isDemoSample' | 'updatedAt'>[];
+}
+
+export interface InitialLandingDecision {
+  initialTab: 'notebook' | 'island';
+  initialEditorDocId: string | null;
+}
+
+/**
+ * Resolves where a visitor lands when opening October:
+ * - Sprint invite links drop straight into October Island.
+ * - First-time visitors land straight on one open, editable page (zero onboarding wall).
+ * - Returning visitors (or `?view=desk`) land calmly on their Desk.
+ */
+export function resolveInitialLandingView(input: InitialLandingInput): InitialLandingDecision {
+  if (input.hasSprintInvite) {
+    return { initialTab: 'island', initialEditorDocId: null };
+  }
+  if (input.hasPublicRoute) {
+    return { initialTab: 'notebook', initialEditorDocId: null };
+  }
+
+  const params = new URLSearchParams(input.search || '');
+  const explicitView = params.get('view');
+  if (explicitView === 'desk') {
+    return { initialTab: 'notebook', initialEditorDocId: null };
+  }
+
+  if (!input.hasVisitedBefore || explicitView === 'page') {
+    const ownedDocs = input.documents
+      .filter((d) => !d.isDemoSample)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (ownedDocs.length > 0) {
+      return { initialTab: 'notebook', initialEditorDocId: ownedDocs[0].id };
+    }
+    const starterDocs = [...input.documents].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (starterDocs.length > 0) {
+      return { initialTab: 'notebook', initialEditorDocId: starterDocs[0].id };
+    }
+  }
+
+  return { initialTab: 'notebook', initialEditorDocId: null };
+}
+
+/**
+ * Side-quest tools (Indie-Web CSS Studio, Stickers, Moodboard) stay hidden
+ * unless explicitly toggled on under Settings -> Optional Studio Extras.
+ */
+export function isExtrasEnabled(profile?: { extrasEnabled?: boolean } | null): boolean {
+  return Boolean(profile?.extrasEnabled);
+}
+

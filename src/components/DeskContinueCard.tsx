@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, Check, Link2, Plus } from 'lucide-react';
+import { ArrowRight, Check, Flame, Link2, Plus } from 'lucide-react';
 import { WritingDocument } from '../types';
 import { IslandWritingProgress } from '../utils/islandBridge';
 import { buildBookShareUrl, extractLastSentencePreview } from '../utils/editorialHelpers';
+import { copyTextSafely } from '../utils/sprintInvite';
 import { HardcoverBook } from './HardcoverBook';
 
 interface DeskContinueCardProps {
@@ -30,17 +31,16 @@ function formatRelativeTime(ts: number): string {
 /**
  * Calm, borderless editorial hero spread:
  * Tactile 2:3 book cover on the left · Fraunces title, italic last-sentence preview,
- * primary "Continue writing" button, and a whisper-thin warm daily progress rule on the right.
+ * ONE focal primary CTA + two quiet viral-loop links (Share link · Bonfire sprint),
+ * and a whisper-thin daily progress line.
  */
 export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
   mostRecentDoc,
   progress,
   onResumeDocument,
-  onOpenFlipbook,
   onBookLinkShared,
   onStartNewPage,
   onUpdateDailyGoal,
-  onOpenIsland,
   onInviteBonfireSprint,
 }) => {
   const [editingGoal, setEditingGoal] = useState(false);
@@ -70,7 +70,7 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
   const handleCopyShareLink = () => {
     if (!mostRecentDoc) return;
     const url = buildBookShareUrl(mostRecentDoc, window.location.origin);
-    void navigator.clipboard?.writeText(url);
+    void copyTextSafely(url);
     onBookLinkShared?.(mostRecentDoc.id);
     setCopiedLink(true);
     window.setTimeout(() => setCopiedLink(false), 1800);
@@ -112,25 +112,23 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
           </button>
         )}
 
-        {/* Right: Editorial Typography, Last Sentence Preview & Primary CTA */}
+        {/* Right: Editorial Typography, Last Sentence Preview & Single Primary CTA */}
         <div className="flex-1 min-w-0 space-y-5">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] uppercase tracking-[0.11em] text-[var(--text-muted)]">
-              <span className="text-[var(--accent-primary)] font-medium">On Your Desk</span>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[var(--text-muted)]">
+              <span className="text-[var(--accent-primary)] font-medium">On your desk</span>
               {mostRecentDoc && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span>Edited {formatRelativeTime(mostRecentDoc.updatedAt)}</span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono-nums normal-case tracking-normal">
+                  <span className="font-mono-nums">
                     {mostRecentDoc.wordCount.toLocaleString()} words
                   </span>
                   {lastChapterTitle && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="normal-case tracking-normal truncate max-w-[200px]">
-                        {lastChapterTitle}
-                      </span>
+                      <span className="truncate max-w-[200px]">{lastChapterTitle}</span>
                     </>
                   )}
                 </>
@@ -146,11 +144,11 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
                 ? lastSentence
                   ? `“${lastSentence}”`
                   : 'Pick up right where your last sentence left off.'
-                : 'A calm writing desk that turns your drafts into indie print books, connected to an autumn island where people read and write together.'}
+                : 'Write on a calm page, share a link that reads like a real book, or invite a friend to co-write by the bonfire.'}
             </p>
           </div>
 
-          {/* One Clear Focal Primary CTA + Quiet Text Actions */}
+          {/* 1 Primary CTA + 2 Quiet Viral-Loop Actions */}
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
             {mostRecentDoc ? (
               <button
@@ -169,17 +167,6 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
               >
                 <Plus className="w-4 h-4" />
                 <span>Start writing</span>
-              </button>
-            )}
-
-            {mostRecentDoc && onOpenFlipbook && (
-              <button
-                type="button"
-                onClick={() => onOpenFlipbook(mostRecentDoc.id)}
-                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                <span>Read as book</span>
               </button>
             )}
 
@@ -202,10 +189,21 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
                 )}
               </button>
             )}
+
+            {onInviteBonfireSprint && (
+              <button
+                type="button"
+                onClick={onInviteBonfireSprint}
+                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors whitespace-nowrap"
+              >
+                <Flame className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                <span>Bonfire sprint (25m)</span>
+              </button>
+            )}
           </div>
 
           {/* Whisper-Thin Warm Daily Progress Line */}
-          <div className="pt-3 max-w-md space-y-2">
+          <div className="pt-2 max-w-sm space-y-2">
             <div
               className="h-[2px] w-full bg-[var(--border-hairline)]/80 overflow-hidden"
               role="progressbar"
@@ -226,29 +224,28 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[var(--text-muted)]">
-              <span className="font-mono-nums">
-                {progress.todayWords.toLocaleString()} / {progress.dailyWordGoal.toLocaleString()} words today
-              </span>
-              {onUpdateDailyGoal && !editingGoal && (
+              {!editingGoal ? (
                 <button
                   type="button"
                   onClick={() => {
+                    if (!onUpdateDailyGoal) return;
                     setGoalDraft(String(progress.dailyWordGoal));
                     setEditingGoal(true);
                   }}
-                  className="hover:text-[var(--text-primary)] underline underline-offset-2"
+                  title={onUpdateDailyGoal ? 'Click to adjust daily word goal' : undefined}
+                  className="font-mono-nums hover:text-[var(--text-primary)] transition-colors"
                 >
-                  Edit
+                  {progress.todayWords.toLocaleString()} / {progress.dailyWordGoal.toLocaleString()} words today
                 </button>
-              )}
-              {editingGoal && (
+              ) : (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     commitGoal();
                   }}
-                  className="inline-flex items-center"
+                  className="inline-flex items-center gap-1.5"
                 >
+                  <span className="font-mono-nums">{progress.todayWords.toLocaleString()} /</span>
                   <input
                     type="number"
                     min={100}
@@ -261,40 +258,13 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
                     autoFocus
                     className="w-20 px-1.5 py-0.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] font-mono-nums text-[11px]"
                   />
+                  <span>words today</span>
                 </form>
               )}
               {progress.streakDays > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span>{progress.streakDays}-day streak</span>
-                </>
-              )}
-              {onOpenIsland && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={onOpenIsland}
-                    className={`hover:underline underline-offset-2 ${
-                      progress.goalMet
-                        ? 'text-[var(--accent-saved)] font-medium'
-                        : 'hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {progress.goalMet ? 'Island lantern lit' : 'Write on Island'}
-                  </button>
-                </>
-              )}
-              {onInviteBonfireSprint && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={onInviteBonfireSprint}
-                    className="hover:text-[var(--accent-primary)] hover:underline underline-offset-2 transition-colors"
-                  >
-                    Invite a friend to write (25m)
-                  </button>
                 </>
               )}
             </div>
@@ -304,3 +274,4 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
     </section>
   );
 };
+

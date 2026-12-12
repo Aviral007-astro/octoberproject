@@ -332,17 +332,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </label>
                     )}
 
-                    {onReplayOnboarding && (
-                      <button
-                        type="button"
-                        onClick={onReplayOnboarding}
-                        className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--ink-warm)]"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
-                        Replay Welcome Setup
-                      </button>
-                    )}
-
                     {!confirmClear ? (
                       <button
                         onClick={() => setConfirmClear(true)}
@@ -370,45 +359,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                 </div>
 
-                {/* Workspace Preferences: Simple vs Studio, Demo Samples, Opt-In AI */}
+                {/* Workspace Preferences: Extras Toggle, Demo Samples, 100% Human-Made */}
                 <div className="indie-surface border p-4 space-y-4">
                   <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
-                    Workspace &amp; Human-First Preferences
+                    Studio Preferences &amp; Human-Made Pledge
                   </h3>
 
                   <div className="flex items-center justify-between gap-4 py-2 border-b border-[var(--border-hairline)]/50">
                     <div>
                       <p className="text-sm font-medium text-[var(--text-primary)]">
-                        Workspace Mode
+                        Optional Studio Extras
                       </p>
                       <p className="text-xs text-[var(--text-secondary)]">
-                        Simple shows core writing &amp; reading rooms; Studio reveals Outlines, Story Wiki, and Timeline.
+                        Hidden by default to keep your desk calm. Turn on to reveal Indie-Web CSS
+                        Studio, Page Stickers, and the Moodboard canvas.
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onSaveProfile({ ...profile, workspaceMode: 'simple' })}
-                        className={`px-3 py-1 rounded text-xs font-medium ${
-                          (profile.workspaceMode || 'simple') === 'simple'
-                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                            : 'text-[var(--text-muted)]'
-                        }`}
-                      >
-                        Simple
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSaveProfile({ ...profile, workspaceMode: 'advanced' })}
-                        className={`px-3 py-1 rounded text-xs font-medium ${
-                          profile.workspaceMode === 'advanced'
-                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                            : 'text-[var(--text-muted)]'
-                        }`}
-                      >
-                        Studio
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSaveProfile({
+                          ...profile,
+                          extrasEnabled: !profile.extrasEnabled,
+                        })
+                      }
+                      aria-pressed={Boolean(profile.extrasEnabled)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 transition-colors ${
+                        profile.extrasEnabled
+                          ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-[var(--accent-primary)]/10'
+                          : 'border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {profile.extrasEnabled ? 'Extras On' : 'Extras Off'}
+                    </button>
                   </div>
 
                   <div className="flex items-center justify-between gap-4 py-2 border-b border-[var(--border-hairline)]/50">
@@ -417,7 +400,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         Show Sample Books &amp; Community Demos
                       </p>
                       <p className="text-xs text-[var(--text-secondary)]">
-                        Built-in examples are always labeled &ldquo;Sample&rdquo;. Turn this off to see only real writer activity.
+                        Built-in examples are always labeled &ldquo;Sample&rdquo;. Turn this off to
+                        see only real writer activity.
                       </p>
                     </div>
                     <button
@@ -438,32 +422,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between gap-4 py-2">
-                    <div>
+                  <div className="flex items-start justify-between gap-4 py-2">
+                    <div className="space-y-1">
                       <p className="text-sm font-medium text-[var(--text-primary)]">
-                        Optional AI Writing Helper (Off by Default)
+                        100% Human-Made Writing Studio
                       </p>
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        Disabled by default for a strictly human writing space. When enabled, requires explicit consent before sharing any excerpt. Never ghostwrites or generates AI art.
+                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                        October has no AI buttons, ghostwriting, or generated book covers in the
+                        writing studio. Your drafts stay yours: written by hand, shared with real
+                        readers.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSaveProfile({
-                          ...profile,
-                          aiHelperEnabled: !profile.aiHelperEnabled,
-                          aiConsentGranted: profile.aiHelperEnabled ? false : profile.aiConsentGranted,
-                        })
-                      }
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 ${
-                        profile.aiHelperEnabled
-                          ? 'border-[var(--ink-warm)] text-[var(--ink-warm)] bg-[var(--ink-warm)]/10'
-                          : 'border-[var(--border-hairline)] text-[var(--text-muted)]'
-                      }`}
-                    >
-                      {profile.aiHelperEnabled ? 'Enabled (Opt-In)' : 'Off (Human-Only)'}
-                    </button>
+                    <span className="text-xs font-medium text-[var(--accent-saved)] whitespace-nowrap shrink-0 pt-0.5">
+                      No AI
+                    </span>
                   </div>
                 </div>
               </div>
@@ -504,37 +476,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
 
-                <div
-                  data-protected-shell="true"
-                  className="indie-surface border p-4 flex flex-wrap items-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <h3 className="font-editorial text-base font-medium text-[var(--text-primary)]">
-                      Indie-Web Layout &amp; Custom CSS Studio
-                    </h3>
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      Customize writing canvas, typography, surface texture, safe scoped CSS, or import JSON skins.
-                    </p>
+                {profile.extrasEnabled ? (
+                  <div
+                    data-protected-shell="true"
+                    className="indie-surface border p-4 flex flex-wrap items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <h3 className="font-editorial text-base font-medium text-[var(--text-primary)]">
+                        Indie-Web Layout &amp; Custom CSS Studio
+                      </h3>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        Customize writing canvas, typography, surface texture, safe scoped CSS, or import JSON skins.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={onResetCustomization}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Reset Layout
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onOpenIndieStudio}
+                        className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        Open Indie Studio
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                ) : (
+                  <div className="indie-surface border p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <h3 className="font-editorial text-base font-medium text-[var(--text-primary)]">
+                        Indie-Web CSS Studio (Extra)
+                      </h3>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        Turn on Optional Studio Extras under User account to customize paper skins and scoped CSS.
+                      </p>
+                    </div>
                     <button
                       type="button"
-                      onClick={onResetCustomization}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      onClick={() => onSaveProfile({ ...profile, extrasEnabled: true })}
+                      className="px-3.5 py-2 rounded-lg border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors whitespace-nowrap"
                     >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      Reset Layout
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onOpenIndieStudio}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                      Open Indie Studio
+                      Enable Extras
                     </button>
                   </div>
-                </div>
+                )}
               </div>
             )}
 

@@ -15,6 +15,7 @@ import { StoryBibleTab } from './StoryBibleDrawer';
 
 interface StoryBibleHubViewProps {
   initialSubTab?: StoryBibleTab;
+  extrasEnabled?: boolean;
   documents: WritingDocument[];
   cards: StoryCard[];
   moodboardItems: MoodboardItem[];
@@ -43,6 +44,7 @@ interface StoryBibleHubViewProps {
 
 export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
   initialSubTab = 'wiki',
+  extrasEnabled = false,
   documents,
   cards,
   moodboardItems,
@@ -68,14 +70,16 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
   onDeleteTimelineEvent,
   onOpenManuscriptSection,
 }) => {
-  const [subTab, setSubTab] = useState<StoryBibleTab>(initialSubTab);
+  const safeInitialTab: StoryBibleTab =
+    !extrasEnabled && initialSubTab === 'outline' ? 'wiki' : initialSubTab;
+  const [subTab, setSubTab] = useState<StoryBibleTab>(safeInitialTab);
 
   useEffect(() => {
-    setSubTab(initialSubTab);
-  }, [initialSubTab]);
+    setSubTab(!extrasEnabled && initialSubTab === 'outline' ? 'wiki' : initialSubTab);
+  }, [initialSubTab, extrasEnabled]);
 
   const tabs: { id: StoryBibleTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'outline', label: 'Story Outline', icon: LayoutGrid },
+    ...(extrasEnabled ? [{ id: 'outline' as const, label: 'Moodboard', icon: LayoutGrid }] : []),
     { id: 'wiki', label: 'Story Wiki', icon: BookOpen },
     { id: 'characters', label: 'Character Sheets', icon: UserRound },
     { id: 'timeline', label: 'Timeline', icon: Calendar },

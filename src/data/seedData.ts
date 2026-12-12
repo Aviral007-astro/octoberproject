@@ -194,8 +194,8 @@ export const SEED_DOCUMENTS: WritingDocument[] = [
       photoFilter: 'original',
       tornSplitPercent: 45,
     },
-    synopsis: 'A short note on how your desk, Story Bible, share links, and the Island work.',
-    wordCount: 74,
+    synopsis: 'A calm page to begin writing, share as a book link, or bring to a bonfire sprint.',
+    wordCount: 51,
     wordGoal: 300,
     isPublic: false,
     readingCircleEnabled: false,
@@ -205,10 +205,8 @@ export const SEED_DOCUMENTS: WritingDocument[] = [
     marginNotes: 'Feel free to edit or delete this page whenever you are ready.',
     createdAt: now - 1000 * 60 * 60 * 2,
     updatedAt: now - 1000 * 60 * 5,
-    contentHtml: `<h1>Welcome to October</h1>
-<p>This is your desk. Write anything here, from a rough diary entry to a full book, and feel free to delete this note whenever you are ready to start fresh.</p>
-<p>Type <strong>@</strong> mid-sentence to link characters, places, or lore from your Story Bible. Click <strong>Read</strong> to preview your draft as a two-page print book, or click <strong>Share</strong> to send someone a readable link with margin highlights.</p>
-<p>When you want company, step onto the Island to read in the library or join a writing sprint by the bonfire.</p>`,
+    contentHtml: `<p>Start typing right here, or clear this page and begin something new. Everything saves privately to your device as you write.</p>
+<p>When a draft is ready for a friend, click <strong>Share</strong> to copy a book link where readers can highlight lines and leave margin notes without an account. When you want company, step onto the <strong>Island</strong> to write by the bonfire.</p>`,
   },
 ];
 

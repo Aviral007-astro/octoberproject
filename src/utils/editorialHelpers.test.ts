@@ -5,6 +5,8 @@ import {
   buildBookShareUrl,
   buildHighlightNotificationTitle,
   extractLastSentencePreview,
+  isExtrasEnabled,
+  resolveInitialLandingView,
   stripHtmlToProse,
 } from './editorialHelpers';
 
@@ -87,3 +89,73 @@ describe('editorialHelpers share URLs & highlight notifications', () => {
     );
   });
 });
+
+describe('resolveInitialLandingView & isExtrasEnabled', () => {
+  const sampleDocs = [
+    { id: 'doc-welcome-october', updatedAt: 100, isDemoSample: false },
+    { id: 'doc-latest', updatedAt: 200, isDemoSample: false },
+    { id: 'demo-library', updatedAt: 999, isDemoSample: true },
+  ];
+
+  it('lands first-time visitors straight on their most recent editable page (including starter page)', () => {
+    const decision = resolveInitialLandingView({
+      hasPublicRoute: false,
+      hasSprintInvite: false,
+      search: '',
+      hasVisitedBefore: false,
+      documents: sampleDocs,
+    });
+    assert.deepEqual(decision, { initialTab: 'notebook', initialEditorDocId: 'doc-latest' });
+
+    const starterOnly = resolveInitialLandingView({
+      hasPublicRoute: false,
+      hasSprintInvite: false,
+      search: '',
+      hasVisitedBefore: false,
+      documents: [{ id: 'doc-welcome-october', updatedAt: 100, isDemoSample: true }],
+    });
+    assert.deepEqual(starterOnly, {
+      initialTab: 'notebook',
+      initialEditorDocId: 'doc-welcome-october',
+    });
+  });
+
+  it('lands returning visitors or ?view=desk on the Desk', () => {
+    const returning = resolveInitialLandingView({
+      hasPublicRoute: false,
+      hasSprintInvite: false,
+      search: '',
+      hasVisitedBefore: true,
+      documents: sampleDocs,
+    });
+    assert.deepEqual(returning, { initialTab: 'notebook', initialEditorDocId: null });
+
+    const explicitDesk = resolveInitialLandingView({
+      hasPublicRoute: false,
+      hasSprintInvite: false,
+      search: '?view=desk',
+      hasVisitedBefore: false,
+      documents: sampleDocs,
+    });
+    assert.deepEqual(explicitDesk, { initialTab: 'notebook', initialEditorDocId: null });
+  });
+
+  it('drops sprint invite links straight onto October Island', () => {
+    const decision = resolveInitialLandingView({
+      hasPublicRoute: false,
+      hasSprintInvite: true,
+      search: '?sprint=bonfire&room=autumn-42',
+      hasVisitedBefore: false,
+      documents: sampleDocs,
+    });
+    assert.deepEqual(decision, { initialTab: 'island', initialEditorDocId: null });
+  });
+
+  it('keeps side-quest Extras disabled by default until toggled on', () => {
+    assert.equal(isExtrasEnabled(undefined), false);
+    assert.equal(isExtrasEnabled({}), false);
+    assert.equal(isExtrasEnabled({ extrasEnabled: false }), false);
+    assert.equal(isExtrasEnabled({ extrasEnabled: true }), true);
+  });
+});
+
