@@ -138,6 +138,13 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
   const [isFollowing, setIsFollowing] = useState(false);
   const [commentBody, setCommentBody] = useState('');
   const [commentQuote, setCommentQuote] = useState('');
+  const [guestFirstName, setGuestFirstName] = useState<string>(() => {
+    try {
+      return localStorage.getItem('october_guest_reader_name_v1') || '';
+    } catch {
+      return '';
+    }
+  });
   const [commentSubmitting, setCommentSubmitting] = useState(false);
   const [commentNotice, setCommentNotice] = useState<string | null>(null);
   const [showFlipbook, setShowFlipbook] = useState(false);
@@ -146,15 +153,27 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
     quote: string;
     top: number;
     left: number;
+    composingNote?: boolean;
   } | null>(null);
+  const [inlineHighlightNote, setInlineHighlightNote] = useState('');
   const [readerToast, setReaderToast] = useState<string | null>(null);
   const commentSectionRef = useRef<HTMLElement | null>(null);
+
+  const persistGuestFirstName = (name: string) => {
+    setGuestFirstName(name);
+    try {
+      localStorage.setItem('october_guest_reader_name_v1', name.trim().slice(0, 40));
+    } catch {
+      // Ignore storage failures in private browsing
+    }
+  };
 
   const storySections = useMemo(
     () => (book?.sections || []).filter((s) => s.kind === 'chapter' || s.kind === 'scene'),
     [book?.sections]
   );
   const activeSectionTitle = storySections[activeSectionIdx]?.title || undefined;
+  const isFinalPage = storySections.length <= 1 || activeSectionIdx >= storySections.length - 1;
 
   const showToastMessage = (msg: string) => {
     setReaderToast(msg);
@@ -263,6 +282,20 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
               uid: currentUidRef.current,
             });
             setLoading(false);
+            // Fetch any guest highlights & margin notes saved for this edition
+            try {
+              const resp = await fetch(
+                `/api/public-books/${encodeURIComponent(demoBook.id)}/guest-notes`
+              );
+              if (active && resp.ok) {
+                const json = (await resp.json()) as { notes?: DocumentComment[] };
+                if (Array.isArray(json.notes)) {
+                  setBookComments(json.notes);
+                }
+              }
+            } catch {
+              // Keep local state if guest notes endpoint is unreachable
+            }
             return;
           }
         }
@@ -272,7 +305,27 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
           const res = await fetchPublicDocumentByIdOrSlug(routeBookSlug);
           if (active && res) {
             setBook(res.document);
-            setBookComments(res.comments);
+            let mergedComments = [...res.comments];
+            try {
+              const resp = await fetch(
+                `/api/public-books/${encodeURIComponent(res.document.id)}/guest-notes`
+              );
+              if (resp.ok) {
+                const json = (await resp.json()) as { notes?: DocumentComment[] };
+                if (Array.isArray(json.notes) && json.notes.length > 0) {
+                  const seenIds = new Set(mergedComments.map((c) => c.id));
+                  mergedComments = [
+                    ...json.notes.filter((n) => !seenIds.has(n.id)),
+                    ...mergedComments,
+                  ].sort((a, b) => b.createdAt - a.createdAt);
+                }
+              }
+            } catch {
+              // Non-fatal
+            }
+            if (active) {
+              setBookComments(mergedComments);
+            }
             void recordReadingActivity({
               surface: 'public-reader',
               wordCount: res.document.wordCount,
@@ -424,29 +477,33 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
     body: string;
     pageIndex: number;
     isHeart?: boolean;
-  }) => {
-    if (!book) return;
+    guestNameOverride?: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    if (!book) return { ok: false };
     const now = Date.now();
-    const readerName = currentUid ? currentProfile.displayName || 'Reader' : 'Guest Reader';
-    const comment: DocumentComment = {
-      id: makeId('cmt'),
-      docId: book.id,
-      authorId: currentUid || 'guest-reader',
-      authorName: readerName,
-      pageIndex: payload.pageIndex,
-      quoteText: payload.quoteText.slice(0, 260),
-      body: payload.body.slice(0, 1800),
-      commentKind: 'feedback',
-      isPrivate: false,
-      resolved: false,
-      replies: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-    setBookComments((prev) => [comment, ...prev]);
+    const cleanedGuestName = (payload.guestNameOverride ?? guestFirstName).trim().slice(0, 40);
+    const readerName = currentUid
+      ? currentProfile.displayName || 'Reader'
+      : cleanedGuestName || 'A reader';
 
     if (currentUid && book.isPublic && !book.isDemoSample) {
-      void syncCommentToCloud(comment, currentUid, 'publicBooks');
+      const comment: DocumentComment = {
+        id: makeId('cmt'),
+        docId: book.id,
+        authorId: currentUid,
+        authorName: readerName,
+        pageIndex: payload.pageIndex,
+        quoteText: payload.quoteText.slice(0, 260),
+        body: payload.body.slice(0, 1800),
+        commentKind: 'feedback',
+        isPrivate: false,
+        resolved: false,
+        replies: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setBookComments((prev) => [comment, ...prev]);
+      const res = await syncCommentToCloud(comment, currentUid, 'publicBooks');
       if (book.ownerId && book.ownerId !== currentUid) {
         const title = payload.isHeart
           ? buildHighlightNotificationTitle(readerName, book.title, activeSectionTitle)
@@ -466,6 +523,46 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
           currentUid
         );
       }
+      return res;
+    }
+
+    // Zero-friction guest persistence via server endpoint (works without signing in)
+    try {
+      const resp = await fetch(`/api/public-books/${encodeURIComponent(book.id)}/guest-notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          authorName: cleanedGuestName || undefined,
+          quoteText: payload.quoteText.slice(0, 260),
+          body: payload.body.slice(0, 1000),
+          pageIndex: payload.pageIndex,
+        }),
+      });
+      const json = (await resp.json()) as { ok?: boolean; note?: DocumentComment; error?: string };
+      if (!resp.ok || !json.ok || !json.note) {
+        return { ok: false, error: json.error || 'Could not save your note right now.' };
+      }
+      setBookComments((prev) => [json.note!, ...prev]);
+      return { ok: true };
+    } catch {
+      // Offline fallback so reading flow never breaks
+      const fallbackComment: DocumentComment = {
+        id: makeId('cmt'),
+        docId: book.id,
+        authorId: currentUid || 'guest-reader',
+        authorName: readerName,
+        pageIndex: payload.pageIndex,
+        quoteText: payload.quoteText.slice(0, 260),
+        body: payload.body.slice(0, 1000),
+        commentKind: 'feedback',
+        isPrivate: false,
+        resolved: false,
+        replies: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      setBookComments((prev) => [fallbackComment, ...prev]);
+      return { ok: true };
     }
   };
 
@@ -473,7 +570,9 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
     const selection = window.getSelection();
     const text = selection?.toString().trim();
     if (!text || text.length < 3) {
-      setReaderHighlightBar(null);
+      if (!readerHighlightBar?.composingNote) {
+        setReaderHighlightBar(null);
+      }
       return;
     }
     let top = Math.max(76, window.innerHeight * 0.3);
@@ -481,32 +580,55 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
     if (selection && selection.rangeCount > 0) {
       const rect = selection.getRangeAt(0).getBoundingClientRect();
       if (rect.width > 0 || rect.height > 0) {
-        top = Math.max(68, rect.top - 48);
-        left = Math.min(Math.max(150, rect.left + rect.width / 2), window.innerWidth - 150);
+        top = Math.max(68, rect.top - 52);
+        left = Math.min(Math.max(175, rect.left + rect.width / 2), window.innerWidth - 175);
       }
     }
-    setReaderHighlightBar({ quote: text.slice(0, 220), top, left });
+    setInlineHighlightNote('');
+    setReaderHighlightBar({ quote: text.slice(0, 220), top, left, composingNote: false });
   };
 
-  const handleHeartReaderLine = () => {
+  const handleHeartReaderLine = async () => {
     if (!readerHighlightBar) return;
-    void recordLineAnnotation({
-      quoteText: readerHighlightBar.quote,
+    const quote = readerHighlightBar.quote;
+    setReaderHighlightBar(null);
+    window.getSelection()?.removeAllRanges();
+    const res = await recordLineAnnotation({
+      quoteText: quote,
       body: '♥ Loved this line',
       pageIndex: activeSectionIdx,
       isHeart: true,
     });
-    setReaderHighlightBar(null);
-    window.getSelection()?.removeAllRanges();
-    showToastMessage('Line hearted. Thank you.');
+    if (res.ok) {
+      showToastMessage('Line hearted. Saved to the margin.');
+    } else if (res.error) {
+      showToastMessage(res.error);
+    }
   };
 
-  const handleNoteFromReaderSelection = () => {
+  const handleOpenInlineNoteComposer = () => {
     if (!readerHighlightBar) return;
-    setCommentQuote(readerHighlightBar.quote);
-    setReaderHighlightBar(null);
-    window.getSelection()?.removeAllRanges();
-    commentSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setReaderHighlightBar((prev) => (prev ? { ...prev, composingNote: true } : null));
+  };
+
+  const handleSaveInlineHighlightNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!readerHighlightBar || !inlineHighlightNote.trim()) return;
+    setCommentSubmitting(true);
+    const res = await recordLineAnnotation({
+      quoteText: readerHighlightBar.quote,
+      body: inlineHighlightNote.trim(),
+      pageIndex: activeSectionIdx,
+    });
+    setCommentSubmitting(false);
+    if (res.ok) {
+      setReaderHighlightBar(null);
+      setInlineHighlightNote('');
+      window.getSelection()?.removeAllRanges();
+      showToastMessage('Margin note saved. Thank you for reading.');
+    } else if (res.error) {
+      setCommentNotice(res.error);
+    }
   };
 
   const handleCopyReaderQuote = () => {
@@ -528,63 +650,18 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
   const handleSubmitPublicBookComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!book || !commentBody.trim()) return;
-    if (!currentUid) {
-      await recordLineAnnotation({
-        quoteText: commentQuote,
-        body: commentBody.trim(),
-        pageIndex: activeSectionIdx,
-      });
-      setCommentBody('');
-      setCommentQuote('');
-      setCommentNotice('Saved your margin note locally for this reading session. Sign in to publish it to the author.');
-      return;
-    }
     setCommentSubmitting(true);
     setCommentNotice(null);
-    const now = Date.now();
-    const comment: DocumentComment = {
-      id: makeId('cmt'),
-      docId: book.id,
-      authorId: currentUid,
-      authorName: currentProfile.displayName || 'Reader',
+    const res = await recordLineAnnotation({
+      quoteText: commentQuote.trim(),
+      body: commentBody.trim(),
       pageIndex: activeSectionIdx,
-      quoteText: commentQuote.trim().slice(0, 260),
-      body: commentBody.trim().slice(0, 1800),
-      commentKind: 'feedback',
-      isPrivate: false,
-      resolved: false,
-      replies: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-    const res =
-      book.isPublic && !book.isDemoSample
-        ? await syncCommentToCloud(comment, currentUid, 'publicBooks')
-        : { ok: true };
+    });
     setCommentSubmitting(false);
     if (res.ok) {
-      setBookComments((prev) => [comment, ...prev]);
       setCommentBody('');
       setCommentQuote('');
-      setCommentNotice('Your margin note is now shared in this book’s Reading Circle.');
-      if (book.isPublic && !book.isDemoSample && book.ownerId && book.ownerId !== currentUid) {
-        void pushInboxNotification(
-          book.ownerId,
-          {
-            recipientId: book.ownerId,
-            kind: 'comment',
-            sourceId: comment.id,
-            actorName: currentProfile.displayName || 'Reader',
-            title: `${currentProfile.displayName || 'A reader'} left a margin note on "${book.title}"`,
-            subtitle: comment.quoteText
-              ? `“${comment.quoteText.slice(0, 80)}” · ${comment.body.slice(0, 60)}`
-              : comment.body.slice(0, 140),
-            targetId: book.id,
-            targetType: 'book',
-          },
-          currentUid
-        );
-      }
+      setCommentNotice('Saved to the margin. Thank you for reading.');
     } else {
       setCommentNotice(res.error || 'Could not post your note right now. Please try again.');
     }
@@ -629,15 +706,24 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-4 shrink-0">
           {!currentUid && (
-            <button
-              type="button"
-              onClick={onRequestSignIn}
-              className="px-3 py-1.5 text-xs rounded-md bg-[var(--oct-accent)] text-[var(--oct-accent-text)] font-medium whitespace-nowrap shrink-0"
-            >
-              Sign in to interact
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => onExitToStudio()}
+                className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors whitespace-nowrap shrink-0"
+              >
+                Start your own book
+              </button>
+              <button
+                type="button"
+                onClick={onRequestSignIn}
+                className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0"
+              >
+                Sign in
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -769,6 +855,40 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
                     ),
                   }}
                 />
+
+                {!isFinalPage ? (
+                  <div className="mt-12 pt-6 border-t border-[var(--border-hairline)]/45 max-w-[64ch] mx-auto flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveSectionIdx((idx) => Math.min(storySections.length - 1, idx + 1));
+                        setReaderHighlightBar(null);
+                      }}
+                      className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors"
+                    >
+                      Continue to {storySections[activeSectionIdx + 1]?.title || 'next section'} →
+                    </button>
+                  </div>
+                ) : (
+                  <footer
+                    data-book-colophon="true"
+                    className="mt-14 pt-8 border-t border-[var(--border-hairline)]/50 max-w-[64ch] mx-auto text-center"
+                  >
+                    <p className="text-[12.5px] font-manuscript italic text-[var(--text-muted)] tracking-[0.01em]">
+                      Made with October
+                      <span aria-hidden="true" className="mx-2 not-italic">
+                        ·
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onExitToStudio()}
+                        className="not-italic font-sans text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:underline underline-offset-4 transition-colors"
+                      >
+                        Start your own book →
+                      </button>
+                    </p>
+                  </footer>
+                )}
               </div>
 
               {(book.inspirations || []).length > 0 && (
@@ -785,22 +905,22 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
                 ref={commentSectionRef}
                 className="space-y-4 pt-6 border-t border-[var(--border-hairline)]/65"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-editorial font-medium text-[var(--text-primary)]">
                     <Heart size={15} className="text-[var(--accent-primary)]" />
                     <span>Reader Highlights &amp; Margin Notes ({bookComments.length})</span>
                   </div>
                   <span className="text-[11px] text-[var(--text-muted)]">
-                    Highlight any sentence above to heart or annotate it
+                    Select any line above to highlight or leave a note without an account
                   </span>
                 </div>
 
                 <form
                   onSubmit={handleSubmitPublicBookComment}
-                  className="p-4 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)]/70 space-y-2.5"
+                  className="p-4 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)]/70 space-y-3"
                 >
                   {commentQuote && (
-                    <div className="flex items-start justify-between gap-2 px-3 py-2 rounded-[4px] bg-[var(--bg-canvas)] border-l-2 border-[var(--accent-primary)] text-xs italic font-manuscript text-[var(--text-secondary)]">
+                    <div className="flex items-start justify-between gap-2 px-3 py-2 rounded-[4px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)]/80 text-xs italic font-manuscript text-[var(--text-secondary)]">
                       <span>“{commentQuote}”</span>
                       <button
                         type="button"
@@ -817,15 +937,29 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
                     value={commentBody}
                     onChange={(e) => setCommentBody(e.target.value)}
                     placeholder={`Leave a quiet margin note on “${book.title}”…`}
+                    aria-label="Margin note"
                     className="w-full px-3 py-2 text-sm font-manuscript rounded-[4px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
                   />
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[var(--text-muted)]">
-                      {commentNotice ||
-                        (currentUid
-                          ? 'Your note will notify the author.'
-                          : 'No login needed to read or heart lines.')}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[200px]">
+                      {!currentUid && (
+                        <input
+                          type="text"
+                          value={guestFirstName}
+                          onChange={(e) => persistGuestFirstName(e.target.value)}
+                          placeholder="First name (optional)"
+                          aria-label="Your first name (optional)"
+                          maxLength={40}
+                          className="w-44 px-2.5 py-1.5 text-xs rounded-[4px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+                        />
+                      )}
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        {commentNotice ||
+                          (currentUid
+                            ? 'Your note will notify the author.'
+                            : 'No account needed. Leave a name or post as a reader.')}
+                      </span>
+                    </div>
                     <button
                       type="submit"
                       disabled={commentSubmitting || !commentBody.trim()}
@@ -1162,7 +1296,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
         ) : null}
       </main>
 
-      {/* Floating Line-Highlight & Margin Heart Popover on Public Book */}
+      {/* Floating Line-Highlight & Inline Guest Margin Note Popover on Public Book */}
       {readerHighlightBar && (
         <div
           data-reader-highlight-bar="true"
@@ -1171,35 +1305,91 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
             left: readerHighlightBar.left,
             transform: 'translateX(-50%)',
           }}
-          className="fixed z-50 flex items-center gap-0.5 p-1 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-2xl text-xs font-medium"
+          className="fixed z-50 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-2xl text-xs"
         >
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={handleHeartReaderLine}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-92 transition-opacity whitespace-nowrap"
-          >
-            <Heart size={13} className="fill-current" />
-            <span>Heart line</span>
-          </button>
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={handleNoteFromReaderSelection}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
-          >
-            <MessageSquarePlus size={13} className="text-[var(--accent-primary)]" />
-            <span>Margin note</span>
-          </button>
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={handleCopyReaderQuote}
-            className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
-          >
-            <Copy size={13} />
-            <span>Copy</span>
-          </button>
+          {!readerHighlightBar.composingNote ? (
+            <div className="flex items-center gap-0.5 p-1 font-medium">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void handleHeartReaderLine()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-92 transition-opacity whitespace-nowrap"
+              >
+                <Heart size={13} className="fill-current" />
+                <span>Heart line</span>
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleOpenInlineNoteComposer}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
+              >
+                <MessageSquarePlus size={13} className="text-[var(--accent-primary)]" />
+                <span>Margin note</span>
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={handleCopyReaderQuote}
+                className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
+              >
+                <Copy size={13} />
+                <span>Copy</span>
+              </button>
+            </div>
+          ) : (
+            <form
+              onSubmit={handleSaveInlineHighlightNote}
+              className="w-[310px] p-3 space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-manuscript italic text-[12px] text-[var(--text-secondary)] line-clamp-2">
+                  “{readerHighlightBar.quote}”
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setReaderHighlightBar(null)}
+                  aria-label="Close note popover"
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              <textarea
+                rows={2}
+                autoFocus
+                value={inlineHighlightNote}
+                onChange={(e) => setInlineHighlightNote(e.target.value)}
+                placeholder="Write a quick margin note…"
+                aria-label="Quick margin note"
+                className="w-full px-2.5 py-1.5 rounded-[4px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs font-manuscript text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+              />
+              <div className="flex items-center justify-between gap-2">
+                {!currentUid ? (
+                  <input
+                    type="text"
+                    value={guestFirstName}
+                    onChange={(e) => persistGuestFirstName(e.target.value)}
+                    placeholder="First name (optional)"
+                    aria-label="First name (optional)"
+                    maxLength={40}
+                    className="flex-1 min-w-0 px-2 py-1 rounded-[4px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+                  />
+                ) : (
+                  <span className="text-[11px] text-[var(--text-muted)] truncate">
+                    as {currentProfile.displayName || 'Reader'}
+                  </span>
+                )}
+                <button
+                  type="submit"
+                  disabled={commentSubmitting || !inlineHighlightNote.trim()}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-[11.5px] font-medium disabled:opacity-45 whitespace-nowrap shrink-0"
+                >
+                  <span>Save note</span>
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       )}
 
@@ -1224,7 +1414,11 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
           <FlipbookModal
             document={book}
             comments={bookComments}
-            currentUserName={currentUid ? currentProfile.displayName || 'Reader' : 'Guest Reader'}
+            currentUserName={
+              currentUid
+                ? currentProfile.displayName || 'Reader'
+                : guestFirstName.trim() || 'A reader'
+            }
             canEditPublication={false}
             onSaveInspirationToMoodboard={onSaveInspirationToMoodboard}
             onAddAnnotation={(payload) => {

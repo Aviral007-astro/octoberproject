@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Check,
   Compass,
   Flame,
   HeartHandshake,
   Home,
+  Link2,
   TreePine,
   Users,
 } from 'lucide-react';
@@ -34,6 +36,11 @@ import {
   summarizeBookForIsland,
   themeToIslandAtmosphere,
 } from '../utils/islandBridge';
+import {
+  buildBonfireSprintInviteUrl,
+  copyTextSafely,
+  generateSprintRoomCode,
+} from '../utils/sprintInvite';
 import { CoWritingSprintSession } from './CoWritingSprintModal';
 import { ForumView } from './ForumView';
 import { LegalModalTab, ReportTargetContext } from './LegalSafetyModal';
@@ -155,7 +162,15 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
   const [hasMountedIsland, setHasMountedIsland] = useState<boolean>(initialSubTab === 'island');
   const [islandOnlineCount, setIslandOnlineCount] = useState(1);
   const [islandNotice, setIslandNotice] = useState<string | null>(null);
+  const [copiedSprintInvite, setCopiedSprintInvite] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const islandReadyRef = useRef<boolean>(false);
+  const pendingSprintCommandRef = useRef<{
+    seq: number;
+    action: 'join' | 'leave';
+    location?: IslandSprintLocation;
+    durationMinutes?: number;
+  } | null>(null);
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -222,9 +237,11 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
     }
   }, [hasMountedIsland, subTab, postSyncToIsland]);
 
-  // Forward parent sprint join/leave commands into the mounted Island iframe
+  // Forward parent sprint join/leave commands into the mounted Island iframe (queuing until island-ready)
   useEffect(() => {
-    if (!sprintCommand || !hasMountedIsland) return;
+    if (!sprintCommand) return;
+    pendingSprintCommandRef.current = sprintCommand;
+    if (!hasMountedIsland || !islandReadyRef.current) return;
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
     win.postMessage(
@@ -237,6 +254,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
       }),
       window.location.origin
     );
+    pendingSprintCommandRef.current = null;
   }, [sprintCommand, hasMountedIsland, profile.displayName, profile.avatarColor, currentUserName]);
 
   // Listen for Island -> Parent postMessage events
@@ -247,11 +265,26 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
       if (!parsed) return;
 
       if (parsed.type === 'october:island-ready') {
+        islandReadyRef.current = true;
         setIslandOnlineCount(parsed.payload.onlineCount);
         postSyncToIsland();
         const win = iframeRef.current?.contentWindow;
         if (win && subTab !== 'island') {
           win.postMessage(buildSetPausedMessage(true), window.location.origin);
+        }
+        if (win && pendingSprintCommandRef.current) {
+          const cmd = pendingSprintCommandRef.current;
+          pendingSprintCommandRef.current = null;
+          win.postMessage(
+            buildSprintActionMessage({
+              action: cmd.action,
+              location: cmd.location,
+              durationMinutes: cmd.durationMinutes,
+              displayName: profile.displayName || currentUserName || 'Writer',
+              avatarColor: profile.avatarColor || '#C25224',
+            }),
+            window.location.origin
+          );
         }
         return;
       }
@@ -317,6 +350,42 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
       win.postMessage(buildPlaceStoryCottageMessage(firstBook), window.location.origin);
       setIslandNotice(`Story Cottage lit for “${firstBook.title}”. Visitors can click it to read.`);
     }
+  };
+
+  const handleInviteFriendToBonfire = () => {
+    const roomCode = generateSprintRoomCode();
+    const writerName = profile.displayName || currentUserName || 'Writer';
+    const inviteUrl = buildBonfireSprintInviteUrl(window.location.origin, {
+      location: 'bonfire',
+      roomCode,
+      hostName: writerName,
+      durationMinutes: 25,
+    });
+    void copyTextSafely(inviteUrl);
+    setCopiedSprintInvite(true);
+    window.setTimeout(() => setCopiedSprintInvite(false), 2600);
+    setIslandNotice('Bonfire invite link copied. Send it to drop a friend right beside you at the 25m timer.');
+
+    const win = iframeRef.current?.contentWindow;
+    if (win) {
+      win.postMessage(
+        buildSprintActionMessage({
+          action: 'join',
+          location: 'bonfire',
+          durationMinutes: 25,
+          displayName: writerName,
+          avatarColor: profile.avatarColor || '#C25224',
+        }),
+        window.location.origin
+      );
+    }
+    onStartSprint({
+      location: 'bonfire',
+      locationName: 'October Bonfire Ring',
+      onlineCount: Math.max(islandOnlineCount, sharedSprint?.participants.length || 1),
+      durationMinutes: 25,
+      roomCode,
+    });
   };
 
   return (
@@ -419,6 +488,24 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
             >
               <BookOpen className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
               <span>Sit at Library</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleInviteFriendToBonfire}
+              className={`inline-flex items-center gap-1.5 font-medium transition-colors whitespace-nowrap ${
+                copiedSprintInvite
+                  ? 'text-[var(--accent-saved)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--accent-primary)]'
+              }`}
+            >
+              {copiedSprintInvite ? (
+                <Check className="w-3.5 h-3.5 text-[var(--accent-saved)]" />
+              ) : (
+                <Link2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              )}
+              <span>
+                {copiedSprintInvite ? 'Invite link copied' : 'Invite a friend to write (25m)'}
+              </span>
             </button>
             <button
               type="button"

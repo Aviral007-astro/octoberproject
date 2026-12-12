@@ -18,6 +18,11 @@ import {
 } from 'lucide-react';
 import { WritingDocument } from '../types';
 import { IslandSharedSprintState, IslandSprintLocation } from '../utils/islandBridge';
+import {
+  buildBonfireSprintInviteUrl,
+  copyTextSafely,
+  generateSprintRoomCode,
+} from '../utils/sprintInvite';
 import { SoundscapeId, ambientAudio } from '../utils/ambientAudio';
 import { WritingMusicPlayer } from './WritingMusicPlayer';
 
@@ -26,6 +31,8 @@ export interface CoWritingSprintSession {
   locationName: string;
   onlineCount: number;
   durationMinutes: number;
+  roomCode?: string;
+  invitedBy?: string;
 }
 
 interface CoWritingSprintModalProps {
@@ -93,6 +100,8 @@ export const CoWritingSprintModal: React.FC<CoWritingSprintModalProps> = ({
   const [showCelebration, setShowCelebration] = useState(false);
   const [appendedNotice, setAppendedNotice] = useState(false);
   const [sharedSummary, setSharedSummary] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [roomCode, setRoomCode] = useState(() => generateSprintRoomCode(session?.roomCode));
 
   const isSyncedWithServer = Boolean(sharedSprint && sharedSprint.endsAtMs > Date.now());
 
@@ -107,6 +116,8 @@ export const CoWritingSprintModal: React.FC<CoWritingSprintModalProps> = ({
     setShowCelebration(false);
     setAppendedNotice(false);
     setSharedSummary(false);
+    setCopiedInvite(false);
+    setRoomCode(generateSprintRoomCode(session.roomCode));
     const currentAudio = ambientAudio.getMode();
     if (currentAudio === 'off') {
       const preferred: SoundscapeId = session.location === 'library' ? 'library' : 'hearth';
@@ -188,6 +199,18 @@ export const CoWritingSprintModal: React.FC<CoWritingSprintModalProps> = ({
     window.setTimeout(() => setSharedSummary(false), 2400);
   };
 
+  const handleCopyInviteFriend = () => {
+    const inviteUrl = buildBonfireSprintInviteUrl(window.location.origin, {
+      location: effectiveLocation,
+      roomCode,
+      hostName: currentUserName,
+      durationMinutes: effectiveDuration,
+    });
+    void copyTextSafely(inviteUrl);
+    setCopiedInvite(true);
+    window.setTimeout(() => setCopiedInvite(false), 2600);
+  };
+
   const handleLeaveAndClose = () => {
     onLeaveSprint?.();
     onClose();
@@ -224,15 +247,23 @@ export const CoWritingSprintModal: React.FC<CoWritingSprintModalProps> = ({
                 >
                   {effectiveLocationName}
                 </h2>
-                <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
                   <span className="inline-flex items-center gap-1">
                     <Users className="w-3 h-3 text-[var(--accent-saved)]" />
                     {onlineCount} {onlineCount === 1 ? 'writer' : 'writers'} seated
                   </span>
+                  {session.invitedBy && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-[var(--accent-primary)] font-medium">
+                        Invited by {session.invitedBy}
+                      </span>
+                    </>
+                  )}
                   {isSyncedWithServer && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="text-[var(--accent-primary)]">Live sync</span>
+                      <span className="text-[var(--accent-saved)]">Live sync</span>
                     </>
                   )}
                 </div>
@@ -269,8 +300,8 @@ export const CoWritingSprintModal: React.FC<CoWritingSprintModalProps> = ({
             )}
           </div>
 
-          {/* Right: Countdown + Play/Pause + Close */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Countdown + Controls (always single-row right-aligned) */}
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
             <span className="font-mono-nums text-lg font-medium tracking-tight text-[var(--text-primary)] pr-1">
               {formatTimer(secondsLeft)}
             </span>
@@ -388,7 +419,7 @@ export const CoWritingSprintModal: React.FC<CoWritingSprintModalProps> = ({
           </div>
         ) : (
           <>
-            {/* Seated Writers & Ambient Soundscape Strip */}
+            {/* Seated Writers, 1-Click Friend Invite & Ambient Soundscape Strip */}
             <div className="px-4 sm:px-5 py-2 border-b border-[var(--border-hairline)]/45 bg-[var(--bg-canvas)]/55 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-2.5 text-[var(--text-muted)]">
                 {(participants.length > 0
@@ -405,6 +436,23 @@ export const CoWritingSprintModal: React.FC<CoWritingSprintModalProps> = ({
                       <span className="text-[var(--text-secondary)]">{p.name}</span>
                     </span>
                   ))}
+                <span aria-hidden="true" className="text-[var(--border-hairline)]">·</span>
+                <button
+                  type="button"
+                  onClick={handleCopyInviteFriend}
+                  className={`inline-flex items-center gap-1 font-medium transition-colors whitespace-nowrap ${
+                    copiedInvite
+                      ? 'text-[var(--accent-saved)]'
+                      : 'text-[var(--accent-primary)] hover:underline underline-offset-2'
+                  }`}
+                >
+                  {copiedInvite ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  <span>
+                    {copiedInvite
+                      ? 'Invite link copied'
+                      : `Invite a friend to write (${effectiveDuration}m)`}
+                  </span>
+                </button>
               </div>
 
               <div className="flex items-center gap-1.5">

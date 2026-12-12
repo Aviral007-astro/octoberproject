@@ -16,6 +16,7 @@ import {
   renderBookCoverOgSvg,
   resolvePublicBookForOg,
 } from './src/server/bookOpenGraph.ts';
+import { GuestBookNoteStore } from './src/server/guestBookNotes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -231,6 +232,40 @@ async function startServer() {
   app.use('/api', apiRateLimit(60, 60_000));
   app.use('/api/safety/report', apiRateLimit(15, 60_000));
   app.use('/api/pinterest/resolve', apiRateLimit(20, 60_000));
+  app.use('/api/public-books', apiRateLimit(30, 60_000));
+
+  const guestNoteStore = new GuestBookNoteStore(
+    path.resolve(__dirname, '.october-data', 'guest-book-notes.json')
+  );
+
+  app.get('/api/public-books/:slug/guest-notes', (req: Request, res: Response) => {
+    const slug = String(req.params.slug || '');
+    const notes = guestNoteStore.listNotes(slug);
+    res.status(200).json({ ok: true, notes });
+  });
+
+  app.post('/api/public-books/:slug/guest-notes', (req: Request, res: Response) => {
+    const slug = String(req.params.slug || '');
+    const payload = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+      string,
+      unknown
+    >;
+    const result = guestNoteStore.addNote({
+      bookKey: slug,
+      authorName: typeof payload.authorName === 'string' ? payload.authorName : undefined,
+      quoteText: typeof payload.quoteText === 'string' ? payload.quoteText : undefined,
+      body: typeof payload.body === 'string' ? payload.body : '',
+      pageIndex: typeof payload.pageIndex === 'number' ? payload.pageIndex : 0,
+    });
+    if (!result.ok || !result.note) {
+      res.status(result.status || 400).json({
+        ok: false,
+        error: result.error || 'Could not save margin note.',
+      });
+      return;
+    }
+    res.status(201).json({ ok: true, note: result.note });
+  });
 
   // Per-UID burst & rolling 24h AI usage quota limiter + cryptographic Firebase ID token check
   const aiQuotaLimiter = new PerUserAiQuotaLimiter({

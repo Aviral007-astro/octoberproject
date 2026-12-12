@@ -32,6 +32,13 @@ import {
   isLightTheme,
   normalizeAppTheme,
 } from './utils/islandBridge';
+import {
+  buildBonfireSprintInviteUrl,
+  copyTextSafely,
+  generateSprintRoomCode,
+  getSprintLocationLabel,
+  parseSprintInviteFromLocation,
+} from './utils/sprintInvite';
 
 const FlipbookModal = lazy(() =>
   import('./components/FlipbookModal').then((m) => ({ default: m.FlipbookModal }))
@@ -271,9 +278,16 @@ function OctoberApp() {
   const [publicRoute, setPublicRoute] = useState<PublicRouteMatch | null>(() =>
     parsePublicRouteFromLocation()
   );
+  const initialSprintInviteRef = useRef(
+    typeof window !== 'undefined'
+      ? parseSprintInviteFromLocation(window.location.search, window.location.pathname)
+      : null
+  );
   const [pendingCircleSlug, setPendingCircleSlug] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<AppTab>('notebook');
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    initialSprintInviteRef.current ? 'island' : 'notebook'
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [profile, setProfile] = useState<UserProfile>(() => loadLocalProfile());
@@ -336,14 +350,36 @@ function OctoberApp() {
       return 500;
     }
   });
-  const [activeSprintSession, setActiveSprintSession] = useState<CoWritingSprintSession | null>(null);
+  const [activeSprintSession, setActiveSprintSession] = useState<CoWritingSprintSession | null>(
+    () => {
+      const inv = initialSprintInviteRef.current;
+      if (!inv) return null;
+      return {
+        location: inv.location,
+        locationName: getSprintLocationLabel(inv.location),
+        onlineCount: 1,
+        durationMinutes: inv.durationMinutes,
+        roomCode: inv.roomCode,
+        invitedBy: inv.hostName || undefined,
+      };
+    }
+  );
   const [sharedSprint, setSharedSprint] = useState<IslandSharedSprintState | null>(null);
   const [sprintCommand, setSprintCommand] = useState<{
     seq: number;
     action: 'join' | 'leave';
     location?: IslandSprintLocation;
     durationMinutes?: number;
-  } | null>(null);
+  } | null>(() => {
+    const inv = initialSprintInviteRef.current;
+    if (!inv) return null;
+    return {
+      seq: Date.now(),
+      action: 'join',
+      location: inv.location,
+      durationMinutes: inv.durationMinutes,
+    };
+  });
   const [customization, setCustomization] = useState<NotebookCustomization>(() =>
     loadNotebookCustomization()
   );
@@ -356,8 +392,19 @@ function OctoberApp() {
   const [previewingSkin, setPreviewingSkin] = useState<PublishedOctoberSkin | null>(null);
   const [previewRollbackConfig, setPreviewRollbackConfig] =
     useState<NotebookCustomization | null>(null);
-  // Ellipsus model: first-time visitors land straight on their Desk with zero onboarding wall.
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
+  // First-visit welcome guide (auto-skipped for direct public links, sprint invites, and ?autostart=1)
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    if (parsePublicRouteFromLocation()) return false;
+    if (initialSprintInviteRef.current) return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autostart') === '1') return false;
+    try {
+      return localStorage.getItem('october_onboarding_completed_v2') !== 'true';
+    } catch {
+      return false;
+    }
+  });
   const [activeSyncConflict, setActiveSyncConflict] = useState<SyncConflictRecord | null>(null);
   const [guestMigrationCandidates, setGuestMigrationCandidates] = useState<
     GuestMigrationCandidate[]
@@ -404,6 +451,17 @@ function OctoberApp() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  // Announce arrival when landing from a friend's Bonfire Sprint invite link
+  useEffect(() => {
+    const inv = initialSprintInviteRef.current;
+    if (!inv) return;
+    const who = inv.hostName ? `${inv.hostName} invited you to` : 'Joining';
+    showToast(`${who} a ${inv.durationMinutes}m writing sprint at ${getSprintLocationLabel(inv.location)}.`);
+    if (window.location.search.includes('sprint=') || window.location.pathname.startsWith('/sprint/')) {
+      window.history.replaceState({}, '', '/');
+    }
+  }, [showToast]);
 
   // Subscribe to local-first save/sync status
   useEffect(() => {
@@ -1328,6 +1386,7 @@ function OctoberApp() {
   const markOnboardingSeen = () => {
     try {
       localStorage.setItem('october_onboarding_completed_v1', 'true');
+      localStorage.setItem('october_onboarding_completed_v2', 'true');
     } catch {
       // Ignore storage quota / private mode failures
     }
@@ -1337,6 +1396,34 @@ function OctoberApp() {
     markOnboardingSeen();
     setShowOnboarding(false);
   };
+
+  const handleInviteFriendToBonfireSprint = useCallback(() => {
+    const roomCode = generateSprintRoomCode();
+    const hostName = profile.displayName || 'Writer';
+    const inviteUrl = buildBonfireSprintInviteUrl(window.location.origin, {
+      location: 'bonfire',
+      roomCode,
+      hostName,
+      durationMinutes: 25,
+    });
+    void copyTextSafely(inviteUrl);
+    setActiveEditorDocId(null);
+    setActiveTab('island');
+    setActiveSprintSession({
+      location: 'bonfire',
+      locationName: 'October Bonfire Ring',
+      onlineCount: Math.max(1, sharedSprint?.participants.length || 1),
+      durationMinutes: 25,
+      roomCode,
+    });
+    setSprintCommand({
+      seq: Date.now(),
+      action: 'join',
+      location: 'bonfire',
+      durationMinutes: 25,
+    });
+    showToast('Bonfire sprint invite link copied! Send it to drop a friend right beside you.');
+  }, [profile.displayName, sharedSprint?.participants.length, showToast]);
 
   const handleCompleteOnboarding = (result: OnboardingResult) => {
     markOnboardingSeen();
@@ -1359,6 +1446,22 @@ function OctoberApp() {
         mood: result.defaultMood,
         coverUrl: '',
         synopsis: '',
+      });
+    } else if (result.action === 'join-bonfire-sprint') {
+      setActiveEditorDocId(null);
+      setActiveTab('island');
+      setActiveSprintSession({
+        location: 'bonfire',
+        locationName: 'October Bonfire Ring',
+        onlineCount: Math.max(1, sharedSprint?.participants.length || 1),
+        durationMinutes: 25,
+        roomCode: generateSprintRoomCode(),
+      });
+      setSprintCommand({
+        seq: Date.now(),
+        action: 'join',
+        location: 'bonfire',
+        durationMinutes: 25,
       });
     } else {
       setActiveEditorDocId(null);
@@ -3108,6 +3211,7 @@ function OctoberApp() {
                       onNavigateTab={(tab) => setActiveTab(tab)}
                       onImportFiles={(files) => void handleImportManuscriptFiles(files)}
                       onBookLinkShared={() => void trackProductEvent('book_link_shared', authUid)}
+                      onInviteBonfireSprint={handleInviteFriendToBonfireSprint}
                     />
                   )}
 

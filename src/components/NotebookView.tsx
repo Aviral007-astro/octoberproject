@@ -48,6 +48,7 @@ interface NotebookViewProps {
   onNavigateTab?: (tab: AppTab) => void;
   onImportFiles?: (files: FileList) => void;
   onBookLinkShared?: (docId: string) => void;
+  onInviteBonfireSprint?: () => void;
   isSharedView?: boolean;
 }
 
@@ -73,6 +74,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
   onNavigateTab,
   onImportFiles,
   onBookLinkShared,
+  onInviteBonfireSprint,
   isSharedView = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -178,6 +180,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
             onImportFiles={onImportFiles}
             onUpdateDailyGoal={onUpdateDailyGoal}
             onOpenIsland={onNavigateTab ? () => onNavigateTab('island') : undefined}
+            onInviteBonfireSprint={onInviteBonfireSprint}
           />
         ) : (
           <section className="pb-6 border-b border-[var(--border-hairline)]/60 space-y-1.5">

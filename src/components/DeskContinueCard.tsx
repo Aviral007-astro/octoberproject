@@ -15,6 +15,7 @@ interface DeskContinueCardProps {
   onImportFiles?: (files: FileList) => void;
   onUpdateDailyGoal?: (nextGoal: number) => void;
   onOpenIsland?: () => void;
+  onInviteBonfireSprint?: () => void;
 }
 
 function formatRelativeTime(ts: number): string {
@@ -40,6 +41,7 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
   onStartNewPage,
   onUpdateDailyGoal,
   onOpenIsland,
+  onInviteBonfireSprint,
 }) => {
   const [editingGoal, setEditingGoal] = useState(false);
   const [goalDraft, setGoalDraft] = useState(String(progress.dailyWordGoal));
@@ -280,6 +282,18 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
                     }`}
                   >
                     {progress.goalMet ? 'Island lantern lit' : 'Write on Island'}
+                  </button>
+                </>
+              )}
+              {onInviteBonfireSprint && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={onInviteBonfireSprint}
+                    className="hover:text-[var(--accent-primary)] hover:underline underline-offset-2 transition-colors"
+                  >
+                    Invite a friend to write (25m)
                   </button>
                 </>
               )}
