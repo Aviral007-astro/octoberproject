@@ -4,8 +4,9 @@ import { WritingDocument } from '../types';
 import { IslandWritingProgress } from '../utils/islandBridge';
 import { buildBookShareUrl, extractLastSentencePreview } from '../utils/editorialHelpers';
 import { copyTextSafely } from '../utils/sprintInvite';
+import { isLegacyAiAssetUrl } from '../utils/bookclothPalette';
+import { sanitizeMediaUrl } from '../utils/notebookCustomizer';
 import { HardcoverBook } from './HardcoverBook';
-import { RiveCompanion } from './RiveCompanion';
 
 interface DeskContinueCardProps {
   mostRecentDoc: WritingDocument | null;
@@ -29,12 +30,6 @@ function formatRelativeTime(ts: number): string {
   return `${diffDays}d ago`;
 }
 
-/**
- * Calm, borderless editorial hero spread:
- * Tactile 2:3 book cover on the left · Fraunces title, italic last-sentence preview,
- * ONE focal primary CTA + two quiet viral-loop links (Share link · Bonfire sprint),
- * and a whisper-thin daily progress line.
- */
 export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
   mostRecentDoc,
   progress,
@@ -58,6 +53,17 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
       ? mostRecentDoc.sections[mostRecentDoc.sections.length - 1]?.title
       : null;
 
+  const hasCustomCover = useMemo(() => {
+    if (!mostRecentDoc) return false;
+    const rawDrawing = isLegacyAiAssetUrl(mostRecentDoc.coverDesign?.drawingDataUrl)
+      ? ''
+      : sanitizeMediaUrl(mostRecentDoc.coverDesign?.drawingDataUrl);
+    const rawPhoto = isLegacyAiAssetUrl(mostRecentDoc.coverUrl)
+      ? ''
+      : sanitizeMediaUrl(mostRecentDoc.coverUrl);
+    return Boolean(rawDrawing || rawPhoto);
+  }, [mostRecentDoc]);
+
   const commitGoal = () => {
     const parsed = parseInt(goalDraft, 10);
     if (Number.isFinite(parsed) && parsed >= 100 && parsed <= 20000) {
@@ -80,16 +86,15 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
   return (
     <section
       aria-label="Continue Writing"
-      className="pt-4 pb-10 md:pt-8 md:pb-12 border-b border-[var(--border-hairline)]/60"
+      className="pt-2 pb-10 md:pt-4 md:pb-12 border-b border-[var(--border-hairline)]"
     >
-      <div className="flex flex-col md:flex-row md:items-center gap-8 md:gap-12">
-        {/* Left: Tactile 2:3 Standing Book Cover */}
-        {mostRecentDoc ? (
+      <div className="flex flex-col md:flex-row md:items-center gap-8 md:gap-10">
+        {mostRecentDoc && hasCustomCover && (
           <button
             type="button"
             onClick={() => onResumeDocument(mostRecentDoc.id)}
-            aria-label={`Continue writing ${mostRecentDoc.title}`}
-            className="group w-[138px] sm:w-[164px] shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-primary)] transition-transform duration-200 hover:-translate-y-1"
+            aria-label={`Continue ${mostRecentDoc.title}`}
+            className="group w-[132px] sm:w-[152px] shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-primary)] transition-transform duration-200 hover:-translate-y-0.5"
           >
             <HardcoverBook
               title={mostRecentDoc.title}
@@ -101,73 +106,56 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
               size="md"
             />
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onStartNewPage}
-            aria-label="Start your first manuscript"
-            className="w-[138px] sm:w-[164px] aspect-[2/3] shrink-0 rounded-l-[2px] rounded-r-[5px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface)]/70 flex flex-col items-center justify-center gap-2 text-xs text-[var(--text-muted)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <Plus className="w-5 h-5 text-[var(--accent-primary)]" />
-            <span className="font-editorial text-sm">New book</span>
-          </button>
         )}
 
-        {/* Right: Editorial Typography, Last Sentence Preview & Single Primary CTA */}
         <div className="flex-1 min-w-0 space-y-5">
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[var(--text-muted)]">
-              <span className="text-[var(--accent-primary)] font-medium">On your desk</span>
-              {mostRecentDoc && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>Edited {formatRelativeTime(mostRecentDoc.updatedAt)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-nums">
-                    {mostRecentDoc.wordCount.toLocaleString()} words
-                  </span>
-                  {lastChapterTitle && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate max-w-[200px]">{lastChapterTitle}</span>
-                    </>
-                  )}
-                </>
-              )}
-            </div>
+          <div className="space-y-2.5">
+            {mostRecentDoc && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">
+                <span>Edited {formatRelativeTime(mostRecentDoc.updatedAt)}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-nums">
+                  {mostRecentDoc.wordCount.toLocaleString()}{' '}
+                  {mostRecentDoc.wordCount === 1 ? 'word' : 'words'}
+                </span>
+                {lastChapterTitle && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="truncate max-w-[220px]">{lastChapterTitle}</span>
+                  </>
+                )}
+              </div>
+            )}
 
-            <h1 className="font-editorial text-[34px] sm:text-[42px] font-medium tracking-[-0.025em] text-[var(--text-primary)] leading-[1.1] text-balance">
-              {mostRecentDoc ? mostRecentDoc.title : 'Open a quiet page'}
+            <h1 className="font-editorial text-[34px] sm:text-[42px] font-medium tracking-[-0.02em] text-[var(--text-primary)] leading-[1.12] text-balance">
+              {mostRecentDoc ? mostRecentDoc.title : 'No books yet'}
             </h1>
 
-            <p className="font-manuscript italic text-[17px] md:text-[18px] text-[var(--text-secondary)] leading-[1.72] max-w-[56ch]">
+            <p className="font-manuscript text-[17px] text-[var(--text-secondary)] leading-[1.68] max-w-[60ch]">
               {mostRecentDoc
-                ? lastSentence
-                  ? `“${lastSentence}”`
-                  : 'Pick up right where your last sentence left off.'
-                : 'Write on a calm page, share a link that reads like a real book, or invite a friend to co-write by the bonfire.'}
+                ? lastSentence || 'Empty draft.'
+                : 'Start a new draft or import a document.'}
             </p>
           </div>
 
-          {/* 1 Primary CTA + 2 Quiet Viral-Loop Actions */}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-1">
             {mostRecentDoc ? (
               <button
                 type="button"
                 onClick={() => onResumeDocument(mostRecentDoc.id)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[6px] text-[13.5px] font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-92 transition-opacity whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-[5px] text-[13.5px] font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-92 transition-opacity whitespace-nowrap"
               >
-                <span>Continue writing</span>
+                <span>Continue</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onStartNewPage}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[6px] text-[13.5px] font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-92 transition-opacity whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-[5px] text-[13.5px] font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-92 transition-opacity whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
-                <span>Start writing</span>
+                <span>New book</span>
               </button>
             )}
 
@@ -175,17 +163,17 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
               <button
                 type="button"
                 onClick={handleCopyShareLink}
-                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
                 {copiedLink ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-[var(--accent-saved)]" />
-                    <span className="text-[var(--accent-saved)]">Book link copied</span>
+                    <span className="text-[var(--accent-saved)]">Link copied</span>
                   </>
                 ) : (
                   <>
                     <Link2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Share link</span>
+                    <span>Share</span>
                   </>
                 )}
               </button>
@@ -195,18 +183,17 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
               <button
                 type="button"
                 onClick={onInviteBonfireSprint}
-                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
-                <Flame className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-                <span>Bonfire sprint (25m)</span>
+                <Flame className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                <span>25m sprint</span>
               </button>
             )}
           </div>
 
-          {/* Whisper-Thin Warm Daily Progress Line */}
-          <div className="pt-2 max-w-sm space-y-2">
+          <div className="pt-2 max-w-xs space-y-2">
             <div
-              className="h-[2px] w-full bg-[var(--border-hairline)]/80 overflow-hidden"
+              className="h-[2px] w-full bg-[var(--border-hairline)] overflow-hidden"
               role="progressbar"
               aria-valuenow={progress.progressPercent}
               aria-valuemin={0}
@@ -224,7 +211,7 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[var(--text-muted)]">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--text-muted)]">
               {!editingGoal ? (
                 <button
                   type="button"
@@ -233,7 +220,7 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
                     setGoalDraft(String(progress.dailyWordGoal));
                     setEditingGoal(true);
                   }}
-                  title={onUpdateDailyGoal ? 'Click to adjust daily word goal' : undefined}
+                  title={onUpdateDailyGoal ? 'Click to change daily word goal' : undefined}
                   className="font-mono-nums hover:text-[var(--text-primary)] transition-colors"
                 >
                   {progress.todayWords.toLocaleString()} / {progress.dailyWordGoal.toLocaleString()} words today
@@ -257,7 +244,7 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
                     onChange={(e) => setGoalDraft(e.target.value)}
                     onBlur={commitGoal}
                     autoFocus
-                    className="w-20 px-1.5 py-0.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] font-mono-nums text-[11px]"
+                    className="w-20 px-1.5 py-0.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] font-mono-nums text-xs"
                   />
                   <span>words today</span>
                 </form>
@@ -271,15 +258,7 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
             </div>
           </div>
         </div>
-
-        {/* Far Right: Interactive Rive Studio Companion */}
-        <RiveCompanion
-          variant="desk"
-          progress={progress}
-          writerName={mostRecentDoc?.ownerName}
-        />
       </div>
     </section>
   );
 };
-

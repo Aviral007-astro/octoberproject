@@ -548,7 +548,6 @@ export function loadLocalOutlineColumns(): OutlineColumn[] {
   );
   if (cols === null) {
     if (isGuestScope()) {
-      writeScopedJson(KEYS.OUTLINE_COLUMNS, SEED_OUTLINE_COLUMNS);
       return SEED_OUTLINE_COLUMNS;
     }
     return [];

@@ -37,7 +37,6 @@ import {
   sanitizeAndScopeCss,
 } from '../utils/notebookCustomizer';
 import { SafetyVerdict, screenFieldsForSafety } from '../utils/safetyModeration';
-import { SketchOpenNotebook } from './HandIllustrations';
 import { HardcoverBook } from './HardcoverBook';
 import { SafetyNoticeBanner } from './SafetyNoticeBanner';
 import { SkinMiniDeskPreview } from './SkinMiniDeskPreview';
@@ -82,25 +81,20 @@ const FORMAT_LABELS: Record<PublicationFormat, string> = {
 };
 
 const AUTHOR_CORNER_NOTES: Record<string, { tagline: string; reading: string; handle: string }> = {
-  'Clara Sato': {
-    tagline: 'Writing coastal poems on ferry stubs and brewing roasted barley tea.',
-    reading: 'Selected Essays on Quiet Architecture',
-    handle: 'clara_verse',
+  'Charlotte Perkins Gilman': {
+    tagline: 'American writer and lecturer (1860–1935). Public domain.',
+    reading: 'The Yellow Wallpaper (1892)',
+    handle: 'cp_gilman',
   },
-  'Milo Park': {
-    tagline: 'Stapling 16-page risograph zines at midnight copy shops.',
-    reading: 'The Art of Zine Making',
-    handle: 'milo_riso',
+  'Mary Shelley': {
+    tagline: 'English novelist (1797–1851). Public domain.',
+    reading: 'Frankenstein (1818)',
+    handle: 'mary_shelley',
   },
-  'Wren Alverez': {
-    tagline: 'First-time fantasy novelist sharing one chapter every Sunday.',
-    reading: 'A Wizard of Earthsea',
-    handle: 'wren_firstdraft',
-  },
-  'Dev Menon': {
-    tagline: 'Collecting overheard kindness from cross-town morning buses.',
-    reading: 'Essays on Everyday Places',
-    handle: 'dev_essays',
+  'Rainer Maria Rilke': {
+    tagline: 'Bohemian-Austrian poet and novelist (1875–1926). Public domain.',
+    reading: 'Letters to a Young Poet (1903)',
+    handle: 'rm_rilke',
   },
 };
 
@@ -363,16 +357,13 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
             <div className="md:col-span-8 space-y-3">
               <div>
-                <p className="text-[12px] font-medium text-[var(--ink-warm)]">
-                  Community Reading Room
-                </p>
-                <h1 className="font-editorial text-2xl md:text-3xl font-medium tracking-tight text-[var(--text-primary)] mt-0.5">
-                  {feedSection === 'library' ? 'The October Library' : 'Community Skins'}
+                <h1 className="font-editorial text-2xl md:text-3xl font-medium tracking-tight text-[var(--text-primary)]">
+                  {feedSection === 'library' ? 'Library' : 'Themes'}
                 </h1>
                 <p className="text-sm text-[var(--text-secondary)] mt-1.5 max-w-xl leading-relaxed">
                   {feedSection === 'library'
-                    ? 'A quiet reader-first shelf of chapbooks, indie zines, letters, and undiscovered voices.'
-                    : 'Custom writing-room atmospheres crafted by independent writers. Preview or remix any look.'}
+                    ? 'Public domain classics and books published by writers.'
+                    : 'Custom color and font presets. Preview or copy any theme.'}
                 </p>
               </div>
 
@@ -550,10 +541,6 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
 
                   <div className="space-y-3 min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">
-                      <span className="font-semibold uppercase tracking-wider text-[11px] text-[var(--ink-warm)]">
-                        Weekly Editorial Selection
-                      </span>
-                      <span aria-hidden="true">·</span>
                       <span>{getFormatLabel(weeklyEditorialPick)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-nums">{weeklyEditorialPick.wordCount} words</span>
@@ -583,18 +570,18 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenFlipbook(weeklyEditorialPick.id)}
-                        className="px-4 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap"
+                        className="px-4 py-2 rounded-[5px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <BookOpen className="w-3.5 h-3.5" />
-                        Read Edition
+                        Read
                       </button>
                       <button
                         type="button"
                         onClick={() => setViewingAuthor(weeklyEditorialPick.ownerName)}
-                        className="px-3.5 py-2 rounded-lg border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1.5 whitespace-nowrap"
+                        className="px-3.5 py-2 rounded-[5px] border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <User className="w-3.5 h-3.5" />
-                        Visit Author Corner
+                        About author
                       </button>
                     </div>
                   </div>
@@ -720,13 +707,12 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                 )}
               </div>
             ) : filteredLibraryDocs.length === 0 ? (
-              <div className="indie-surface rounded-[8px] border border-[var(--border-hairline)] p-12 text-center space-y-3">
-                <SketchOpenNotebook className="w-28 h-22 mx-auto text-[var(--text-muted)]" />
+              <div className="indie-surface rounded-[6px] border border-[var(--border-hairline)] p-12 text-center space-y-2">
                 <h3 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
-                  No works on this shelf yet
+                  No books here yet
                 </h3>
                 <p className="text-sm text-[var(--text-secondary)]">
-                  Open any manuscript in the Creative Publishing Studio to publish a chapbook, zine, letter, or novel to The October Library.
+                  Publish a draft from your Desk to list it in the Library.
                 </p>
               </div>
             ) : (
@@ -892,13 +878,12 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
             </div>
 
             {filteredSkins.length === 0 ? (
-              <div className="indie-surface rounded-xl border border-[var(--border-hairline)] p-12 text-center space-y-3">
-                <SketchOpenNotebook className="w-28 h-22 mx-auto text-[var(--text-muted)]" />
+              <div className="indie-surface rounded-[6px] border border-[var(--border-hairline)] p-12 text-center space-y-2">
                 <h3 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
-                  No custom October skins match your filters
+                  No matching themes
                 </h3>
                 <p className="text-sm text-[var(--text-secondary)]">
-                  Clear a filter or craft your own desk aesthetic in the Indie Design Corner.
+                  Clear a filter to view all available themes.
                 </p>
               </div>
             ) : (

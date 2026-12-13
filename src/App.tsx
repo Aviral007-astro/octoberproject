@@ -1203,7 +1203,10 @@ function OctoberApp() {
     () =>
       displayedDocuments.filter(
         (d) =>
-          (d.ownerId !== currentUserId && d.ownerId !== 'local-writer' && d.collaboratorIds.includes(currentUserId)) ||
+          (d.ownerId !== currentUserId &&
+            d.ownerId !== 'local-writer' &&
+            Array.isArray(d.collaboratorIds) &&
+            d.collaboratorIds.includes(currentUserId)) ||
           (d.ownerId !== currentUserId && d.ownerId !== 'local-writer' && d.isPublic)
       ),
     [displayedDocuments, currentUserId]
@@ -3058,7 +3061,7 @@ function OctoberApp() {
               handleAddDictionaryEntry({ word, category })
             }
             extrasEnabled={extrasEnabled}
-            onOpenIndieStudio={extrasEnabled ? () => setShowIndieStudio(true) : undefined}
+            onOpenIndieStudio={() => setShowIndieStudio(true)}
             onBookLinkShared={() => void trackProductEvent('book_link_shared', authUid)}
             onSyncRestrictedInvite={handleSyncRestrictedInvite}
             onRevokeRestrictedInvite={handleRevokeRestrictedInvite}
@@ -3095,6 +3098,22 @@ function OctoberApp() {
               setPendingWikiCardId(cardId);
               setActiveTab('cards');
             }}
+            onOpenStoryBible={(drawerTab, cardId) => {
+              setActiveEditorDocId(null);
+              setActiveEditorSectionId(null);
+              if (cardId) {
+                setPendingWikiCardId(cardId);
+                setActiveTab('cards');
+              } else if (drawerTab === 'moodboard') {
+                setActiveTab('moodboard');
+              } else if (drawerTab === 'timeline') {
+                setActiveTab('timeline');
+              } else if (drawerTab === 'outline') {
+                setActiveTab('moodboard');
+              } else {
+                setActiveTab('cards');
+              }
+            }}
             onShareExcerptToForum={handleShareExcerptToForum}
           />
         </div>
@@ -3113,7 +3132,7 @@ function OctoberApp() {
             onSignOut={() => void signOutAccount()}
             isOnline={isOnline}
             sidebarPosition={customization.sidebarPosition}
-            onOpenIndieStudio={extrasEnabled ? () => setShowIndieStudio(true) : undefined}
+            onOpenIndieStudio={() => setShowIndieStudio(true)}
             onQuickCreatePage={() => {
               setActiveTab('notebook');
               handleCreateDocument({
@@ -3264,9 +3283,7 @@ function OctoberApp() {
                     <StoryBibleHubView
                       initialSubTab={
                         (activeTab === 'moodboard'
-                          ? extrasEnabled
-                            ? 'outline'
-                            : 'wiki'
+                          ? 'moodboard'
                           : activeTab === 'timeline'
                           ? 'timeline'
                           : 'wiki') as StoryBibleTab

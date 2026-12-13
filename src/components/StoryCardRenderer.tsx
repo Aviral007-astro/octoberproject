@@ -33,7 +33,6 @@ import {
   StoryCard,
 } from '../types';
 import { sanitizeMediaUrl } from '../utils/notebookCustomizer';
-import { SketchDivider } from './HandIllustrations';
 
 export interface StoryCardRendererProps {
   card: Pick<
@@ -688,7 +687,6 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
           ) : (
             <div className="flex flex-col items-center justify-center">
               <Icon style={{ color: accentHex }} className="w-12 h-12 opacity-80" />
-              <SketchDivider className="w-24 h-4 opacity-40 mt-1" />
             </div>
           )}
         </div>

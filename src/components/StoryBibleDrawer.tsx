@@ -22,7 +22,7 @@ import {
 import { detectMentionedWikiCards } from '../utils/manuscriptUtils';
 import { resolveWikiCategory } from './WikiReferencePane';
 
-export type StoryBibleTab = 'outline' | 'wiki' | 'characters' | 'timeline';
+export type StoryBibleTab = 'outline' | 'wiki' | 'characters' | 'timeline' | 'moodboard';
 
 interface StoryBibleDrawerProps {
   open: boolean;
@@ -286,11 +286,22 @@ export const StoryBibleDrawer: React.FC<StoryBibleDrawerProps> = ({
               </div>
             </div>
 
-            {moodboardItems.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-[var(--border-hairline)]">
+            <div className="space-y-2 pt-2 border-t border-[var(--border-hairline)]">
+              <div className="flex items-center justify-between gap-2">
                 <div className="text-[11px] uppercase tracking-wider font-medium text-[var(--text-muted)]">
-                  Pinned Moodboard Notes ({moodboardItems.length})
+                  Moodboard ({moodboardItems.length})
                 </div>
+                {onOpenFullStoryBible && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenFullStoryBible('moodboard')}
+                    className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
+                  >
+                    Open Moodboard →
+                  </button>
+                )}
+              </div>
+              {moodboardItems.length > 0 ? (
                 <div className="grid grid-cols-2 gap-2">
                   {moodboardItems.slice(0, 6).map((item) => (
                     <div
@@ -313,8 +324,12 @@ export const StoryBibleDrawer: React.FC<StoryBibleDrawerProps> = ({
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <p className="text-xs text-[var(--text-muted)]">
+                  Pin reference images, color palettes, sketches, and story notes on the Moodboard.
+                </p>
+              )}
+            </div>
           </div>
         )}
 

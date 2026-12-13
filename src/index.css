@@ -1,47 +1,47 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Signature October Palette 1: Autumn Folio (Light — syncs with Golden Day Island) */
+/* Light Palette: Crisp flat paper & sharp ink */
 :root,
 [data-theme="autumn-folio"] {
-  --bg-canvas: #F7F1E6;
-  --bg-sidebar: #EFE6D8;
-  --bg-surface: #FFFDF9;
-  --bg-elevated: #EAE0CF;
-  --text-primary: #231914;
-  --text-secondary: #4D3D34;
-  --text-muted: #6A574B;
-  --border-hairline: rgba(35, 25, 20, 0.13);
-  --accent-primary: #C25224;
-  --accent-contrast: #FFFDF9;
-  --accent-saved: #3F5D47;
-  --accent-highlight: #D48A29;
-  --ink-warm: #C25224;
-  --paper-surface: #FFFDF9;
-  --paper-ink: #231914;
-  --dot-color: rgba(35, 25, 20, 0.14);
-  --oct-accent-text: #FFFDF9;
+  --bg-canvas: #FAF9F7;
+  --bg-sidebar: #F3F2EE;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #EBE9E4;
+  --text-primary: #171717;
+  --text-secondary: #404040;
+  --text-muted: #6B6B6B;
+  --border-hairline: rgba(23, 23, 23, 0.11);
+  --accent-primary: #B84A24;
+  --accent-contrast: #FFFFFF;
+  --accent-saved: #2E6B47;
+  --accent-highlight: #C9822B;
+  --ink-warm: #B84A24;
+  --paper-surface: #FFFFFF;
+  --paper-ink: #171717;
+  --dot-color: rgba(23, 23, 23, 0.13);
+  --oct-accent-text: #FFFFFF;
 }
 
-/* Signature October Palette 2: Hearth Dusk (Dark — syncs with Harvest Dusk Island) */
+/* Dark Palette: Clean neutral charcoal & crisp ink */
 [data-theme="hearth-dusk"] {
-  --bg-canvas: #161210;
-  --bg-sidebar: #100D0C;
-  --bg-surface: #201A17;
-  --bg-elevated: #2A221E;
-  --text-primary: #F4ECE2;
-  --text-secondary: #D4C6B9;
-  --text-muted: #B4A294;
-  --border-hairline: rgba(244, 236, 226, 0.13);
-  --accent-primary: #E07438;
-  --accent-contrast: #161210;
-  --accent-saved: #5B8566;
-  --accent-highlight: #E8B254;
-  --ink-warm: #E8B254;
-  --paper-surface: #201A17;
-  --paper-ink: #F4ECE2;
-  --dot-color: rgba(244, 236, 226, 0.14);
-  --oct-accent-text: #161210;
+  --bg-canvas: #121212;
+  --bg-sidebar: #0E0E0E;
+  --bg-surface: #1A1A1A;
+  --bg-elevated: #242424;
+  --text-primary: #F2F2F2;
+  --text-secondary: #C8C8C8;
+  --text-muted: #949494;
+  --border-hairline: rgba(255, 255, 255, 0.11);
+  --accent-primary: #D9723F;
+  --accent-contrast: #121212;
+  --accent-saved: #589670;
+  --accent-highlight: #D9A24E;
+  --ink-warm: #D9723F;
+  --paper-surface: #1A1A1A;
+  --paper-ink: #F2F2F2;
+  --dot-color: rgba(255, 255, 255, 0.13);
+  --oct-accent-text: #121212;
 }
 
 :root,
@@ -66,29 +66,12 @@ body,
   margin: 0;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Tactile Cotton Paper Grain Overlay (2.5% opacity inline SVG noise) */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 9999;
-  opacity: 0.028;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 220px 220px;
-}
-
-[data-theme="hearth-dusk"] body::after {
-  opacity: 0.036;
-}
-
 .font-editorial {
-  font-family: 'Fraunces', Georgia, serif;
+  font-family: 'Newsreader', Georgia, serif;
 }
 
 .font-manuscript {
@@ -96,16 +79,16 @@ body::after {
 }
 
 .font-ui {
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .font-mono-nums {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
 
 .font-engraved {
-  font-family: 'Cinzel', 'Fraunces', Georgia, serif;
+  font-family: 'Newsreader', Georgia, serif;
 }
 
 /* Editorial Highlighted Passage on Shared Book Pages */
@@ -121,7 +104,7 @@ body::after {
   --indie-radius: 0.375rem;
   --editor-measure: 64ch;
   --editor-font: 'Newsreader', Georgia, serif;
-  --editor-heading-font: 'Fraunces', Georgia, serif;
+  --editor-heading-font: 'Newsreader', Georgia, serif;
   --editor-font-size: 18px;
   --editor-line-height: 1.82;
 }
@@ -246,7 +229,7 @@ body::after {
 }
 
 .october-editor h1 {
-  font-family: var(--editor-heading-font, 'Fraunces', Georgia, serif);
+  font-family: var(--editor-heading-font, 'Newsreader', Georgia, serif);
   font-size: 2.15rem;
   font-weight: 500;
   line-height: 1.2;
@@ -255,7 +238,7 @@ body::after {
 }
 
 .october-editor h2 {
-  font-family: var(--editor-heading-font, 'Fraunces', Georgia, serif);
+  font-family: var(--editor-heading-font, 'Newsreader', Georgia, serif);
   font-size: 1.45rem;
   font-weight: 500;
   line-height: 1.3;
@@ -263,7 +246,7 @@ body::after {
 }
 
 .october-editor h3 {
-  font-family: var(--editor-heading-font, 'Fraunces', Georgia, serif);
+  font-family: var(--editor-heading-font, 'Newsreader', Georgia, serif);
   font-size: 1.15rem;
   font-weight: 500;
   margin: 1.35rem 0 0.5rem;
@@ -279,7 +262,7 @@ body::after {
 }
 
 [data-indie-canvas="true"][data-drop-caps="true"] .october-editor > p:first-of-type::first-letter {
-  font-family: var(--editor-heading-font, 'Fraunces', Georgia, serif);
+  font-family: var(--editor-heading-font, 'Newsreader', Georgia, serif);
   font-size: 2.7em;
   float: left;
   line-height: 0.86;
@@ -361,7 +344,7 @@ body::after {
   border-bottom: 1.5px dashed var(--accent-primary);
   border-radius: 4px;
   padding: 0 4px;
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 0.88em;
   font-weight: 600;
   cursor: pointer;

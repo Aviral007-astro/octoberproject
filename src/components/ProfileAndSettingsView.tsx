@@ -30,7 +30,6 @@ import {
 } from '../types';
 import { inferFontFormat, sanitizeFontFamilyName } from '../utils/fontAndDictionary';
 import { CURRENT_TERMS_VERSION, INDIAN_HELPLINES } from '../utils/safetyModeration';
-import { SketchFlutteringNotes } from './HandIllustrations';
 import { LegalModalTab } from './LegalSafetyModal';
 import { PWAInstallButton } from './PWAControls';
 
@@ -822,7 +821,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <PWAInstallButton />
                   </div>
                 </div>
-                <SketchFlutteringNotes className="w-24 h-20 text-[var(--text-muted)] hidden sm:block shrink-0" />
               </div>
             )}
 

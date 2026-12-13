@@ -182,20 +182,25 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
     durationMinutes?: number;
   } | null>(null);
 
-  const isIslandActive = isVisible && subTab === 'island';
+  const hasCommunityActivity =
+    posts.length > 0 || critiqueQueue.length > 0 || writingGroups.length > 0;
+  const effectiveSubTab: CommonsSubTab =
+    subTab === 'circle' && !hasCommunityActivity ? 'library' : subTab;
+
+  const isIslandActive = isVisible && effectiveSubTab === 'island';
 
   useEffect(() => {
-    setSubTab(initialSubTab);
+    setSubTab(initialSubTab === 'circle' && !hasCommunityActivity ? 'library' : initialSubTab);
     if (initialSubTab === 'island') {
       setHasMountedIsland(true);
     }
-  }, [initialSubTab]);
+  }, [initialSubTab, hasCommunityActivity]);
 
   useEffect(() => {
-    if (subTab === 'island') {
+    if (effectiveSubTab === 'island') {
       setHasMountedIsland(true);
     }
-  }, [subTab]);
+  }, [effectiveSubTab]);
 
   const handleReloadIsland = useCallback(() => {
     islandReadyRef.current = false;
@@ -269,7 +274,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
         setIslandReloadNonce((n) => n + 1);
       } else {
         setIslandStatus('error');
-        setIslandErrorMsg('October Island is taking longer than expected to wake up.');
+        setIslandErrorMsg('Could not load October Island. Try reloading.');
       }
     }, 10000);
     return () => window.clearTimeout(timer);
@@ -438,14 +443,17 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
     });
   };
 
+  const showCommonsSubHeader = effectiveSubTab === 'island' || hasCommunityActivity;
+
   return (
     <div className="flex-1 h-full min-w-0 flex flex-col overflow-hidden">
-      {/* Minimal Editorial Commons Strip — crisp opaque background over WebGL Island */}
+      {/* Commons sub-strip shown only when Island controls or active Reading Circle are present */}
+      {showCommonsSubHeader && (
       <header
-        className={`shrink-0 px-5 md:px-8 h-11 border-b border-[var(--border-hairline)]/65 flex items-center justify-between gap-3 overflow-x-auto ${
-          subTab === 'island'
+        className={`shrink-0 px-5 md:px-8 h-11 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3 overflow-x-auto ${
+          effectiveSubTab === 'island'
             ? 'bg-[var(--bg-canvas)]'
-            : 'bg-[var(--bg-canvas)]/90 backdrop-blur-sm'
+            : 'bg-[var(--bg-canvas)]'
         }`}
       >
         <nav
@@ -455,12 +463,14 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
         >
           {(
             [
-              { id: 'library', label: 'Public Library', icon: Compass },
-              { id: 'circle', label: 'Reading Circle', icon: HeartHandshake },
-              { id: 'island', label: 'October Island', icon: TreePine },
+              { id: 'library', label: 'Library', icon: Compass },
+              ...(hasCommunityActivity
+                ? [{ id: 'circle' as const, label: 'Reading Circle', icon: HeartHandshake }]
+                : []),
+              { id: 'island', label: 'Island', icon: TreePine },
             ] as const
           ).map((item) => {
-            const active = subTab === item.id;
+            const active = effectiveSubTab === item.id;
             return (
               <button
                 key={item.id}
@@ -487,7 +497,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
         </nav>
 
         {/* Connected Island Controls when viewing October Island */}
-        {subTab === 'island' && (
+        {effectiveSubTab === 'island' && (
           <div className="flex items-center gap-3.5 text-xs text-[var(--text-muted)] shrink-0">
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <Users className="w-3.5 h-3.5 text-[var(--accent-saved)]" />
@@ -607,8 +617,9 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
           </div>
         )}
       </header>
+      )}
 
-      {subTab === 'island' && islandNotice && (
+      {effectiveSubTab === 'island' && islandNotice && (
         <div className="shrink-0 px-5 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-hairline)] flex items-center justify-between text-xs text-[var(--text-primary)]">
           <span>{islandNotice}</span>
           <button
@@ -623,7 +634,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
 
       {/* Active Sub-View — Island iframe stays mounted once opened so WebGL scene, avatar & multiplayer socket survive tab switches */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
-        {subTab === 'library' && (
+        {effectiveSubTab === 'library' && (
           <PublicFeedView
             documents={displayedDocuments}
             publishedSkins={publishedSkins}
@@ -646,7 +657,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
           />
         )}
 
-        {subTab === 'circle' && (
+        {effectiveSubTab === 'circle' && hasCommunityActivity && (
           <ForumView
             communities={communities}
             joinedCommunityIds={joinedCommunityIds}
@@ -683,7 +694,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
             data-island-status={islandStatus}
             aria-hidden={!isIslandActive}
             className={
-              subTab === 'island'
+              effectiveSubTab === 'island'
                 ? 'flex-1 relative h-full min-h-0 w-full flex bg-[var(--bg-canvas)]'
                 : 'pointer-events-none invisible absolute inset-0 h-full w-full overflow-hidden -z-10'
             }
@@ -723,44 +734,43 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
               allow="fullscreen"
             />
 
-            {subTab === 'island' && islandStatus === 'loading' && (
+            {effectiveSubTab === 'island' && islandStatus === 'loading' && (
               <div
                 data-island-loading-overlay="true"
                 className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[var(--bg-canvas)] px-6"
               >
                 <RiveCompanion
                   variant="island-loader"
-                  label={autoRetryCount > 0 ? 'Reconnecting to October Island…' : 'Waking October Island…'}
-                  sublabel="Lighting the lanterns and gathering the autumn meadow."
+                  label={autoRetryCount > 0 ? 'Reconnecting...' : 'Loading Island...'}
                 />
               </div>
             )}
 
-            {subTab === 'island' && islandStatus === 'error' && (
+            {effectiveSubTab === 'island' && islandStatus === 'error' && (
               <div
                 role="alert"
                 data-island-error-overlay="true"
                 className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[var(--bg-canvas)] px-6"
               >
-                <div className="max-w-sm w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-center space-y-4">
+                <div className="max-w-sm w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-center space-y-4">
                   <div className="mx-auto w-10 h-10 rounded-full bg-[var(--accent-primary)]/12 flex items-center justify-center text-[var(--accent-primary)]">
                     <AlertTriangle className="w-5 h-5" />
                   </div>
                   <div className="space-y-1.5">
                     <h2 className="font-editorial text-xl text-[var(--text-primary)]">
-                      Island paused to catch its breath
+                      Could not load Island
                     </h2>
                     <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-                      {islandErrorMsg || 'Your browser had trouble loading the 3D scene.'}
+                      {islandErrorMsg || 'The 3D scene failed to initialize.'}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={handleReloadIsland}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-92 transition-opacity"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-[5px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-92 transition-opacity"
                   >
                     <RotateCw className="w-3.5 h-3.5" />
-                    <span>Reload Island</span>
+                    <span>Reload</span>
                   </button>
                 </div>
               </div>

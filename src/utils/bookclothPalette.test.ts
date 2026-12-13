@@ -17,8 +17,8 @@ test('BOOKCLOTH_PALETTE contains 6 curated literary cloth swatches', () => {
 });
 
 test('pickBookclothForBook is deterministic for the same title', () => {
-  const first = pickBookclothForBook('Saltwater & Cedar');
-  const second = pickBookclothForBook('saltwater & cedar');
+  const first = pickBookclothForBook('The Yellow Wallpaper');
+  const second = pickBookclothForBook('the yellow wallpaper');
   assert.equal(first.id, second.id);
   assert.equal(first.bgHex, second.bgHex);
 });

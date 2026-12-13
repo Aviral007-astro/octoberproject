@@ -78,13 +78,13 @@ test('SafetyReportStore persists reports to JSONL across restarts and enforces b
 });
 
 test('verifyPublicBookExists accepts known public books and rejects unknown slugs', async () => {
-  const known = await verifyPublicBookExists('lib-saltwater-cedar', process.cwd());
+  const known = await verifyPublicBookExists('lib-yellow-wallpaper', process.cwd());
   assert.equal(known.exists, true);
-  assert.equal(known.canonicalKey, 'lib-saltwater-cedar');
+  assert.equal(known.canonicalKey, 'lib-yellow-wallpaper');
 
-  const bySlug = await verifyPublicBookExists('saltwater-cedar', process.cwd());
+  const bySlug = await verifyPublicBookExists('the-yellow-wallpaper', process.cwd());
   assert.equal(bySlug.exists, true);
-  assert.equal(bySlug.canonicalKey, 'lib-saltwater-cedar');
+  assert.equal(bySlug.canonicalKey, 'lib-yellow-wallpaper');
 
   const unknown = await verifyPublicBookExists('nonexistent-book-xyz-999999', '/nonexistent-dir');
   assert.equal(unknown.exists, false);

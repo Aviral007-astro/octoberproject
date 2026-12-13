@@ -228,8 +228,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => onChangeTheme(isLight ? 'hearth-dusk' : 'autumn-folio')}
-            title={isLight ? 'Switch to Hearth Dusk' : 'Switch to Autumn Folio'}
-            aria-label={isLight ? 'Switch to Hearth Dusk' : 'Switch to Autumn Folio'}
+            title={isLight ? 'Dark mode' : 'Light mode'}
+            aria-label={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
             className="w-8 h-8 rounded-[6px] inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors shrink-0"
           >
             {isLight ? <Moon className="w-[15px] h-[15px]" /> : <Sun className="w-[15px] h-[15px]" />}
@@ -364,7 +364,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <span>Author Page</span>
                     </button>
 
-                    {profile.extrasEnabled && onOpenIndieStudio && (
+                    {onOpenIndieStudio && (
                       <button
                         type="button"
                         onClick={() => {
@@ -391,9 +391,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {showGuide && (
                     <div className="mx-1.5 my-1.5 p-2.5 rounded-[6px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)]/70 text-[11.5px] text-[var(--text-secondary)] space-y-2">
                       <p className="leading-relaxed">
-                        100% human-made writing studio. Write on a calm page, share a book link
-                        friends can highlight without an account, or co-write together by the
-                        bonfire.
+                        Write drafts, share book links with margin highlights, or join a 25-minute writing sprint.
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {onOpenLegal && (

@@ -58,7 +58,6 @@ import {
   WritingDocument,
 } from '../types';
 import { pageFlipAudio } from '../utils/pageFlipAudio';
-import { SketchDivider, SketchOctopusEmblem, SketchTeacupPages } from './HandIllustrations';
 import { HardcoverBook } from './HardcoverBook';
 import { ThoughtTreePanel } from './ThoughtTreePanel';
 
@@ -969,14 +968,13 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
           </div>
 
           <div className="my-auto flex flex-col items-center text-center space-y-4">
-            <SketchOctopusEmblem className="w-10 h-10 text-[var(--ink-warm)] opacity-85" />
             <div className="space-y-1.5 max-w-xs">
               <h3 className="font-editorial text-2xl font-medium text-[var(--text-primary)] leading-snug">
                 {docItem.title}
               </h3>
-              <p className="text-xs text-[var(--text-secondary)]">Written by {docItem.ownerName}</p>
+              <p className="text-xs text-[var(--text-secondary)]">By {docItem.ownerName}</p>
             </div>
-            <SketchDivider className="w-28 h-4 text-[var(--ink-warm)]" />
+            <hr className="w-10 border-0 border-t border-[var(--border-hairline)]" />
             {docItem.synopsis && (
               <p className="text-xs text-[var(--text-muted)] max-w-xs leading-relaxed line-clamp-4">
                 {docItem.synopsis}
@@ -995,17 +993,16 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
     if (page.kind === 'end') {
       return (
         <div className="h-full flex flex-col items-center justify-center p-8 text-center space-y-4 bg-[var(--paper-surface)]">
-          <SketchTeacupPages className="w-28 h-22 text-[var(--text-muted)]" />
-          <p className="font-editorial text-xl text-[var(--text-primary)]">Finis</p>
+          <p className="font-editorial text-xl text-[var(--text-primary)]">End</p>
           <p className="text-xs text-[var(--text-muted)] max-w-[230px] leading-relaxed">
-            Highlight any passage on earlier pages to leave collaborative notes for your Reading Circle.
+            Highlight any line on earlier pages to leave a margin note.
           </p>
           <button
             type="button"
             onClick={() => navigateToStep(0)}
-            className="px-3.5 py-1.5 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--ink-warm)] transition-colors"
+            className="px-3.5 py-1.5 rounded-[5px] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors"
           >
-            Back to Cover
+            Back to cover
           </button>
         </div>
       );
@@ -2391,10 +2388,9 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
 
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {visibleAnnotations.length === 0 ? (
-                <div className="py-8 flex flex-col items-center text-center space-y-2">
-                  <SketchTeacupPages className="w-20 h-16 text-[var(--text-muted)] opacity-75" />
+                <div className="py-8 flex flex-col items-center text-center">
                   <p className="text-xs text-[var(--text-muted)] max-w-[220px]">
-                    No circle notes on this spread yet. Highlight text on any page to start a note.
+                    No notes on this spread yet. Highlight text on any page to add one.
                   </p>
                 </div>
               ) : (

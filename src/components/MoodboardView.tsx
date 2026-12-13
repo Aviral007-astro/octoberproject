@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
@@ -37,7 +37,6 @@ import {
 import { ensureManuscriptSections } from '../utils/manuscriptUtils';
 import { sanitizeSvgMarkup } from '../utils/htmlSanitizer';
 import { CardSketchCanvas } from './CardSketchCanvas';
-import { SketchOpenNotebook } from './HandIllustrations';
 import { StoryOutlineBoard } from './StoryOutlineBoard';
 
 interface MoodboardViewProps {
@@ -57,6 +56,8 @@ interface MoodboardViewProps {
   onUpdatePalette: (palette: string[]) => void;
   onOpenManuscriptSection?: (docId: string, sectionId?: string) => void;
   onOpenWikiCard?: (cardId: string) => void;
+  initialBoardMode?: 'outline' | 'canvas';
+  hideInternalModeToggle?: boolean;
 }
 
 interface DragState {
@@ -93,8 +94,15 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
   onUpdatePalette,
   onOpenManuscriptSection,
   onOpenWikiCard,
+  initialBoardMode = 'canvas',
+  hideInternalModeToggle = false,
 }) => {
-  const [boardViewMode, setBoardViewMode] = useState<'outline' | 'canvas'>('outline');
+  const [boardViewMode, setBoardViewMode] = useState<'outline' | 'canvas'>(initialBoardMode);
+
+  useEffect(() => {
+    setBoardViewMode(initialBoardMode);
+  }, [initialBoardMode]);
+
   const [outlineColumns, setOutlineColumns] = useState<OutlineColumn[]>(() =>
     loadLocalOutlineColumns()
   );
@@ -495,36 +503,38 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
         <div className="flex items-center gap-4 flex-wrap">
           <div>
             <h1 className="font-editorial text-xl font-medium tracking-tight text-[var(--text-primary)]">
-              Story Outline &amp; Canvas
+              {boardViewMode === 'canvas' ? 'Moodboard' : 'Outline Board'}
             </h1>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-            <button
-              type="button"
-              onClick={() => setBoardViewMode('outline')}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                boardViewMode === 'outline'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Columns className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
-              Outline Board
-            </button>
-            <button
-              type="button"
-              onClick={() => setBoardViewMode('canvas')}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                boardViewMode === 'canvas'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Thought Canvas
-            </button>
-          </div>
+          {!hideInternalModeToggle && (
+            <div className="flex items-center gap-1 p-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+              <button
+                type="button"
+                onClick={() => setBoardViewMode('canvas')}
+                className={`px-3 py-1.5 rounded-[4px] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  boardViewMode === 'canvas'
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                Moodboard
+              </button>
+              <button
+                type="button"
+                onClick={() => setBoardViewMode('outline')}
+                className={`px-3 py-1.5 rounded-[4px] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  boardViewMode === 'outline'
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Columns className="w-3.5 h-3.5" />
+                Outline Board
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -796,10 +806,9 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
         {/* Empty State */}
         {items.length === 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-6">
-            <SketchOpenNotebook className="w-32 h-24 text-[var(--text-muted)] mb-3" />
-            <p className="font-editorial text-xl text-[var(--text-primary)]">Blank Story Canvas</p>
+            <p className="font-editorial text-xl text-[var(--text-primary)]">No items yet</p>
             <p className="text-xs text-[var(--text-muted)] mt-1 max-w-sm">
-              Pin chapters, wiki cards, handwritten sketches, scene stills, or notes and thread them into Thought Trees.
+              Pin chapters, cards, sketches, images, or notes here.
             </p>
           </div>
         )}

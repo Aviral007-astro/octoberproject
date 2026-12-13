@@ -10,28 +10,28 @@ test('buildBonfireSprintInviteUrl creates a direct bonfire invite link and round
   const url = buildBonfireSprintInviteUrl('https://october.app/', {
     location: 'bonfire',
     roomCode: 'maple-42',
-    hostName: 'Clara Sato',
+    hostName: 'Hannah Brooks',
     durationMinutes: 25,
   });
 
-  assert.equal(url, 'https://october.app/?sprint=bonfire&room=maple-42&host=Clara+Sato');
+  assert.equal(url, 'https://october.app/?sprint=bonfire&room=maple-42&host=Hannah+Brooks');
 
   const parsedUrl = new URL(url);
   const parsed = parseSprintInviteFromLocation(parsedUrl.search, parsedUrl.pathname);
   assert.deepEqual(parsed, {
     location: 'bonfire',
     roomCode: 'maple-42',
-    hostName: 'Clara Sato',
+    hostName: 'Hannah Brooks',
     durationMinutes: 25,
   });
 });
 
 test('parseSprintInviteFromLocation supports clean /sprint/:roomCode paths and clamps duration', () => {
-  const parsed = parseSprintInviteFromLocation('?host=Maya&mins=180', '/sprint/hearth-99');
+  const parsed = parseSprintInviteFromLocation('?host=Sam&mins=180', '/sprint/hearth-99');
   assert.deepEqual(parsed, {
     location: 'bonfire',
     roomCode: 'hearth-99',
-    hostName: 'Maya',
+    hostName: 'Sam',
     durationMinutes: 90,
   });
 

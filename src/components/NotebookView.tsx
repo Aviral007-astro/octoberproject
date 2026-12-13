@@ -6,6 +6,8 @@ import {
   Copy,
   Edit3,
   Globe,
+  LayoutGrid,
+  List,
   MoreHorizontal,
   Palette,
   Plus,
@@ -16,13 +18,14 @@ import {
 import {
   BOOKCLOTH_PALETTE,
   buildClothCoverDesign,
+  isLegacyAiAssetUrl,
 } from '../utils/bookclothPalette';
 import { AppTab, BookCoverDesign, WritingDocument, WritingMood } from '../types';
 import { DeskContinueCard } from './DeskContinueCard';
-import { SketchOpenNotebook } from './HandIllustrations';
 import { HardcoverBook } from './HardcoverBook';
 import { IslandWritingProgress, computeWritingProgress } from '../utils/islandBridge';
-import { buildBookShareUrl } from '../utils/editorialHelpers';
+import { buildBookShareUrl, extractLastSentencePreview } from '../utils/editorialHelpers';
+import { sanitizeMediaUrl } from '../utils/notebookCustomizer';
 
 const BookCoverStudioModal = lazy(() =>
   import('./BookCoverStudioModal').then((m) => ({ default: m.BookCoverStudioModal }))
@@ -60,6 +63,24 @@ const MOOD_LABELS: Record<WritingMood, string> = {
   zine: 'Zine',
 };
 
+function formatUpdatedDate(ts: number): string {
+  const diffMin = Math.max(1, Math.floor((Date.now() - ts) / 60000));
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 30) return `${diffDays}d ago`;
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function hasUploadedCover(doc: WritingDocument): boolean {
+  const rawDrawing = isLegacyAiAssetUrl(doc.coverDesign?.drawingDataUrl)
+    ? ''
+    : sanitizeMediaUrl(doc.coverDesign?.drawingDataUrl);
+  const rawPhoto = isLegacyAiAssetUrl(doc.coverUrl) ? '' : sanitizeMediaUrl(doc.coverUrl);
+  return Boolean(rawDrawing || rawPhoto);
+}
+
 export const NotebookView: React.FC<NotebookViewProps> = ({
   title,
   documents,
@@ -79,13 +100,13 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [moodFilter, setMoodFilter] = useState<WritingMood | 'all'>('all');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [coverStudioDocId, setCoverStudioDocId] = useState<string | null>(null);
   const [showNewCoverStudio, setShowNewCoverStudio] = useState(false);
 
-  // New document modal state
   const [newTitle, setNewTitle] = useState('');
   const [newMood, setNewMood] = useState<WritingMood>('novel');
   const [newCover, setNewCover] = useState('');
@@ -100,21 +121,23 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
   );
 
   const filteredDocs = useMemo(() => {
-    return documents.filter((d) => {
-      const matchesMood = moodFilter === 'all' || d.mood === moodFilter;
-      const q = searchQuery.trim().toLowerCase();
-      const matchesQuery =
-        !q ||
-        d.title.toLowerCase().includes(q) ||
-        d.synopsis.toLowerCase().includes(q) ||
-        d.ownerName.toLowerCase().includes(q);
-      return matchesMood && matchesQuery;
-    });
+    return documents
+      .filter((d) => {
+        const matchesMood = moodFilter === 'all' || d.mood === moodFilter;
+        const q = searchQuery.trim().toLowerCase();
+        const matchesQuery =
+          !q ||
+          d.title.toLowerCase().includes(q) ||
+          d.synopsis.toLowerCase().includes(q) ||
+          d.ownerName.toLowerCase().includes(q);
+        return matchesMood && matchesQuery;
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt);
   }, [documents, moodFilter, searchQuery]);
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const finalTitle = newTitle.trim() || `Untitled ${MOOD_LABELS[newMood]}`;
+    const finalTitle = newTitle.trim() || `Untitled ${MOOD_LABELS[newMood].toLowerCase()}`;
     onCreateDocument({
       title: finalTitle,
       mood: newMood,
@@ -160,6 +183,81 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
     [writingProgress, documents]
   );
 
+  const renderContextMenu = (doc: WritingDocument) => (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="absolute right-0 top-full mt-1 z-30 w-48 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-lg text-xs"
+    >
+      <button
+        type="button"
+        onClick={() => {
+          onOpenDocument(doc.id);
+          setMenuOpenId(null);
+        }}
+        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
+      >
+        <Edit3 className="w-3.5 h-3.5" />
+        Open in editor
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onOpenFlipbook(doc.id);
+          setMenuOpenId(null);
+        }}
+        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
+      >
+        <BookOpen className="w-3.5 h-3.5" />
+        Read
+      </button>
+      {!isSharedView && (
+        <button
+          type="button"
+          onClick={() => {
+            setCoverStudioDocId(doc.id);
+            setMenuOpenId(null);
+          }}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
+        >
+          <Palette className="w-3.5 h-3.5" />
+          Edit cover
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          onTogglePublish(doc.id);
+          setMenuOpenId(null);
+        }}
+        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
+      >
+        <Globe className="w-3.5 h-3.5" />
+        {doc.isPublic ? 'Unpublish' : 'Publish to Library'}
+      </button>
+      <button
+        type="button"
+        onClick={() => copyShareUrl(doc)}
+        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
+      >
+        <Copy className="w-3.5 h-3.5" />
+        {copiedId === doc.id ? 'Link copied' : 'Copy link'}
+      </button>
+      {!isSharedView && (
+        <button
+          type="button"
+          onClick={() => {
+            onDeleteDocument(doc.id);
+            setMenuOpenId(null);
+          }}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          Delete
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div
       className="flex-1 h-full overflow-y-auto px-6 sm:px-10 md:px-14 py-8 md:py-12"
@@ -167,8 +265,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
         if (menuOpenId) setMenuOpenId(null);
       }}
     >
-      <div className="max-w-[980px] mx-auto space-y-12">
-        {/* 1. Unmistakable Focal Hero Spread (Zero Box Borders) */}
+      <div className="max-w-[920px] mx-auto space-y-11">
         {!isSharedView ? (
           <DeskContinueCard
             mostRecentDoc={mostRecentDoc}
@@ -183,23 +280,22 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
             onInviteBonfireSprint={onInviteBonfireSprint}
           />
         ) : (
-          <section className="pb-6 border-b border-[var(--border-hairline)]/60 space-y-1.5">
+          <section className="pb-6 border-b border-[var(--border-hairline)] space-y-1.5">
             <h1 className="font-editorial text-3xl md:text-4xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
               {title}
             </h1>
-            <p className="font-manuscript italic text-base text-[var(--text-secondary)]">
-              Manuscripts shared with you for quiet reading and margin notes.
+            <p className="text-sm text-[var(--text-secondary)]">
+              Books shared with you.
             </p>
           </section>
         )}
 
-        {/* 2. Gallery-Style Bookshelf (Pure 2:3 Covers, Whisper-Quiet Controls) */}
-        <section aria-label={isSharedView ? 'Shared Bookshelf' : 'Your Bookshelf'} className="space-y-8">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-hairline)]/55 pb-3">
+        <section aria-label={isSharedView ? 'Shared books' : 'Your books'} className="space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-3">
             <div className="flex items-baseline gap-6 flex-wrap">
               <div className="flex items-baseline gap-2.5">
                 <h2 className="font-editorial text-[22px] font-medium tracking-[-0.015em] text-[var(--text-primary)]">
-                  {isSharedView ? 'Shared Pages' : 'Your Shelf'}
+                  {isSharedView ? 'Shared with you' : 'Your books'}
                 </h2>
                 <span className="text-xs font-mono-nums text-[var(--text-muted)]">
                   {filteredDocs.length}
@@ -233,6 +329,17 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
             </div>
 
             <div className="flex items-center gap-4">
+              {!isSharedView && (
+                <button
+                  type="button"
+                  onClick={() => setShowNewModal(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent-primary)] hover:opacity-85 transition-opacity whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New book</span>
+                </button>
+              )}
+
               {!isSharedView && onImportFiles && (
                 <label
                   title="Import Word (.docx), Markdown (.md), HTML, or TXT"
@@ -263,44 +370,167 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Find a book..."
                   aria-label="Find a book"
-                  className="pl-5 pr-2 py-1 bg-transparent border-b border-transparent focus:border-[var(--accent-primary)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none w-36 focus:w-44 transition-[width,border-color]"
+                  className="pl-5 pr-2 py-1 bg-transparent border-b border-transparent focus:border-[var(--accent-primary)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none w-32 focus:w-44 transition-[width,border-color]"
                 />
+              </div>
+
+              <div className="inline-flex items-center border border-[var(--border-hairline)] rounded-[5px] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  aria-label="List view"
+                  title="List view"
+                  className={`p-1 rounded-[3px] transition-colors ${
+                    viewMode === 'list'
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  aria-label="Cover grid view"
+                  title="Cover grid view"
+                  className={`p-1 rounded-[3px] transition-colors ${
+                    viewMode === 'grid'
+                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           </div>
 
           {filteredDocs.length === 0 ? (
             <div className="py-16 text-center space-y-3">
-              <SketchOpenNotebook className="w-24 h-18 mx-auto text-[var(--text-muted)] opacity-70" />
               <h3 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
-                {isSharedView ? 'Nothing shared yet' : 'An open, quiet shelf'}
+                {isSharedView ? 'Nothing shared yet' : 'No books yet'}
               </h3>
               <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
                 {isSharedView
-                  ? 'Books shared with you for reading and margin notes will appear here.'
-                  : 'Start a fresh story, letter, diary entry, or chapbook whenever a line arrives.'}
+                  ? 'Books shared with you will show up here.'
+                  : 'Create a new draft or import an existing file.'}
               </p>
               {!isSharedView && (
                 <button
                   type="button"
                   onClick={() => setShowNewModal(true)}
-                  className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-[6px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
+                  className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-[5px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   New book
                 </button>
               )}
             </div>
+          ) : viewMode === 'list' ? (
+            /* Clean Editorial Index (No fake uniform covers for plain drafts) */
+            <div className="divide-y divide-[var(--border-hairline)]">
+              {filteredDocs.map((doc) => {
+                const showCoverThumb = hasUploadedCover(doc);
+                const snippet = doc.synopsis || extractLastSentencePreview(doc, 110);
+                return (
+                  <div
+                    key={doc.id}
+                    className="group relative py-4 flex items-center justify-between gap-4 hover:bg-[var(--bg-surface)]/70 -mx-3 px-3 rounded-[5px] transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenDocument(doc.id)}
+                      aria-label={`Open ${doc.title}`}
+                      className="flex-1 min-w-0 flex items-center gap-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+                    >
+                      {showCoverThumb && (
+                        <div className="w-9 shrink-0">
+                          <HardcoverBook
+                            title={doc.title}
+                            author={doc.ownerName}
+                            coverUrl={doc.coverUrl}
+                            coverDesign={doc.coverDesign}
+                            size="xs"
+                          />
+                        </div>
+                      )}
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-baseline gap-2.5">
+                          <span className="font-editorial text-[19px] font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors truncate">
+                            {doc.title}
+                          </span>
+                          <span className="text-[11px] text-[var(--text-muted)] shrink-0">
+                            {MOOD_LABELS[doc.mood]}
+                          </span>
+                        </div>
+                        {snippet && (
+                          <p className="text-xs text-[var(--text-muted)] truncate max-w-[54ch]">
+                            {snippet}
+                          </p>
+                        )}
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-4 shrink-0 text-xs text-[var(--text-muted)]">
+                      <span className="hidden sm:inline font-mono-nums">
+                        {doc.wordCount.toLocaleString()} {doc.wordCount === 1 ? 'word' : 'words'}
+                      </span>
+                      <span className="hidden md:inline">
+                        {doc.isPublic ? 'Public' : 'Private'}
+                      </span>
+                      <span className="hidden sm:inline font-mono-nums w-16 text-right">
+                        {formatUpdatedDate(doc.updatedAt)}
+                      </span>
+
+                      <div className="relative flex items-center gap-3 pl-1">
+                        <button
+                          type="button"
+                          onClick={() => onOpenFlipbook(doc.id)}
+                          className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium transition-colors"
+                        >
+                          Read
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copyShareUrl(doc)}
+                          className="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                          title="Copy share link"
+                        >
+                          {copiedId === doc.id ? (
+                            <Check className="w-3.5 h-3.5 text-[var(--accent-saved)]" />
+                          ) : (
+                            'Share'
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMenuOpenId(menuOpenId === doc.id ? null : doc.id);
+                          }}
+                          aria-label={`Options for ${doc.title}`}
+                          className="p-1 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                        >
+                          <MoreHorizontal className="w-4 h-4" />
+                        </button>
+
+                        {menuOpenId === doc.id && renderContextMenu(doc)}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-8 gap-y-11">
+            /* Optional Cover Grid View */
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-7 gap-y-10">
               {filteredDocs.map((doc) => (
                 <div key={doc.id} className="group relative flex flex-col">
-                  {/* Tactile Standing 2:3 Clothbound Book Cover */}
                   <button
                     type="button"
                     onClick={() => onOpenDocument(doc.id)}
-                    aria-label={`Edit ${doc.title}`}
-                    className="w-full text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-primary)] transition-transform duration-200 group-hover:-translate-y-1.5"
+                    aria-label={`Open ${doc.title}`}
+                    className="w-full text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-primary)] transition-transform duration-200 group-hover:-translate-y-1"
                   >
                     <HardcoverBook
                       title={doc.title}
@@ -311,31 +541,17 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                     />
                   </button>
 
-                  {/* Ultra-Quiet Metadata Footer Beneath Cover (Title lives on the jacket itself) */}
-                  <div className="pt-3 flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-muted)]">
+                  <div className="pt-2.5 flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
                     <span className="font-mono-nums truncate">
-                      {doc.wordCount.toLocaleString()} {doc.wordCount === 1 ? 'word' : 'words'} ·{' '}
-                      {doc.isPublic ? 'Library' : 'Private'}
+                      {doc.wordCount.toLocaleString()}w · {doc.isPublic ? 'Public' : 'Private'}
                     </span>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="relative flex items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => onOpenFlipbook(doc.id)}
-                        className="text-[var(--text-secondary)] hover:text-[var(--accent-primary)] font-medium transition-colors"
+                        className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium transition-colors"
                       >
                         Read
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => copyShareUrl(doc)}
-                        className="text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors"
-                        title="Copy shareable book link"
-                      >
-                        {copiedId === doc.id ? (
-                          <Check className="w-3.5 h-3.5 text-[var(--accent-saved)]" />
-                        ) : (
-                          'Share'
-                        )}
                       </button>
                       <button
                         type="button"
@@ -344,88 +560,13 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                           setMenuOpenId(menuOpenId === doc.id ? null : doc.id);
                         }}
                         aria-label={`Options for ${doc.title}`}
-                        className="opacity-55 group-hover:opacity-100 p-0.5 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 shrink-0 transition-opacity"
+                        className="p-0.5 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                       >
                         <MoreHorizontal className="w-3.5 h-3.5" />
                       </button>
+                      {menuOpenId === doc.id && renderContextMenu(doc)}
                     </div>
                   </div>
-
-                  {/* Quiet Contextual Options Menu */}
-                  {menuOpenId === doc.id && (
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="absolute right-0 bottom-10 z-30 w-48 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-xl text-xs"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onOpenDocument(doc.id);
-                          setMenuOpenId(null);
-                        }}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        Open in Editor
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onOpenFlipbook(doc.id);
-                          setMenuOpenId(null);
-                        }}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        Read as Flipbook
-                      </button>
-                      {!isSharedView && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCoverStudioDocId(doc.id);
-                            setMenuOpenId(null);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
-                        >
-                          <Palette className="w-3.5 h-3.5" />
-                          Design Book Cover
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onTogglePublish(doc.id);
-                          setMenuOpenId(null);
-                        }}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
-                      >
-                        <Globe className="w-3.5 h-3.5" />
-                        {doc.isPublic ? 'Remove from Library' : 'Publish to Library'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => copyShareUrl(doc)}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        {copiedId === doc.id ? 'Copied Link!' : 'Copy Book Link'}
-                      </button>
-                      {!isSharedView && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onDeleteDocument(doc.id);
-                            setMenuOpenId(null);
-                          }}
-                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-left text-rose-500 hover:bg-rose-500/10"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Delete
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
@@ -433,25 +574,25 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
         </section>
       </div>
 
-      {/* Create New Document Modal */}
+      {/* Create New Book Modal */}
       <AnimatePresence>
         {showNewModal && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
           >
             <motion.form
-              initial={{ scale: 0.97, opacity: 0 }}
+              initial={{ scale: 0.98, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.97, opacity: 0 }}
+              exit={{ scale: 0.98, opacity: 0 }}
               onSubmit={handleCreateSubmit}
-              className="w-full max-w-lg rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5 shadow-2xl"
+              className="w-full max-w-lg rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5 shadow-2xl"
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
-                  Begin a New Book
+                  New book
                 </h2>
                 <button
                   type="button"
@@ -468,13 +609,13 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                   type="text"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g., Chapter 1, Sunday Notes, Draft 1..."
-                  className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+                  placeholder="Untitled"
+                  className="w-full px-3 py-2 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[var(--text-secondary)]">Form</label>
+                <label className="text-xs font-medium text-[var(--text-secondary)]">Type</label>
                 <div className="grid grid-cols-5 gap-1.5">
                   {(['novel', 'zine', 'letter', 'diary', 'casual'] as WritingMood[]).map((m) => (
                     <button
@@ -496,7 +637,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-medium text-[var(--text-secondary)]">
-                    Book Cover
+                    Cover (optional)
                   </label>
                   <button
                     type="button"
@@ -504,10 +645,10 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                     className="text-xs text-[var(--accent-primary)] hover:underline flex items-center gap-1"
                   >
                     <Palette className="w-3 h-3" />
-                    Cover Studio
+                    Customize
                   </button>
                 </div>
-                <div className="flex items-center gap-3 overflow-x-auto pb-2 pt-1">
+                <div className="flex items-center gap-2.5 overflow-x-auto pb-1 pt-1">
                   {BOOKCLOTH_PALETTE.map((swatch) => {
                     const selected = !newCover && newCoverDesign?.bgHex === swatch.bgHex;
                     return (
@@ -519,9 +660,9 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                           setNewCoverDesign(buildClothCoverDesign(swatch));
                         }}
                         title={swatch.label}
-                        className={`relative w-12 shrink-0 rounded-[4px] p-0.5 transition-all ${
+                        className={`relative w-11 shrink-0 rounded-[4px] p-0.5 transition-all ${
                           selected
-                            ? 'ring-2 ring-[var(--accent-primary)] scale-105 opacity-100'
+                            ? 'ring-2 ring-[var(--accent-primary)] opacity-100'
                             : 'opacity-80 hover:opacity-100'
                         }`}
                       >
@@ -534,9 +675,9 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                       </button>
                     );
                   })}
-                  <label className="w-12 aspect-[2/3] rounded-[4px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-canvas)] flex flex-col items-center justify-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer hover:border-[var(--accent-primary)] shrink-0">
+                  <label className="w-11 aspect-[2/3] rounded-[4px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-canvas)] flex flex-col items-center justify-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer hover:border-[var(--accent-primary)] shrink-0">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Photo</span>
+                    <span>Upload</span>
                     <input type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
                   </label>
                 </div>
@@ -544,14 +685,14 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Short Blurb (optional)
+                  Summary (optional)
                 </label>
                 <textarea
                   rows={2}
                   value={newSynopsis}
                   onChange={(e) => setNewSynopsis(e.target.value)}
-                  placeholder="One sentence for the jacket or shared reader link..."
-                  className="w-full px-3.5 py-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+                  placeholder="Short description..."
+                  className="w-full px-3 py-2 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
                 />
               </div>
 
@@ -559,15 +700,15 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowNewModal(false)}
-                  className="px-4 py-2 rounded-[6px] text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  className="px-4 py-2 rounded-[5px] text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-[6px] text-sm font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90"
+                  className="px-5 py-2 rounded-[5px] text-sm font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90"
                 >
-                  Start Writing
+                  Create
                 </button>
               </div>
             </motion.form>
@@ -604,7 +745,7 @@ export const NotebookView: React.FC<NotebookViewProps> = ({
         {showNewCoverStudio && (
           <Suspense fallback={null}>
             <BookCoverStudioModal
-              title={newTitle || `Untitled ${MOOD_LABELS[newMood]}`}
+              title={newTitle || `Untitled ${MOOD_LABELS[newMood].toLowerCase()}`}
               author="You"
               mood={newMood}
               initialCoverUrl={newCover}

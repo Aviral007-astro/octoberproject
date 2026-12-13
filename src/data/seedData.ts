@@ -18,1451 +18,258 @@ import {
   WritingGroup,
 } from '../types';
 
-export const DEFAULT_COVERS = [
-  {
-    id: 'cloth-warm-linen',
-    label: 'Warm Linen',
-    url: '',
-    bgHex: '#EAE1D1',
-    textHex: '#231914',
-    accentHex: '#8C4A2B',
-  },
-  {
-    id: 'cloth-oxblood',
-    label: 'Oxblood',
-    url: '',
-    bgHex: '#6D2B26',
-    textHex: '#FAF5EC',
-    accentHex: '#D9B07E',
-  },
-  {
-    id: 'cloth-forest-pine',
-    label: 'Forest Pine',
-    url: '',
-    bgHex: '#294235',
-    textHex: '#F6F1E7',
-    accentHex: '#C9A86A',
-  },
-  {
-    id: 'cloth-burnt-ochre',
-    label: 'Burnt Ochre',
-    url: '',
-    bgHex: '#B3742A',
-    textHex: '#FFFBF2',
-    accentHex: '#F5E2BC',
-  },
-  {
-    id: 'cloth-ink-slate',
-    label: 'Ink Slate',
-    url: '',
-    bgHex: '#26303C',
-    textHex: '#F5F1E9',
-    accentHex: '#C8A878',
-  },
-  {
-    id: 'cloth-plum-bark',
-    label: 'Plum Bark',
-    url: '',
-    bgHex: '#4A2B36',
-    textHex: '#FAF4EE',
-    accentHex: '#D8B392',
-  },
-];
+export const DEFAULT_COVERS: { label: string; url: string }[] = [];
 
 export const HERO_DESK_IMAGE = '';
 
-export const BUILTIN_STICKERS: CustomSticker[] = [
-  {
-    id: 'stk-wax-seal',
-    ownerId: 'builtin',
-    name: 'Wax Seal',
-    category: 'stamp',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg"><circle cx="40" cy="40" r="32" fill="#9E2A2B"/><circle cx="40" cy="40" r="24" fill="none" stroke="#E09F3E" stroke-width="2" stroke-dasharray="4 3"/><path d="M40 24c-6 0-11 5-11 11 0 9 11 20 11 20s11-11 11-20c0-6-5-11-11-11z" fill="#F4F1EA" opacity="0.9"/></svg>`,
-  },
-  {
-    id: 'stk-coffee',
-    ownerId: 'builtin',
-    name: 'Morning Mug',
-    category: 'cozy',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg"><path d="M22 32h30v22a14 14 0 0 1-14 14h-2a14 14 0 0 1-14-14V32z" fill="#E9E2D0" stroke="#2B2723" stroke-width="2.5"/><path d="M52 36h6a6 6 0 0 1 0 12h-6" fill="none" stroke="#2B2723" stroke-width="2.5"/><ellipse cx="37" cy="32" rx="15" ry="4" fill="#6F4E37" stroke="#2B2723" stroke-width="2"/><path d="M31 20c-2-4 2-7 0-10M41 21c-2-4 2-7 0-10" stroke="#A1A1AA" stroke-width="2" stroke-linecap="round" fill="none"/></svg>`,
-  },
-  {
-    id: 'stk-daisy',
-    ownerId: 'builtin',
-    name: 'Pressed Daisy',
-    category: 'botanical',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg"><g transform="translate(40,40)"><ellipse rx="6" ry="18" cy="-16" fill="#FAF6EE" stroke="#2B2723" stroke-width="1.5"/><ellipse rx="6" ry="18" cy="16" fill="#FAF6EE" stroke="#2B2723" stroke-width="1.5"/><ellipse rx="18" ry="6" cx="-16" fill="#FAF6EE" stroke="#2B2723" stroke-width="1.5"/><ellipse rx="18" ry="6" cx="16" fill="#FAF6EE" stroke="#2B2723" stroke-width="1.5"/><ellipse rx="6" ry="18" cy="-16" transform="rotate(45)" fill="#FAF6EE" stroke="#2B2723" stroke-width="1.5"/><ellipse rx="6" ry="18" cy="-16" transform="rotate(135)" fill="#FAF6EE" stroke="#2B2723" stroke-width="1.5"/><ellipse rx="6" ry="18" cy="-16" transform="rotate(225)" fill="#FAF6EE" stroke="#2B2723" stroke-width="1.5"/><ellipse rx="6" ry="18" cy="-16" transform="rotate(315)" fill="#FAF6EE" stroke="#2B2723" stroke-width="1.5"/><circle r="9" fill="#E5A93B" stroke="#2B2723" stroke-width="1.5"/></g></svg>`,
-  },
-  {
-    id: 'stk-cassette',
-    ownerId: 'builtin',
-    name: 'Mixtape Vol. 1',
-    category: 'cozy',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 96 64" xmlns="http://www.w3.org/2000/svg"><rect x="4" y="6" width="88" height="52" rx="6" fill="#27272A" stroke="#F4F1EA" stroke-width="2"/><rect x="12" y="14" width="72" height="24" rx="3" fill="#E8DFCA"/><circle cx="32" cy="26" r="6" fill="#18181B"/><circle cx="64" cy="26" r="6" fill="#18181B"/><rect x="40" y="22" width="16" height="8" fill="#52525B"/><path d="M22 58l6-10h40l6 10" fill="#18181B" stroke="#52525B" stroke-width="1.5"/></svg>`,
-  },
-  {
-    id: 'stk-moon',
-    ownerId: 'builtin',
-    name: 'Night Owl Moon',
-    category: 'cozy',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg"><path d="M48 16a24 24 0 1 0 16 42 20 20 0 0 1-16-42z" fill="#E5A93B" stroke="#27272A" stroke-width="2"/><polygon points="56,22 58,27 63,29 58,31 56,36 54,31 49,29 54,27" fill="#FAF6EE"/><circle cx="62" cy="46" r="2.5" fill="#FAF6EE"/></svg>`,
-  },
-  {
-    id: 'stk-maple',
-    ownerId: 'builtin',
-    name: 'October Leaf',
-    category: 'botanical',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg"><path d="M40 10l7 16 16-5-7 15 12 8-14 6 3 11-14-6v15h-6V55l-14 6 3-11-14-6 12-8-7-15 16 5z" fill="#C85A32" stroke="#2B2723" stroke-width="2" stroke-linejoin="round"/><path d="M40 20v36" stroke="#2B2723" stroke-width="1.5" opacity="0.5"/></svg>`,
-  },
-  {
-    id: 'stk-stamp-airmail',
-    ownerId: 'builtin',
-    name: 'Par Avion Stamp',
-    category: 'stamp',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 88 72" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="76" height="60" fill="#F4EFE6" stroke="#2B2723" stroke-width="2" stroke-dasharray="5 3"/><rect x="14" y="14" width="60" height="44" fill="none" stroke="#3B5B8C" stroke-width="2"/><path d="M24 38l40-12-16 24-6-9-18-3z" fill="#B84A39"/><text x="44" y="53" font-size="8" font-family="monospace" text-anchor="middle" fill="#3B5B8C" font-weight="bold">OCTOBER POST</text></svg>`,
-  },
-  {
-    id: 'stk-quill',
-    ownerId: 'builtin',
-    name: 'Brass Nib',
-    category: 'cozy',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg"><path d="M40 12l16 26-8 24H32l-8-24 16-26z" fill="#E5A93B" stroke="#18181B" stroke-width="2"/><path d="M40 12v28" stroke="#18181B" stroke-width="2"/><circle cx="40" cy="42" r="3.5" fill="#18181B"/><rect x="30" y="62" width="20" height="7" rx="2" fill="#27272A"/></svg>`,
-  },
-  {
-    id: 'stk-moth',
-    ownerId: 'builtin',
-    name: 'Luna Moth',
-    category: 'botanical',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 88 72" xmlns="http://www.w3.org/2000/svg"><path d="M44 26C30 10 10 14 12 34c2 14 18 16 32 10 14 6 30 4 32-10 2-20-18-24-32-8z" fill="#8FB996" stroke="#27272A" stroke-width="2"/><ellipse cx="44" cy="36" rx="4" ry="14" fill="#27272A"/><circle cx="28" cy="31" r="4" fill="#FAF6EE" stroke="#27272A" stroke-width="1.5"/><circle cx="60" cy="31" r="4" fill="#FAF6EE" stroke="#27272A" stroke-width="1.5"/></svg>`,
-  },
-  {
-    id: 'stk-draft-stamp',
-    ownerId: 'builtin',
-    name: 'First Draft',
-    category: 'stamp',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 110 52" xmlns="http://www.w3.org/2000/svg"><rect x="4" y="6" width="102" height="40" rx="6" fill="none" stroke="#D97706" stroke-width="3" transform="rotate(-4 55 26)"/><text x="55" y="31" font-size="13" font-family="monospace" font-weight="bold" text-anchor="middle" fill="#D97706" transform="rotate(-4 55 26)">FIRST DRAFT</text></svg>`,
-  },
-  {
-    id: 'stk-open-book',
-    ownerId: 'builtin',
-    name: 'Open Folio',
-    category: 'cozy',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 88 68" xmlns="http://www.w3.org/2000/svg"><path d="M10 16c14-4 26 0 34 6 8-6 20-10 34-6v38c-14-4-26 0-34 6-8-6-20-10-34-6V16z" fill="#F4EFE6" stroke="#27272A" stroke-width="2.5"/><path d="M44 22v38" stroke="#27272A" stroke-width="2"/><path d="M18 26h18M18 34h16M52 26h18M52 34h16" stroke="#A1A1AA" stroke-width="2" stroke-linecap="round"/></svg>`,
-  },
-  {
-    id: 'stk-spark',
-    ownerId: 'builtin',
-    name: 'Plot Twist',
-    category: 'stamp',
-    createdAt: 1730000000000,
-    svgMarkup: `<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg"><path d="M40 8l7 21 21-7-12 18 16 14-22 2 2 20-16-14-16 14 2-20-22-2 16-14-12-18 21 7z" fill="#E5A93B" stroke="#18181B" stroke-width="2"/></svg>`,
-  },
-];
+export const BUILTIN_STICKERS: CustomSticker[] = [];
 
-const now = Date.now();
+const NOW = Date.now();
+const HOUR = 1000 * 60 * 60;
+const DAY = HOUR * 24;
 
 export const SEED_DOCUMENTS: WritingDocument[] = [
   {
-    id: 'doc-welcome-october',
+    id: 'doc-welcome',
+    slug: 'untitled-draft',
     ownerId: 'local-writer',
     ownerName: 'You',
-    title: 'Welcome to October',
+    title: 'Untitled draft',
+    synopsis: 'A blank draft to start writing.',
     mood: 'novel',
     coverUrl: '',
     coverDesign: {
-      layout: 'classic-jacket',
-      bgHex: '#6D2B26',
-      textHex: '#FAF5EC',
-      accentHex: '#D9B07E',
-      stripHex: '#EFE6D8',
+      layout: 'minimal-print',
+      bgHex: '#FAF9F7',
+      textHex: '#171717',
+      accentHex: '#B84A24',
+      stripHex: '#171717',
       titleFont: 'editorial',
       titleAlign: 'left',
       showTitleOverlay: true,
-      authorLine: 'Read me first',
-      artPlacement: 'top',
+      authorLine: 'You',
+      artPlacement: 'full',
       photoFilter: 'original',
-      tornSplitPercent: 45,
+      tornSplitPercent: 44,
     },
-    synopsis: 'A calm page to begin writing, share as a book link, or bring to a bonfire sprint.',
-    wordCount: 51,
-    wordGoal: 300,
+    contentHtml: `<p>Write here. Changes save automatically on this device.</p><p>When a draft is ready, use Share to copy a reading link or export it as PDF, DOCX, EPUB, or Markdown.</p>`,
+    wordCount: 28,
+    wordGoal: 500,
     isPublic: false,
-    readingCircleEnabled: false,
-    collaboratorIds: [],
-    tags: ['start'],
+    readingCircleEnabled: true,
+    tags: [],
     stickers: [],
-    marginNotes: 'Feel free to edit or delete this page whenever you are ready.',
-    createdAt: now - 1000 * 60 * 60 * 2,
-    updatedAt: now - 1000 * 60 * 5,
-    contentHtml: `<p>Start typing right here, or clear this page and begin something new. Everything saves privately to your device as you write.</p>
-<p>When a draft is ready for a friend, click <strong>Share</strong> to copy a book link where readers can highlight lines and leave margin notes without an account. When you want company, step onto the <strong>Island</strong> to write by the bonfire.</p>`,
+    collaboratorIds: [],
+    createdAt: NOW - HOUR * 2,
+    updatedAt: NOW - 1000 * 60 * 15,
+    marginNotes: '',
   },
 ];
 
 export const SEED_LIBRARY_DOCUMENTS: WritingDocument[] = [
   {
-    id: 'lib-saltwater-cedar',
-    ownerId: 'author-clara-sato',
-    ownerName: 'Clara Sato',
-    title: 'Saltwater & Cedar',
-    mood: 'letter',
-    coverUrl: '',
-    coverDesign: {
-      layout: 'classic-jacket',
-      bgHex: '#EAE1D1',
-      textHex: '#231914',
-      accentHex: '#8C4A2B',
-      stripHex: '#F7F1E6',
-      titleFont: 'editorial',
-      titleAlign: 'left',
-      showTitleOverlay: true,
-      authorLine: 'Clara Sato',
-      artPlacement: 'top',
-      photoFilter: 'original',
-      tornSplitPercent: 45,
-    },
-    synopsis: 'Twelve short coastal poems written on ferry tickets, exploring quiet departures, salt wind, and cedar eaves.',
-    wordCount: 168,
-    wordGoal: 300,
-    isPublic: true,
-    readingCircleEnabled: true,
-    collaboratorIds: [],
-    tags: ['poetry', 'chapbook', 'coastal'],
-    stickers: [],
-    marginNotes: '',
-    publication: {
-      format: 'chapbook',
-      paperTexture: 'linen',
-      pageLayout: 'poetry-centered',
-      showIllustrations: false,
-      readingModeDefault: 'flipbook',
-      visibility: 'public-library',
-      shelfCategory: 'editorial-pick',
-      editorialNote: 'Weekly Editorial Selection. Unhurried imagery and delicate white space that rewards reading aloud at dusk.',
-    },
-    createdAt: now - 1000 * 60 * 60 * 24 * 2,
-    updatedAt: now - 1000 * 60 * 60 * 5,
-    contentHtml: `<h1>I. Low Tide Ferry</h1>
-<p>We folded the timetable into a paper gull<br/>and let the harbour breeze decide<br/>which island deserved our afternoon.</p>
-<h2>II. Cedar Porch at 5 PM</h2>
-<p>Rain collects along the copper gutter<br/>like small coins saved for winter.<br/>Inside, the kettle remembers everyone<br/>who ever warmed their hands here.</p>
-<h2>III. Lantern on the Pier</h2>
-<p>Nothing asks to be finished quickly:<br/>not the moss between dock planks,<br/>not the slow orange arc of October light<br/>sliding down the hull of the last boat home.</p>`,
-  },
-  {
-    id: 'lib-midnight-riso',
-    ownerId: 'author-milo-park',
-    ownerName: 'Milo Park',
-    title: 'Midnight Risograph · Issue #04',
-    mood: 'zine',
-    coverUrl: '',
-    coverDesign: {
-      layout: 'classic-jacket',
-      bgHex: '#B3742A',
-      textHex: '#FFFBF2',
-      accentHex: '#F5E2BC',
-      stripHex: '#F7F1E6',
-      titleFont: 'typewriter',
-      titleAlign: 'left',
-      showTitleOverlay: true,
-      authorLine: 'Milo Park',
-      artPlacement: 'bottom',
-      photoFilter: 'original',
-      tornSplitPercent: 42,
-    },
-    synopsis: 'A pocket-sized indie zine pairing late-night diner sketches, analog street notes, and tiny essays on making things slowly.',
-    wordCount: 184,
-    wordGoal: 400,
-    isPublic: true,
-    readingCircleEnabled: true,
-    collaboratorIds: [],
-    tags: ['zine', 'analog', 'essays'],
-    stickers: [],
-    marginNotes: '',
-    publication: {
-      format: 'zine',
-      paperTexture: 'newsprint',
-      pageLayout: 'zine-collage',
-      showIllustrations: false,
-      readingModeDefault: 'flipbook',
-      visibility: 'public-library',
-      shelfCategory: 'newly-published',
-    },
-    createdAt: now - 1000 * 60 * 60 * 24 * 1,
-    updatedAt: now - 1000 * 60 * 60 * 3,
-    contentHtml: `<h1>Issue #04: Print Things Your Friends Can Fold</h1>
-<p>Every small zine begins with a crooked staple and a stack of scrap paper. This issue was written between 11 PM bus rides and fluorescent laundromat tables.</p>
-<h2>Field Note: The 24-Hour Copy Shop</h2>
-<p>There is a particular kindness in the hum of a warm copier at midnight. Strangers trade scissors, tape edges together, and ask whether soy ink smudges less on cream stock.</p>
-<blockquote>“A booklet read by seven people who really cared is worth more than an algorithm showing a post to ten thousand who scrolled past.”</blockquote>
-<h2>Back-Page Manifesto</h2>
-<p>Keep your rough margins. Leave the pencil date in the corner. Hand-deliver a copy to someone you haven't texted since autumn.</p>`,
-  },
-  {
-    id: 'lib-glassmaker',
-    ownerId: 'author-wren-alverez',
-    ownerName: 'Wren Alverez',
-    title: "The Glassmaker's Apprentice",
+    id: 'lib-yellow-wallpaper',
+    slug: 'the-yellow-wallpaper',
+    ownerId: 'public-domain-gilman',
+    ownerName: 'Charlotte Perkins Gilman',
+    title: 'The Yellow Wallpaper',
+    synopsis: 'First published in 1892. Public domain.',
     mood: 'novel',
     coverUrl: '',
     coverDesign: {
       layout: 'classic-jacket',
-      bgHex: '#26303C',
-      textHex: '#F5F1E9',
-      accentHex: '#C8A878',
-      stripHex: '#EFE6D8',
+      bgHex: '#B84A24',
+      textHex: '#171717',
+      accentHex: '#B84A24',
+      stripHex: '#FFFFFF',
       titleFont: 'editorial',
-      titleAlign: 'left',
+      titleAlign: 'center',
       showTitleOverlay: true,
-      authorLine: 'Wren Alverez',
-      artPlacement: 'center',
+      authorLine: 'Charlotte Perkins Gilman',
+      artPlacement: 'full',
       photoFilter: 'original',
-      tornSplitPercent: 45,
+      tornSplitPercent: 44,
     },
-    synopsis: 'In a cliffside town where lanterns trap memories of winter storms, an apprentice blows a lens that shows tomorrow morning.',
-    wordCount: 192,
-    wordGoal: 2000,
-    isPublic: true,
-    readingCircleEnabled: true,
-    collaboratorIds: [],
-    tags: ['fantasy', 'debut', 'serialized'],
-    stickers: [],
-    marginNotes: '',
     publication: {
       format: 'novel',
-      paperTexture: 'parchment',
       pageLayout: 'classic-book',
+      paperTexture: 'cream',
       showIllustrations: false,
-      readingModeDefault: 'flipbook',
       visibility: 'public-library',
-      shelfCategory: 'undiscovered',
-      isOngoing: true,
-      chapterUpdateNote: 'Chapter 1 · Debut author first upload',
+      shelfCategory: 'newly-published',
+      isOngoing: false,
     },
-    createdAt: now - 1000 * 60 * 60 * 20,
-    updatedAt: now - 1000 * 60 * 60 * 2,
-    contentHtml: `<h1>Chapter 1: Annealing Heat</h1>
-<p>Master Orlo always said glass remembers the hand that turned it. If you were impatient at the glory hole, the finished pane carried a thin, shivering seam all winter.</p>
-<p>Tamsin lifted the blowpipe from the crucible, glowing apricot at its tip. Outside the workshop shutters, sleet rattled against the bell tower of High Kiln.</p>
-<h2>The Lens Without a Reflection</h2>
-<p>When the cooling kiln finally clicked open at dawn, the curved disc on the slate shelf did not reflect the rafters above it. Instead, through the clear dome, Tamsin saw sunlit cobbles, and a courier knocking twice on a door that had not yet been painted blue.</p>`,
-  },
-  {
-    id: 'lib-rainy-bus',
-    ownerId: 'author-dev-menon',
-    ownerName: 'Dev Menon',
-    title: 'Notes on Rainy Bus Rides',
-    mood: 'casual',
-    coverUrl: '',
-    coverDesign: {
-      layout: 'classic-jacket',
-      bgHex: '#294235',
-      textHex: '#F6F1E7',
-      accentHex: '#C9A86A',
-      stripHex: '#EFE6D8',
-      titleFont: 'editorial',
-      titleAlign: 'left',
-      showTitleOverlay: true,
-      authorLine: 'Dev Menon',
-      artPlacement: 'top',
-      photoFilter: 'original',
-      tornSplitPercent: 45,
-    },
-    synopsis: 'Three quiet personal essays written on the 7:15 cross-town bus about fogged windows, overheard kindness, and starting over.',
-    wordCount: 174,
+    contentHtml: `<h2>The Yellow Wallpaper</h2><p>It is very seldom that mere ordinary people like John and myself secure ancestral halls for the summer.</p><p>A colonial mansion, a hereditary estate, I would say a haunted house, and reach the height of romantic felicity—but that would be asking too much of fate!</p><p>Still I will proudly declare that there is something queer about it. Else, why should it be let so cheaply? And why have stood so long untenanted?</p><p>John laughs at me, of course, but one expects that in marriage. John is practical in the extreme. He has no patience with faith, an intense horror of superstition, and he scoffs openly at any talk of things not to be felt and seen and put down in figures.</p><p>John is a physician, and perhaps—(I would not say it to a living soul, of course, but this is dead paper and a great relief to my mind)—perhaps that is one reason I do not get well faster.</p><p>You see he does not believe I am sick! And what can one do?</p><p>If a physician of high standing, and one's own husband, assures friends and relatives that there is really nothing the matter with one but temporary nervous depression—a slight hysterical tendency—what is one to do?</p><p>So I take phosphates or phosphites—whichever it is, and tonics, and journeys, and air, and exercise, and am absolutely forbidden to "work" until I am well again. Personally, I disagree with their ideas. Personally, I believe that congenial work, with excitement and change, would do me good.</p><p>But what is one to do? I did write for a while in spite of them; but it does exhaust me a good deal—having to be so sly about it, or else meet with heavy opposition.</p>`,
+    wordCount: 312,
     wordGoal: 500,
     isPublic: true,
     readingCircleEnabled: true,
-    collaboratorIds: [],
-    tags: ['essay', 'slice-of-life', 'quiet'],
+    tags: ['Public Domain', '1892'],
     stickers: [],
+    isDemoSample: true,
+    collaboratorIds: [],
+    createdAt: NOW - DAY * 14,
+    updatedAt: NOW - DAY * 2,
     marginNotes: '',
+  },
+  {
+    id: 'lib-frankenstein',
+    slug: 'frankenstein',
+    ownerId: 'public-domain-shelley',
+    ownerName: 'Mary Shelley',
+    title: 'Frankenstein',
+    synopsis: 'First published in 1818. Opening letters and Chapter 5. Public domain.',
+    mood: 'novel',
+    coverUrl: '',
+    coverDesign: {
+      layout: 'full-bleed',
+      bgHex: '#243B32',
+      textHex: '#F7F6F2',
+      accentHex: '#D9D3C7',
+      stripHex: '#171717',
+      titleFont: 'editorial',
+      titleAlign: 'left',
+      showTitleOverlay: true,
+      authorLine: 'Mary Shelley',
+      artPlacement: 'full',
+      photoFilter: 'original',
+      tornSplitPercent: 44,
+    },
     publication: {
-      format: 'chapbook',
-      paperTexture: 'cream',
+      format: 'novel',
       pageLayout: 'classic-book',
+      paperTexture: 'cream',
       showIllustrations: false,
-      readingModeDefault: 'accessible',
+      visibility: 'public-library',
+      shelfCategory: 'ongoing-novels',
+      isOngoing: false,
+    },
+    sections: [
+      {
+        id: 'sec-frank-1',
+        kind: 'chapter',
+        title: 'Letter I',
+        contentHtml: `<h2>Letter I · St. Petersburgh, Dec. 11th, 17—</h2><p>You will rejoice to hear that no disaster has accompanied the commencement of an enterprise which you have regarded with such evil forebodings. I arrived here yesterday, and my first task is to assure my dear sister of my welfare and increasing confidence in the success of my undertaking.</p><p>I am already far north of London, and as I walk in the streets of Petersburgh, I feel a cold northern breeze play upon my cheeks, which braces my nerves and fills me with delight. Do you understand this feeling? This breeze, which has travelled from the regions towards which I am advancing, gives me a foretaste of those icy climes.</p>`,
+        wordCount: 118,
+        status: 'complete',
+        createdAt: NOW - DAY * 10,
+        updatedAt: NOW - DAY * 10,
+      },
+      {
+        id: 'sec-frank-2',
+        kind: 'chapter',
+        title: 'Chapter 5',
+        contentHtml: `<h2>Chapter 5</h2><p>It was on a dreary night of November that I beheld the accomplishment of my toils. With an anxiety that almost amounted to agony, I collected the instruments of life around me, that I might infuse a spark of being into the lifeless thing that lay at my feet.</p><p>It was already one in the morning; the rain pattered dismally against the panes, and my candle was nearly burnt out, when, by the glimmer of the half-extinguished light, I saw the dull yellow eye of the creature open; it breathed hard, and a convulsive motion agitated its limbs.</p><p>How can I describe my emotions at this catastrophe, or how delineate the wretch whom with such infinite pains and care I had endeavoured to form?</p>`,
+        wordCount: 129,
+        status: 'complete',
+        createdAt: NOW - DAY * 9,
+        updatedAt: NOW - DAY * 9,
+      },
+    ],
+    contentHtml: `<h2>Letter I · St. Petersburgh, Dec. 11th, 17—</h2><p>You will rejoice to hear that no disaster has accompanied the commencement of an enterprise which you have regarded with such evil forebodings. I arrived here yesterday, and my first task is to assure my dear sister of my welfare and increasing confidence in the success of my undertaking.</p><p>I am already far north of London, and as I walk in the streets of Petersburgh, I feel a cold northern breeze play upon my cheeks, which braces my nerves and fills me with delight. Do you understand this feeling? This breeze, which has travelled from the regions towards which I am advancing, gives me a foretaste of those icy climes.</p><h2>Chapter 5</h2><p>It was on a dreary night of November that I beheld the accomplishment of my toils. With an anxiety that almost amounted to agony, I collected the instruments of life around me, that I might infuse a spark of being into the lifeless thing that lay at my feet.</p><p>It was already one in the morning; the rain pattered dismally against the panes, and my candle was nearly burnt out, when, by the glimmer of the half-extinguished light, I saw the dull yellow eye of the creature open; it breathed hard, and a convulsive motion agitated its limbs.</p><p>How can I describe my emotions at this catastrophe, or how delineate the wretch whom with such infinite pains and care I had endeavoured to form?</p>`,
+    wordCount: 247,
+    wordGoal: 500,
+    isPublic: true,
+    readingCircleEnabled: true,
+    tags: ['Public Domain', '1818'],
+    stickers: [],
+    isDemoSample: true,
+    collaboratorIds: [],
+    createdAt: NOW - DAY * 10,
+    updatedAt: NOW - DAY * 3,
+    marginNotes: '',
+  },
+  {
+    id: 'lib-young-poet',
+    slug: 'letters-to-a-young-poet',
+    ownerId: 'public-domain-rilke',
+    ownerName: 'Rainer Maria Rilke',
+    title: 'Letters to a Young Poet',
+    synopsis: 'First letter, written in Paris on February 17, 1903. Public domain.',
+    mood: 'letter',
+    coverUrl: '',
+    coverDesign: {
+      layout: 'minimal-print',
+      bgHex: '#F5F3EE',
+      textHex: '#171717',
+      accentHex: '#171717',
+      stripHex: '#171717',
+      titleFont: 'editorial',
+      titleAlign: 'center',
+      showTitleOverlay: true,
+      authorLine: 'Rainer Maria Rilke',
+      artPlacement: 'full',
+      photoFilter: 'original',
+      tornSplitPercent: 44,
+    },
+    publication: {
+      format: 'letter',
+      pageLayout: 'epistolary-letter',
+      paperTexture: 'linen',
+      showIllustrations: false,
       visibility: 'public-library',
       shelfCategory: 'poetry-essays',
+      isOngoing: false,
     },
-    createdAt: now - 1000 * 60 * 60 * 30,
-    updatedAt: now - 1000 * 60 * 60 * 6,
-    contentHtml: `<h1>Route 14 in November</h1>
-<p>Everyone on the 7:15 bus has a silent agreement with the condensation on the glass: nobody wipes more than a palm-sized circle, just enough to recognize the bakery corner before their stop.</p>
-<h2>What You Overhear When Your Headphones Die</h2>
-<p>Without a podcast filling the silence, I heard an elderly man teaching his granddaughter the names of street trees by the shape of their wet bark. By the bridge, half the back row was quietly looking out the window too.</p>
-<p>I used to think commuting was wasted time between real hours. Now it is where almost all of my truest paragraphs begin.</p>`,
+    contentHtml: `<h2>Paris, February 17, 1903</h2><p>My dear Sir,</p><p>Your letter only reached me a few days ago. I want to thank you for its great and kind confidence. I can hardly do more. I cannot go into the nature of your verses; for all critical intention is too far from me. With nothing can one touch a work of art so little as with critical words: they always come down to more or less happy misunderstandings.</p><p>Things are not all so comprehensible and expressible as one would mostly have us believe; most events are inexpressible, taking place in a realm which no word has ever entered, and more inexpressible than all else are works of art, mysterious existences, the life of which, while ours passes away, endures.</p><p>You ask whether your verses are good. You ask me. You have asked others before. You send them to magazines. You compare them with other poems, and you are disturbed when certain editors reject your efforts. Now, since you have permitted me to advise you, I beg you to give up all that.</p><p>You are looking outward, and that above all you should not do now. Nobody can counsel and help you, nobody. There is only one single way. Go into yourself. Search for the reason that bids you write; find out whether it is spreading out its roots in the deepest places of your heart, acknowledge to yourself whether you would have to die if it were denied you to write.</p>`,
+    wordCount: 256,
+    wordGoal: 500,
+    isPublic: true,
+    readingCircleEnabled: true,
+    tags: ['Public Domain', '1903'],
+    stickers: [],
+    isDemoSample: true,
+    collaboratorIds: [],
+    createdAt: NOW - DAY * 7,
+    updatedAt: NOW - DAY * 1,
+    marginNotes: '',
   },
 ];
 
 export const SEED_CURATED_BOOKSHELVES: CuratedBookshelf[] = [
   {
-    id: 'shelf-rainy-evenings',
-    title: 'Rainy Evening Reads',
-    curatorName: 'Clara Sato',
-    curatorHandle: 'clara_verse',
-    description: 'Slow, atmospheric chapters, letters, and poems best read beside a warm lamp.',
-    docIds: ['lib-saltwater-cedar', 'lib-rainy-bus'],
-    createdAt: now - 1000 * 60 * 60 * 36,
-  },
-  {
-    id: 'shelf-undiscovered-voices',
-    title: 'Fresh Undiscovered Voices',
-    curatorName: 'Milo Park',
-    curatorHandle: 'milo_riso',
-    description: 'Debut serials, pocket zines, and first-time chapters from independent writers.',
-    docIds: ['lib-glassmaker', 'lib-midnight-riso'],
-    createdAt: now - 1000 * 60 * 60 * 24,
-  },
-  {
-    id: 'shelf-pocket-print',
-    title: 'Chapbooks, Zines & Letters',
-    curatorName: 'Sora Takahashi',
-    curatorHandle: 'sora_reads',
-    description: 'Short-form editions crafted for flipping through or printing at home.',
-    docIds: ['lib-midnight-riso', 'lib-saltwater-cedar'],
-    createdAt: now - 1000 * 60 * 60 * 14,
+    id: 'shelf-public-domain',
+    title: 'Public Domain Classics',
+    description: 'Short works and excerpts from the public domain.',
+    curatorName: 'October',
+    curatorHandle: 'october',
+    docIds: ['lib-yellow-wallpaper', 'lib-frankenstein', 'lib-young-poet'],
+    createdAt: NOW - DAY * 7,
   },
 ];
 
-export const SEED_CRITIQUE_EXCHANGE: CritiqueExchangeItem[] = [
-  {
-    id: 'crit-1',
-    title: 'Things We Leave Behind: Chapter 1 Opening',
-    authorName: 'Hana Lin',
-    authorHandle: 'hana_drafts',
-    genre: 'Short Fiction',
-    readTimeMin: 4,
-    feedbackMode: 'interpretation',
-    wordCount: 162,
-    excerpt:
-      'Every pendulum in the shop stopped at nine minutes past seven, except the brass ship’s chronometer that nobody remembered buying.\nMaeve pressed her palm against the mahogany case and felt a faint, steady warmth, like a sleeping cat curled inside the gears.\nOutside, the tram bell rang twice through the drizzle, and a man in a damp tweed coat paused beneath the gilt lettering on the window as if he had been waiting ten years for the chimes to fail.',
-    feedbackWanted:
-      'What mood or promise do you read in the opening image of the warm chronometer before the stranger appears?',
-    highlightedLines: [
-      {
-        id: 'hl-1',
-        lineText:
-          'Maeve pressed her palm against the mahogany case and felt a faint, steady warmth, like a sleeping cat curled inside the gears.',
-        readerName: 'Devon Hart',
-        note: 'This simile immediately made the shop feel alive and intimate.',
-        createdAt: now - 1000 * 60 * 95,
-      },
-    ],
-    critiques: [
-      {
-        id: 'cr-rep-1',
-        reviewerName: 'Devon Hart',
-        quotedLine: 'like a sleeping cat curled inside the gears',
-        body: 'The "sleeping cat curled inside the gears" simile immediately sets a warm, cozy mood. I loved the brief stillness before the man appears; it builds gentle tension.',
-        createdAt: now - 1000 * 60 * 95,
-      },
-    ],
-    createdAt: now - 1000 * 60 * 210,
-  },
-  {
-    id: 'crit-2',
-    title: 'Three Postcards Never Mailed',
-    authorName: 'Nadia Okafor',
-    authorHandle: 'nadia_lines',
-    genre: 'Poetry',
-    readTimeMin: 2,
-    feedbackMode: 'encouragement',
-    wordCount: 94,
-    excerpt:
-      'I bought the stamp with the red lighthouse\nbecause you always liked the sound of foghorns\nmore than the sea itself.\nOn the back I wrote the weather twice:\nonce as it looked from the station steps,\nand once the way I hoped it felt\nwherever your train had stopped for tea.',
-    feedbackWanted:
-      'Testing the quiet rhythm and line breaks. Highlight whichever line lingered with you longest.',
-    highlightedLines: [
-      {
-        id: 'hl-2',
-        lineText: 'On the back I wrote the weather twice:',
-        readerName: 'Clara Sato',
-        note: 'Such a tender way to capture wishing someone well from afar.',
-        createdAt: now - 1000 * 60 * 62,
-      },
-    ],
-    critiques: [],
-    createdAt: now - 1000 * 60 * 140,
-  },
-  {
-    id: 'crit-3',
-    title: 'The Last Train Home: Salt Map Excerpt',
-    authorName: 'Theo Marlowe',
-    authorHandle: 'theo_maps',
-    genre: 'Personal Essay & Fiction',
-    readTimeMin: 5,
-    feedbackMode: 'detailed-criticism',
-    wordCount: 138,
-    excerpt:
-      'Because this manuscript is bound for traditional agent queries, I am keeping it private off the public Library. Thank you for reading here.\nIn this scene, Soren unfolds the vellum chart only to find the coastline of Oakhaven shifted three leagues west since Tuesday.\nThe ink is dry, cracked with age, yet still smells faintly of woodsmoke from the harbor kilns.',
-    feedbackWanted:
-      'Checking pacing and sensory clarity. Would you keep turning the page after that last sentence?',
-    highlightedLines: [],
-    critiques: [],
-    createdAt: now - 1000 * 60 * 55,
-  },
-];
+export const SEED_CRITIQUE_EXCHANGE: CritiqueExchangeItem[] = [];
 
-export const SEED_DICTIONARY: DictionaryEntry[] = [
-  {
-    id: 'dict-1',
-    word: 'Beacon Point',
-    category: 'place',
-    note: 'Fogbound basalt headland and lighthouse station.',
-    createdAt: now - 1000 * 60 * 60 * 48,
-  },
-  {
-    id: 'dict-2',
-    word: 'Demachiyanagi',
-    category: 'place',
-    note: 'Kyoto riverside train terminus in Letters I Never Sent.',
-    createdAt: now - 1000 * 60 * 60 * 36,
-  },
-  {
-    id: 'dict-3',
-    word: 'Kamogawa',
-    category: 'place',
-    note: 'Riverbank setting for Kyoto epistolary entries.',
-    createdAt: now - 1000 * 60 * 60 * 24,
-  },
-  {
-    id: 'dict-4',
-    word: 'Vance',
-    category: 'character',
-    note: 'Surname of coastal archivist Elias Vance.',
-    createdAt: now - 1000 * 60 * 60 * 12,
-  },
-];
+export const SEED_DICTIONARY: DictionaryEntry[] = [];
 
 export const DEFAULT_WRITER_CORNER: WriterCornerConfig = {
-  tagline: 'A quiet little desk on the indie web for drafts, chapbooks, and unsent letters.',
-  statusLine: 'Brewing chamomile tea & revising Chapter 2',
-  currentlyReading: 'Saltwater & Cedar by Clara Sato',
-  currentlyWriting: 'The Salt & Signal Keeper (Chapter 2)',
+  tagline: '',
+  statusLine: '',
+  currentlyReading: '',
+  currentlyWriting: '',
   themeStyle: 'parchment-study',
-  favoriteLinks: [
-    { id: 'lnk-1', label: 'The October Library Shelf', url: 'https://october.press' },
-    { id: 'lnk-2', label: 'Indie Zine & Chapbook Club', url: 'https://neocities.org' },
-  ],
+  favoriteLinks: [],
   showGuestbook: true,
-  cornerMode: 'visual',
-  layoutPreset: 'classic-indie',
-  backgroundPattern: 'dots',
-  cornerFont: 'editorial',
-  marqueeText: 'Welcome to my little desk on the quiet web · Now revising Chapter 2 · Sign the guestbook before you wander off',
-  webringBadges: [
-    { id: 'wb-1', label: 'HUMAN MADE', bgHex: '#2C221A', textHex: '#F4E8D1' },
-    { id: 'wb-2', label: 'OCTOBER PRESS', bgHex: '#8C3F23', textHex: '#FFF6EB' },
-    { id: 'wb-3', label: 'ZINE FRIENDLY', bgHex: '#233D32', textHex: '#E5F2E9' },
-    { id: 'wb-4', label: 'SLOW WEB', bgHex: '#332F47', textHex: '#ECE8FA' },
-  ],
-  blocks: [
-    {
-      id: 'blk-welcome',
-      kind: 'note',
-      title: 'Welcome Note',
-      column: 'left',
-      body: 'Pull up a chair. This is my quiet little room on the internet for unfinished chapters, late-night tea notes, and small books made by hand.',
-    },
-    {
-      id: 'blk-status',
-      kind: 'status',
-      title: 'On My Desk Right Now',
-      column: 'left',
-    },
-    {
-      id: 'blk-playlist',
-      kind: 'playlist',
-      title: 'Writing Room Tape',
-      column: 'left',
-      tracks: [
-        '01. Rain on the Solarium Glass',
-        '02. Late Autumn Nocturne (Solo Piano)',
-        '03. Harbor Bell at Dusk',
-      ],
-    },
-    {
-      id: 'blk-links',
-      kind: 'links',
-      title: 'Bookmarks & Webring',
-      column: 'left',
-    },
-    {
-      id: 'blk-webring',
-      kind: 'webring',
-      title: '88×31 Stamp Drawer',
-      column: 'left',
-    },
-    {
-      id: 'blk-bookshelf',
-      kind: 'bookshelf',
-      title: 'Published Bookshelf',
-      column: 'right',
-    },
-    {
-      id: 'blk-quote',
-      kind: 'quote',
-      title: 'Pinned Margin Quote',
-      column: 'right',
-      body: 'A book is a quiet room you leave the door open to, hoping someone steps inside out of the rain.',
-      attribution: 'Notebook marginalia, October',
-    },
-    {
-      id: 'blk-guestbook',
-      kind: 'guestbook',
-      title: 'Visitor Guestbook',
-      column: 'right',
-    },
-  ],
 };
 
-export const SEED_GUESTBOOK: GuestbookEntry[] = [
-  {
-    id: 'gb-1',
-    authorName: 'Clara Sato',
-    authorHandle: 'clara_verse',
-    message: 'Stopped by after reading your notes. The rain imagery felt like standing right beside the river.',
-    stamp: 'Wax Seal',
-    createdAt: now - 1000 * 60 * 60 * 19,
-  },
-  {
-    id: 'gb-2',
-    authorName: 'Milo Park',
-    authorHandle: 'milo_riso',
-    message: 'Quiet corner. Looking forward to your next chapter whenever it lands.',
-    stamp: 'Teacup',
-    createdAt: now - 1000 * 60 * 60 * 7,
-  },
-];
+export const SEED_GUESTBOOK: GuestbookEntry[] = [];
 
-export const SEED_DRAFTS: Record<string, DocumentDraft[]> = {
-  'doc-welcome-october': [
-    {
-      id: 'draft-welcome-alt',
-      docId: 'doc-welcome-october',
-      authorId: 'local-writer',
-      authorName: 'You',
-      title: 'Alternate Intro (Short Version)',
-      contentHtml: `<h1>Welcome to your desk.</h1><p>This is an alternate branching draft. Use Drafts whenever you want to try a different opening without losing your main manuscript.</p>`,
-      wordCount: 24,
-      createdAt: now - 1000 * 60 * 90,
-      updatedAt: now - 1000 * 60 * 35,
-    },
-  ],
-};
+export const SEED_DRAFTS: Record<string, DocumentDraft[]> = {};
 
-export const SEED_COMMENTS: Record<string, DocumentComment[]> = {
-  'doc-welcome-october': [
-    {
-      id: 'cmt-1',
-      docId: 'doc-welcome-october',
-      authorId: 'circle-reader-1',
-      authorName: 'Sora',
-      quoteText: 'Write anything here, from a rough diary entry to a full book',
-      body: 'Love how immediate the mood switcher feels. Switching from Diary to Novel changes the headspace right away.',
-      pageIndex: -1,
-      resolved: false,
-      replies: [
-        {
-          id: 'rep-1',
-          authorName: 'You',
-          body: 'Right! And we can also annotate specific pages in Flipbook mode.',
-          createdAt: now - 1000 * 60 * 15,
-        },
-      ],
-      createdAt: now - 1000 * 60 * 40,
-      updatedAt: now - 1000 * 60 * 15,
-    },
-    {
-      id: 'cmt-2',
-      docId: 'doc-welcome-october',
-      authorId: 'circle-reader-2',
-      authorName: 'Nadia (Reading Circle)',
-      quoteText: 'Write freely first; turn it into a flipbook',
-      body: 'Pinning this note to Page 1 of our Sunday Reading Circle!',
-      pageIndex: 0,
-      resolved: false,
-      replies: [],
-      createdAt: now - 1000 * 60 * 18,
-      updatedAt: now - 1000 * 60 * 18,
-    },
-  ],
-};
+export const SEED_COMMENTS: Record<string, DocumentComment[]> = {};
 
-export const SEED_VERSIONS: Record<string, DocumentVersion[]> = {
-  'doc-welcome-october': [
-    {
-      id: 'ver-1',
-      docId: 'doc-welcome-october',
-      authorName: 'You',
-      label: 'Initial outline',
-      contentHtml: '<h1>Welcome to October!</h1><p>Draft created for offline & collaborative writing.</p>',
-      wordCount: 11,
-      createdAt: now - 1000 * 60 * 60 * 5,
-    },
-  ],
-};
+export const SEED_VERSIONS: Record<string, DocumentVersion[]> = {};
 
-export const SEED_CARDS: StoryCard[] = [
-  {
-    id: 'card-elias',
-    ownerId: 'local-writer',
-    cardType: 'character',
-    templateStyle: 'rpg',
-    frameStyle: 'celestial',
-    paperTone: 'sage-folio',
-    cardFont: 'engraved',
-    artLayout: 'framed',
-    cardCode: 'ARCANA I',
-    artMode: 'image',
-    title: 'Elias Vance',
-    subtitle: 'Archivist · Beacon Point',
-    notes: 'Methodical, insomniac keeper of coastal tide ledgers. Carries a brass oil can and refuses to discard damaged radio tapes.',
-    imageUrl: DEFAULT_COVERS[1].url,
-    accentHex: '#E5D3A3',
-    traits: ['Observant', 'Secretive', 'Maritime'],
-    stats: [
-      { label: 'Resolve', value: 84 },
-      { label: 'Mystery', value: 92 },
-      { label: 'Speed', value: 58 },
-      { label: 'Charm', value: 45 },
-      { label: 'Lore', value: 89 },
-    ],
-    showRadarChart: true,
-    customFields: [
-      { id: 'f-elias-1', label: 'Class', value: 'Coastal Archivist' },
-      { id: 'f-elias-2', label: 'Pronouns', value: 'he / him' },
-      { id: 'f-elias-3', label: 'Weakness', value: 'Sleeplessness' },
-    ],
-    backTitle: 'Archivist Ledger & Gear',
-    backNotes: 'Kept the 1994 harbour key hidden inside the hollow barometer case. Suspected by the mainland board of falsifying fog reports.',
-    backFields: [
-      { id: 'bf-elias-1', label: 'Inventory', value: 'Brass oil can, TDK cassette #04, Tide key' },
-      { id: 'bf-elias-2', label: 'Allies', value: 'Mira (Radio operator), Old Hal' },
-    ],
-    createdAt: now - 1000 * 60 * 60 * 24,
-    updatedAt: now - 1000 * 60 * 60 * 4,
-  },
-  {
-    id: 'card-beacon',
-    ownerId: 'local-writer',
-    cardType: 'scene',
-    templateStyle: 'scene',
-    frameStyle: 'archival',
-    paperTone: 'aged-cream',
-    cardFont: 'typewriter',
-    artLayout: 'top-banner',
-    cardCode: 'LOC · 02',
-    artMode: 'image',
-    title: 'Beacon Point Headland',
-    subtitle: 'Act I Setting · Low Tide',
-    notes: 'Basalt cliffs ringed by sea mist after 4pm. The copper lantern hums faintly whenever the 02:14 broadcast begins.',
-    imageUrl: DEFAULT_COVERS[1].url,
-    accentHex: '#9A4632',
-    traits: ['Fogbound', 'Isolated', 'Acoustic'],
-    stats: [
-      { label: 'Atmosphere', value: 96 },
-      { label: 'Tension', value: 78 },
-    ],
-    sensoryPrompts: [
-      { sense: 'See', detail: 'Copper roof lantern glowing amber against slate sea fog' },
-      { sense: 'Hear', detail: 'Channel buoy clanging twice before dead radio static' },
-      { sense: 'Feel', detail: 'Cold salt spray stiffening wool coat cuffs' },
-      { sense: 'Smell', detail: 'Kerosene wick, wet basalt, and kelp at low tide' },
-      { sense: 'Taste', detail: 'Metallic brine on cracked lips' },
-    ],
-    backTitle: 'Scene Beats & Secrets',
-    backNotes: 'Use this setting when Elias first decodes the second chime. Keep dialogue sparse so environmental sound leads.',
-    backFields: [
-      { id: 'bf-beacon-1', label: 'Time of Day', value: '02:14 AM · Fogbound' },
-      { id: 'bf-beacon-2', label: 'Scene Goal', value: 'Discover the erased ledger entry' },
-    ],
-    createdAt: now - 1000 * 60 * 60 * 20,
-    updatedAt: now - 1000 * 60 * 60 * 3,
-  },
-  {
-    id: 'card-tape',
-    ownerId: 'local-writer',
-    cardType: 'item',
-    templateStyle: 'trading',
-    frameStyle: 'woodcut',
-    paperTone: 'midnight-ink',
-    cardFont: 'engraved',
-    artLayout: 'framed',
-    cardCode: 'RELIC · IV',
-    artMode: 'image',
-    title: 'TDK Field Cassette #04',
-    subtitle: 'Relic · Unlabeled Side B',
-    notes: 'Contains 14 minutes of harbour foghorn rhythms followed by a whispered list of coordinates.',
-    imageUrl: DEFAULT_COVERS[0].url,
-    accentHex: '#E09F3E',
-    traits: ['Analog', 'Clue', 'Fragile'],
-    stats: [
-      { label: 'Lore Weight', value: 88 },
-      { label: 'Signal Clarity', value: 60 },
-    ],
-    backTitle: 'Provenance & Playback Log',
-    backNotes: 'Recovered from the lower stairwell locker wrapped in waxed sailcloth.',
-    backFields: [
-      { id: 'bf-tape-1', label: 'Origin', value: 'Station B · 1994' },
-      { id: 'bf-tape-2', label: 'Condition', value: 'Spliced magnetic ribbon' },
-    ],
-    createdAt: now - 1000 * 60 * 60 * 15,
-    updatedAt: now - 1000 * 60 * 60 * 2,
-  },
-  {
-    id: 'card-chime-lore',
-    ownerId: 'local-writer',
-    cardType: 'lore',
-    templateStyle: 'freeform',
-    frameStyle: 'parchment',
-    paperTone: 'aged-cream',
-    cardFont: 'editorial',
-    artLayout: 'framed',
-    cardCode: 'FOLIO · IX',
-    artMode: 'image',
-    title: 'The Second Chime Protocol',
-    subtitle: 'Maritime Lore · Uncharted',
-    notes: 'An unwritten lighthouse rule passed between night keepers: never reply on the 02:14 marine band until mist leaves the headland.',
-    imageUrl: DEFAULT_COVERS[2].url,
-    accentHex: '#8C3B2B',
-    traits: ['Folklore', 'Taboo', 'Archipelago'],
-    stats: [
-      { label: 'Secrecy', value: 94 },
-      { label: 'Risk', value: 82 },
-    ],
-    customBlocks: [
-      {
-        id: 'cb-lore-1',
-        kind: 'quote',
-        label: 'Margin Warning',
-        value: 'Do not answer on the marine band until the fog clears the headland.',
-      },
-      {
-        id: 'cb-lore-2',
-        kind: 'key-value',
-        label: 'Known By',
-        value: 'Station Keepers Only · Late 1990s',
-      },
-      {
-        id: 'cb-lore-3',
-        kind: 'paragraph',
-        label: 'Field Note',
-        value: 'Three torn pages in the Beacon Point ledger show tide marks right beside the double-chime timestamps.',
-      },
-    ],
-    customFields: [
-      { id: 'f-lore-1', label: 'Era', value: 'Late 1990s Archipelago' },
-      { id: 'f-lore-2', label: 'Known By', value: 'Station Keepers Only' },
-      { id: 'f-lore-3', label: 'Triggers', value: 'Double channel buoy toll' },
-    ],
-    backTitle: 'Primary Witnesses',
-    backNotes: 'Mentioned in three torn pages of the Beacon Point logbook; ink fades near the sea-level waterline.',
-    backFields: [
-      { id: 'bf-lore-1', label: 'First Recorded', value: 'October 14' },
-    ],
-    createdAt: now - 1000 * 60 * 60 * 10,
-    updatedAt: now - 1000 * 60 * 60 * 1,
-  },
-];
+export const SEED_CARDS: StoryCard[] = [];
 
-export const SEED_MOODBOARD: MoodboardItem[] = [
-  {
-    id: 'mb-2',
-    ownerId: 'local-writer',
-    itemType: 'quote',
-    title: 'Atmospheric Note',
-    content: '“Write the weather before you write the argument; the room already knows what the characters are hiding.”',
-    x: 64,
-    y: 56,
-    width: 260,
-    rotation: -1.1,
-    createdAt: now - 1000 * 60 * 60 * 24,
-  },
-  {
-    id: 'mb-4',
-    ownerId: 'local-writer',
-    itemType: 'note',
-    title: 'Sensory Checklist',
-    content: 'Cedarwood paper · Copper lantern hum · Wet slate · Chalk marginalia · Cold brass latch.',
-    x: 368,
-    y: 72,
-    width: 260,
-    rotation: 0.8,
-    createdAt: now - 1000 * 60 * 60 * 10,
-  },
-];
+export const SEED_MOODBOARD: MoodboardItem[] = [];
 
-export const SEED_COMMUNITIES: ForumCommunity[] = [
-  {
-    id: 'comm-craft',
-    creatorId: 'system',
-    slug: 'CraftAndPlot',
-    name: 'Craft & Plot Doubts',
-    description: 'Ask pacing questions, troubleshoot stubborn middle chapters, and untangle story structure.',
-    memberCount: 148,
-    createdAt: now - 1000 * 60 * 60 * 100,
-  },
-  {
-    id: 'comm-circles',
-    creatorId: 'system',
-    slug: 'ReadingCircles',
-    name: 'Book Clubs & Circles',
-    description: 'Discuss books together, swap flipbook annotations, and find beta readers.',
-    memberCount: 96,
-    createdAt: now - 1000 * 60 * 60 * 90,
-  },
-  {
-    id: 'comm-diaries',
-    creatorId: 'system',
-    slug: 'LettersAndDiaries',
-    name: 'Letters, Zines & Diaries',
-    description: 'For casual daily journalers, epistolary fiction, and analog stationery lovers.',
-    memberCount: 112,
-    createdAt: now - 1000 * 60 * 60 * 80,
-  },
-  {
-    id: 'comm-world',
-    creatorId: 'system',
-    slug: 'Worldbuilding',
-    name: 'Worldbuilding & Lore',
-    description: 'Share character cards, magic rules, coastal towns, and sensory atmosphere tips.',
-    memberCount: 84,
-    createdAt: now - 1000 * 60 * 60 * 70,
-  },
-];
+export const SEED_COMMUNITIES: ForumCommunity[] = [];
 
-export const SEED_POSTS: ForumPost[] = [
-  {
-    id: 'post-1',
-    communityId: 'comm-craft',
-    communitySlug: 'CraftAndPlot',
-    authorId: 'reader-maya',
-    authorName: 'maya_writes',
-    title: 'Doubt: How do you keep dual-timeline letters from spoiling the main mystery too early?',
-    body: 'I am writing a story alternating between 1998 unsent letters and a 2026 narrator reading them. Every time the letters get interesting, I feel like they give away the ending of Chapter 8. Any pacing tricks?',
-    postType: 'doubt',
-    upvotes: 42,
-    replyCount: 2,
-    replies: [
-      {
-        id: 'fr-1',
-        postId: 'post-1',
-        authorId: 'reader-dev',
-        authorName: 'devon_ink',
-        body: 'Let the letter writer be mistaken about WHY something happened. Knowing the outcome isn’t a spoiler if the emotional motive is still hidden!',
-        createdAt: now - 1000 * 60 * 85,
-      },
-      {
-        id: 'fr-2',
-        postId: 'post-1',
-        authorId: 'reader-sora',
-        authorName: 'sora_reads',
-        body: 'Also try omitting dates on two or three letters so the present-day character misorders them in their head.',
-        createdAt: now - 1000 * 60 * 40,
-      },
-    ],
-    createdAt: now - 1000 * 60 * 180,
-    updatedAt: now - 1000 * 60 * 40,
-  },
-  {
-    id: 'post-2',
-    communityId: 'comm-circles',
-    communitySlug: 'ReadingCircles',
-    authorId: 'reader-ari',
-    authorName: 'ari_folio',
-    title: 'What makes a Flipbook reading circle feel welcoming for shy first-time writers?',
-    body: 'Our 5-person Sunday circle just moved our drafts into October Flipbook mode. We noticed margin annotations asking curious questions ("what did Elias see here?") work 10x better than harsh line edits.',
-    postType: 'discussion',
-    upvotes: 29,
-    replyCount: 1,
-    replies: [
-      {
-        id: 'fr-3',
-        postId: 'post-2',
-        authorId: 'reader-lin',
-        authorName: 'linnea_zines',
-        body: 'Yes! Agreeing beforehand on "reaction-only margin notes" for first drafts takes away so much anxiety.',
-        createdAt: now - 1000 * 60 * 65,
-      },
-    ],
-    createdAt: now - 1000 * 60 * 300,
-    updatedAt: now - 1000 * 60 * 65,
-  },
-  {
-    id: 'post-3',
-    communityId: 'comm-diaries',
-    communitySlug: 'LettersAndDiaries',
-    authorId: 'reader-kai',
-    authorName: 'kai_notebooks',
-    title: 'Prompt: Write a 150-word diary entry from the perspective of an object on your desk',
-    body: 'Started doing this in Diary mood whenever writer’s block hits. Today my chipped coffee mug had very strong opinions about 11pm deadlines.',
-    postType: 'prompt',
-    upvotes: 19,
-    replyCount: 0,
-    replies: [],
-    createdAt: now - 1000 * 60 * 420,
-    updatedAt: now - 1000 * 60 * 420,
-  },
-];
+export const SEED_POSTS: ForumPost[] = [];
 
-function dateKeyDaysAgo(daysAgo: number): string {
-  const d = new Date(Date.now() - daysAgo * 86_400_000);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
+export const SEED_WRITING_GROUPS: WritingGroup[] = [];
 
-export const SEED_WRITING_GROUPS: WritingGroup[] = [
-  {
-    id: 'wg-midnight-novelists',
-    name: 'Midnight Novelists',
-    description: 'A daily 300-word consistency pact for draft-finishers and late-night storytellers.',
-    inviteCode: 'OCT-NIGHT',
-    dailyGoalWords: 300,
-    createdAt: now - 1000 * 60 * 60 * 240,
-    members: [
-      {
-        id: 'local-writer',
-        name: 'Writer',
-        handle: 'october_writer',
-        avatarColor: '#D4A359',
-        dailyGoalWords: 300,
-        logs: {
-          [dateKeyDaysAgo(1)]: 420,
-          [dateKeyDaysAgo(2)]: 350,
-          [dateKeyDaysAgo(3)]: 510,
-          [dateKeyDaysAgo(5)]: 310,
-          [dateKeyDaysAgo(6)]: 640,
-          [dateKeyDaysAgo(8)]: 380,
-          [dateKeyDaysAgo(9)]: 490,
-          [dateKeyDaysAgo(10)]: 320,
-        },
-      },
-      {
-        id: 'reader-maya',
-        name: 'Maya Chen',
-        handle: 'maya_writes',
-        avatarColor: '#8FB996',
-        dailyGoalWords: 300,
-        logs: {
-          [dateKeyDaysAgo(0)]: 460,
-          [dateKeyDaysAgo(1)]: 520,
-          [dateKeyDaysAgo(2)]: 380,
-          [dateKeyDaysAgo(3)]: 410,
-          [dateKeyDaysAgo(4)]: 330,
-          [dateKeyDaysAgo(5)]: 615,
-          [dateKeyDaysAgo(6)]: 290,
-          [dateKeyDaysAgo(7)]: 445,
-          [dateKeyDaysAgo(8)]: 310,
-          [dateKeyDaysAgo(10)]: 540,
-          [dateKeyDaysAgo(11)]: 390,
-          [dateKeyDaysAgo(12)]: 470,
-        },
-      },
-      {
-        id: 'reader-dev',
-        name: 'Devon Hart',
-        handle: 'devon_ink',
-        avatarColor: '#60A5FA',
-        dailyGoalWords: 300,
-        logs: {
-          [dateKeyDaysAgo(0)]: 340,
-          [dateKeyDaysAgo(1)]: 305,
-          [dateKeyDaysAgo(2)]: 490,
-          [dateKeyDaysAgo(4)]: 620,
-          [dateKeyDaysAgo(5)]: 380,
-          [dateKeyDaysAgo(7)]: 415,
-          [dateKeyDaysAgo(9)]: 350,
-          [dateKeyDaysAgo(11)]: 520,
-          [dateKeyDaysAgo(13)]: 400,
-        },
-      },
-      {
-        id: 'reader-sora',
-        name: 'Sora Takahashi',
-        handle: 'sora_reads',
-        avatarColor: '#D99B66',
-        dailyGoalWords: 300,
-        logs: {
-          [dateKeyDaysAgo(1)]: 680,
-          [dateKeyDaysAgo(2)]: 710,
-          [dateKeyDaysAgo(3)]: 420,
-          [dateKeyDaysAgo(4)]: 310,
-          [dateKeyDaysAgo(6)]: 540,
-          [dateKeyDaysAgo(7)]: 490,
-          [dateKeyDaysAgo(8)]: 360,
-          [dateKeyDaysAgo(9)]: 305,
-          [dateKeyDaysAgo(12)]: 450,
-          [dateKeyDaysAgo(13)]: 510,
-        },
-      },
-    ],
-  },
-  {
-    id: 'wg-daily-letters',
-    name: 'Daily Epistolary & Journal Club',
-    description: 'Short, gentle 150-word check-ins every evening. No pressure, just showing up.',
-    inviteCode: 'OCT-INK',
-    dailyGoalWords: 150,
-    createdAt: now - 1000 * 60 * 60 * 140,
-    members: [
-      {
-        id: 'reader-ari',
-        name: 'Ari Mercer',
-        handle: 'ari_folio',
-        avatarColor: '#A78BFA',
-        dailyGoalWords: 150,
-        logs: {
-          [dateKeyDaysAgo(0)]: 230,
-          [dateKeyDaysAgo(1)]: 190,
-          [dateKeyDaysAgo(2)]: 210,
-          [dateKeyDaysAgo(3)]: 175,
-          [dateKeyDaysAgo(4)]: 260,
-          [dateKeyDaysAgo(6)]: 180,
-          [dateKeyDaysAgo(8)]: 205,
-        },
-      },
-      {
-        id: 'reader-kai',
-        name: 'Kai Sato',
-        handle: 'kai_notebooks',
-        avatarColor: '#E11D48',
-        dailyGoalWords: 150,
-        logs: {
-          [dateKeyDaysAgo(0)]: 185,
-          [dateKeyDaysAgo(2)]: 240,
-          [dateKeyDaysAgo(3)]: 310,
-          [dateKeyDaysAgo(5)]: 160,
-          [dateKeyDaysAgo(7)]: 220,
-          [dateKeyDaysAgo(9)]: 195,
-          [dateKeyDaysAgo(11)]: 250,
-        },
-      },
-    ],
-  },
-];
+export const SEED_TIMELINE_EVENTS: TimelineEvent[] = [];
 
-export const SEED_TIMELINE_EVENTS: TimelineEvent[] = [
-  {
-    id: 'tl-1962-signal',
-    docId: 'doc-lighthouse-novel',
-    sectionId: 'sec-lighthouse-ch2',
-    title: 'First Uncharted Broadcast Recorded',
-    summary: 'An unknown archivist logs the 02:14 marine-band signal and stamps a customs canister four winters before Beacon Point is built.',
-    storyDate: 'Oct 1962',
-    endDate: 'Oct 1962',
-    durationLabel: '14 minutes',
-    isSpanning: false,
-    ongoing: false,
-    locked: true,
-    chronologicalOrder: 1,
-    readerOrder: 3,
-    arcLabel: 'Hidden Backstory',
-    storyArcs: ['Hidden Backstory', 'The 1962 Signal'],
-    involvedCardIds: ['card-elias', 'card-beacon'],
-    observerCardIds: [],
-    locationName: 'Beacon Point Headland',
-    accentHex: '#60A5FA',
-    createdAt: now - 1000 * 60 * 60 * 40,
-  },
-  {
-    id: 'tl-1994-ledger',
-    docId: 'doc-lighthouse-novel',
-    sectionId: 'sec-lighthouse-ch1',
-    title: 'The Margin Warning Is Written',
-    summary: 'A former keeper inks the warning about the second chime inside the brass-bound tide ledger and disappears during autumn fog.',
-    storyDate: 'Autumn 1994',
-    endDate: 'Nov 1994',
-    durationLabel: '3 weeks',
-    isSpanning: true,
-    ongoing: false,
-    locked: false,
-    chronologicalOrder: 2,
-    readerOrder: 2,
-    arcLabel: 'Mystery Thread',
-    storyArcs: ['Mystery Thread', 'Hidden Backstory'],
-    involvedCardIds: ['card-beacon'],
-    observerCardIds: ['card-elias'],
-    locationName: 'Lantern Room',
-    accentHex: '#C85A32',
-    createdAt: now - 1000 * 60 * 60 * 35,
-  },
-  {
-    id: 'tl-present-ch1',
-    docId: 'doc-lighthouse-novel',
-    sectionId: 'sec-lighthouse-ch1',
-    title: 'Elias Finds the Low Tide Ledger',
-    summary: 'As mist swallows the lower stairs at 4pm, Elias discovers the half-erased shorthand and hears the channel buoy fall silent.',
-    storyDate: 'Day 1 · 16:00',
-    endDate: 'Day 1 · 18:30',
-    durationLabel: '2.5 hours',
-    isSpanning: false,
-    ongoing: false,
-    locked: false,
-    chronologicalOrder: 3,
-    readerOrder: 1,
-    arcLabel: 'Inciting Mystery',
-    storyArcs: ['Inciting Mystery', 'Elias Arc'],
-    involvedCardIds: ['card-elias', 'card-beacon'],
-    observerCardIds: [],
-    locationName: 'Beacon Point',
-    accentHex: '#E5A93B',
-    createdAt: now - 1000 * 60 * 60 * 30,
-  },
-  {
-    id: 'tl-present-ch2',
-    docId: 'doc-lighthouse-novel',
-    sectionId: 'sec-lighthouse-ch2',
-    title: 'Arrival of the 1962 Tape Canister',
-    summary: 'Clara steps off the delayed morning ferry carrying a punched telegraph tape bearing Elias’s grandfather’s impossible 1962 signature.',
-    storyDate: 'Day 2 · 08:20',
-    endDate: 'Day 3 · Dusk',
-    durationLabel: '2 days',
-    isSpanning: true,
-    ongoing: true,
-    locked: false,
-    chronologicalOrder: 4,
-    readerOrder: 4,
-    arcLabel: 'Rising Tension',
-    storyArcs: ['Rising Tension', 'The 1962 Signal'],
-    involvedCardIds: ['card-elias'],
-    observerCardIds: ['card-beacon'],
-    locationName: 'Harbor Breakwater',
-    accentHex: '#8FB996',
-    createdAt: now - 1000 * 60 * 60 * 20,
-  },
-];
-
-export const SEED_OUTLINE_COLUMNS: OutlineColumn[] = [
-  {
-    id: 'col-1',
-    title: '1. Elias arrives at Beacon Point',
-    coverImageUrl: DEFAULT_COVERS[1].url,
-    cards: [
-      {
-        id: 'oc-1',
-        kind: 'note',
-        heading: 'Elias begins his autumn watch at the lighthouse',
-        bullets: [
-          'Unpacks brass tide instruments and kettle',
-          'Meets ferry courier Clara at the lower quay',
-        ],
-        highlights: [{ phrase: 'Clara', tone: 'rose' }],
-        createdAt: now - 1000 * 60 * 60 * 24,
-      },
-      {
-        id: 'oc-2',
-        kind: 'note',
-        heading: 'Explores the lantern room archives',
-        bullets: [
-          'Surprised that the 1994 margin note is written in his grandfather’s hand',
-        ],
-        highlights: [{ phrase: '1994 margin note', tone: 'amber' }],
-        createdAt: now - 1000 * 60 * 60 * 22,
-      },
-      {
-        id: 'oc-3',
-        kind: 'draft',
-        heading: 'Chapter 1 · Low Tide Ledger (draft)',
-        linkedDocId: 'doc-lighthouse-novel',
-        linkedSectionId: 'sec-lighthouse-ch1',
-        wordCount: 184,
-        createdAt: now - 1000 * 60 * 60 * 20,
-      },
-    ],
-  },
-  {
-    id: 'col-2',
-    title: '2. The silent channel buoy',
-    coverImageUrl: DEFAULT_COVERS[3].url,
-    cards: [
-      {
-        id: 'oc-4',
-        kind: 'note',
-        heading: 'Elias meets Clara at the harbor post office',
-        bullets: [
-          'Spots the brass customs canister from 1962',
-          'Notices identical spiral chalk marks along the sea wall',
-        ],
-        highlights: [
-          { phrase: 'Clara', tone: 'rose' },
-          { phrase: 'brass customs canister from 1962', tone: 'amber' },
-        ],
-        comments: [
-          {
-            id: 'oc-cmt-1',
-            authorName: 'Sora (Beta Reader)',
-            avatarColor: '#8FB996',
-            body: 'Would love to see the harbor master react nervously when Elias asks about the chalk marks!',
-            dateLabel: '2 days ago',
-          },
-          {
-            id: 'oc-cmt-2',
-            authorName: 'You',
-            avatarColor: '#D4A359',
-            body: 'Great catch. I will weave that into the harbor post scene during revision.',
-            dateLabel: 'Yesterday',
-          },
-        ],
-        createdAt: now - 1000 * 60 * 60 * 18,
-      },
-      {
-        id: 'oc-5',
-        kind: 'todo',
-        heading: 'Scene beats to weave in',
-        todos: [
-          { id: 'td-1', text: 'Establish the 4pm fog bank rolling over the breakwater', done: true },
-          { id: 'td-2', text: 'Foreshadow the missing telegraph key in the lantern cupboard', done: false },
-        ],
-        createdAt: now - 1000 * 60 * 60 * 16,
-      },
-    ],
-  },
-  {
-    id: 'col-3',
-    title: '3. Why the signal stopped',
-    coverImageUrl: DEFAULT_COVERS[0].url,
-    cards: [
-      {
-        id: 'oc-6',
-        kind: 'note',
-        heading: 'Decodes the 02:14 marine-band tape overnight',
-        bullets: [
-          'Wonders why the Coast Guard log erased the 1962 frequency',
-          'Discovers the sealed sea-cave stairwell beneath the headland',
-        ],
-        highlights: [
-          { phrase: 'Coast Guard log erased the 1962 frequency', tone: 'amber' },
-        ],
-        createdAt: now - 1000 * 60 * 60 * 12,
-      },
-      {
-        id: 'oc-7',
-        kind: 'draft',
-        heading: 'Chapter 2 · The 1962 Canister (draft)',
-        linkedDocId: 'doc-lighthouse-novel',
-        linkedSectionId: 'sec-lighthouse-ch2',
-        wordCount: 152,
-        createdAt: now - 1000 * 60 * 60 * 10,
-      },
-    ],
-  },
-  {
-    id: 'col-4',
-    title: '4. The Second Chime',
-    coverImageUrl: DEFAULT_COVERS[2].url,
-    cards: [
-      {
-        id: 'oc-8',
-        kind: 'note',
-        heading: 'Climax at the headland sea-cave',
-        bullets: [
-          'Clara and Elias answer the second chime before high tide seals the passage',
-          'The missing keeper’s final ledger reveals why the lantern never went dark',
-        ],
-        highlights: [
-          { phrase: 'Clara', tone: 'rose' },
-          { phrase: 'answer the second chime', tone: 'amber' },
-        ],
-        createdAt: now - 1000 * 60 * 60 * 6,
-      },
-    ],
-  },
-];
-
-// Explicitly mark built-in showcase/demo items so real user content is never confused with demo samples
-SEED_DOCUMENTS.forEach((doc) => {
-  doc.isPublic = false;
-  doc.visibility = 'private';
-  doc.readingCircleEnabled = false;
-  doc.isDemoSample = true;
-});
-
-SEED_LIBRARY_DOCUMENTS.forEach((doc) => {
-  doc.isDemoSample = true;
-  doc.visibility = 'public-library';
-  doc.slug = doc.id.replace(/^lib-/, '');
-});
-
-if (SEED_LIBRARY_DOCUMENTS[0]) {
-  SEED_LIBRARY_DOCUMENTS[0].inspirations = [
-    {
-      id: 'insp-cedar-1',
-      kind: 'quote',
-      title: 'Ferry Timetable Fragment',
-      note: 'Written on the back of the 17:40 island crossing stub during November fog.',
-      createdAt: now - 1000 * 60 * 60 * 30,
-    },
-    {
-      id: 'insp-cedar-3',
-      kind: 'sound',
-      title: 'Harbor Bell & Kettle Steam',
-      note: 'Quiet acoustic rhythm that paced the line breaks.',
-      createdAt: now - 1000 * 60 * 60 * 26,
-    },
-  ];
-}
-
-if (SEED_LIBRARY_DOCUMENTS[1]) {
-  SEED_LIBRARY_DOCUMENTS[1].inspirations = [
-    {
-      id: 'insp-riso-2',
-      kind: 'note',
-      title: 'Pocket Booklet Fold Ratio',
-      note: 'Single A4 sheet folded into an 8-page saddle-stitched zine.',
-      createdAt: now - 1000 * 60 * 60 * 16,
-    },
-  ];
-}
-
-if (SEED_LIBRARY_DOCUMENTS[2]) {
-  SEED_LIBRARY_DOCUMENTS[2].inspirations = [
-    {
-      id: 'insp-glass-2',
-      kind: 'quote',
-      title: 'Craftsman Rule',
-      note: 'Glass remembers the impatience of the hand that turned it.',
-      createdAt: now - 1000 * 60 * 60 * 10,
-    },
-  ];
-}
-
-SEED_CURATED_BOOKSHELVES.forEach((shelf) => {
-  shelf.isDemoSample = true;
-});
-
-SEED_CRITIQUE_EXCHANGE.forEach((item) => {
-  item.isDemoSample = true;
-});
-
-SEED_COMMUNITIES.forEach((comm) => {
-  comm.isDemoSample = true;
-});
-
-SEED_POSTS.forEach((post) => {
-  post.isDemoSample = true;
-});
-
-SEED_WRITING_GROUPS.forEach((group) => {
-  group.isDemoSample = true;
-  group.ownerId = 'system';
-  group.memberIds = group.members.map((m) => m.id);
-});
-
-
-
+export const SEED_OUTLINE_COLUMNS: OutlineColumn[] = [];

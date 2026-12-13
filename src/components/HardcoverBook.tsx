@@ -22,11 +22,11 @@ interface HardcoverBookProps {
 function getFontClass(font?: BookCoverFont): string {
   switch (font) {
     case 'engraved':
-      return 'font-engraved uppercase tracking-[0.06em]';
+      return 'font-editorial uppercase tracking-[0.06em]';
     case 'typewriter':
-      return 'font-mono-nums uppercase tracking-[0.15em]';
+      return 'font-mono-nums uppercase tracking-[0.12em]';
     case 'sans-tracked':
-      return 'font-ui uppercase tracking-[0.22em] font-semibold';
+      return 'font-ui uppercase tracking-[0.16em] font-semibold';
     default:
       return 'font-editorial';
   }
@@ -35,11 +35,11 @@ function getFontClass(font?: BookCoverFont): string {
 function getPhotoFilterStyle(filter?: BookCoverPhotoFilter): string | undefined {
   switch (filter) {
     case 'noir':
-      return 'grayscale(100%) contrast(1.18)';
+      return 'grayscale(100%) contrast(1.16)';
     case 'sepia':
-      return 'sepia(68%) contrast(1.06)';
+      return 'sepia(60%) contrast(1.04)';
     case 'soft':
-      return 'saturate(0.74) brightness(1.06)';
+      return 'saturate(0.78) brightness(1.04)';
     default:
       return undefined;
   }
@@ -71,7 +71,7 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
   const bgHex = coverDesign?.bgHex || swatch.bgHex;
   const textHex = coverDesign?.textHex || swatch.textHex;
   const accentHex = coverDesign?.accentHex || swatch.accentHex;
-  const stripHex = coverDesign?.stripHex || swatch.stripHex;
+  const stripHex = coverDesign?.stripHex || '#FFFFFF';
   const stripTextHex = getReadableContrastHex(stripHex);
   const fontClass = getFontClass(coverDesign?.titleFont);
   const isCentered = coverDesign?.titleAlign === 'center';
@@ -80,61 +80,65 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
   const filterCss = getPhotoFilterStyle(coverDesign?.photoFilter);
   const splitPct = Math.max(26, Math.min(62, coverDesign?.tornSplitPercent ?? 44));
 
-  const renderClothTypography = () => (
+  // Style 1: Classic horizontal band jacket (Penguin-inspired flat bands, zero fake linen weave)
+  const renderClassicBandCover = () => (
+    <div
+      style={{ backgroundColor: bgHex }}
+      className="relative w-full h-full flex flex-col justify-between overflow-hidden"
+    >
+      <div className="h-[24%] w-full shrink-0" style={{ backgroundColor: bgHex }} />
+
+      <div
+        className="flex-1 w-full bg-[#FAF9F7] text-[#171717] flex flex-col justify-center items-center text-center px-4 pl-6 py-3 gap-2 border-y border-black/8"
+      >
+        {showTypography && coverDesign?.showTitleOverlay !== false && (
+          <h3
+            className={`${fontClass} ${
+              size === 'lg' ? 'text-[22px] leading-[1.16]' : 'text-[17px] leading-[1.2]'
+            } font-medium tracking-[-0.015em] text-[#171717] line-clamp-3`}
+          >
+            {title}
+          </h3>
+        )}
+        {showTypography && cleanAuthor && (
+          <p className="text-[10.5px] font-ui text-[#525252] truncate max-w-full">
+            {cleanAuthor}
+          </p>
+        )}
+      </div>
+
+      <div className="h-[24%] w-full shrink-0" style={{ backgroundColor: bgHex }} />
+    </div>
+  );
+
+  // Style 2: Full-bleed flat color field (bold typographic cover, zero borders or bars)
+  const renderFullBleedColorCover = () => (
     <div
       style={{ backgroundColor: bgHex, color: textHex }}
       className="relative w-full h-full flex flex-col justify-between overflow-hidden"
     >
-      {/* Subtle woven linen bookcloth texture */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.07]"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.28) 2px, rgba(0,0,0,0.28) 3px), repeating-linear-gradient(90deg, transparent, transparent 2px, rgba(255,255,255,0.22) 2px, rgba(255,255,255,0.22) 3px)',
-        }}
-      />
-
-      {/* Quiet hairline publisher frame */}
-      <div
-        aria-hidden="true"
-        style={{ borderColor: `${textHex}24` }}
-        className={`pointer-events-none absolute ${
-          size === 'xs' || size === 'sm' ? 'inset-1.5 left-2.5' : 'inset-3.5 left-5'
-        } rounded-[2px] border`}
-      />
-
       {showTypography ? (
         <div
           className={`relative z-10 h-full flex flex-col justify-between ${
             size === 'lg' ? 'p-7 pl-9' : 'p-5 pl-7'
           } ${alignClass}`}
         >
-          {/* Top Title Block */}
-          <div className={`w-full pt-1.5 flex flex-col gap-3 ${alignClass}`}>
-            <div
-              className="w-7 h-[1.5px] opacity-60"
-              style={{ backgroundColor: accentHex }}
-            />
-            {coverDesign?.showTitleOverlay !== false && (
-              <h3
-                style={{ color: textHex }}
-                className={`${fontClass} ${
-                  size === 'lg'
-                    ? 'text-[23px] leading-[1.18]'
-                    : 'text-[17px] leading-[1.22]'
-                } font-medium tracking-[-0.015em] line-clamp-4`}
-              >
-                {title}
-              </h3>
-            )}
-          </div>
-
-          {/* Quiet Author Colophon at Bottom */}
+          {coverDesign?.showTitleOverlay !== false && (
+            <h3
+              style={{ color: textHex }}
+              className={`${fontClass} ${
+                size === 'lg'
+                  ? 'text-[25px] leading-[1.12]'
+                  : 'text-[19px] leading-[1.16]'
+              } font-medium tracking-[-0.02em] line-clamp-4`}
+            >
+              {title}
+            </h3>
+          )}
           {cleanAuthor && (
             <p
               style={{ color: textHex }}
-              className={`w-full text-[10.5px] tracking-[0.08em] opacity-75 font-medium truncate ${
+              className={`w-full text-[11px] font-ui opacity-75 truncate ${
                 isCentered ? 'text-center' : 'text-left'
               }`}
             >
@@ -143,23 +147,73 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
           )}
         </div>
       ) : (
-        <div className="relative z-10 h-full flex items-end p-2 pl-3">
-          <div
-            className="w-4 h-[1.5px] opacity-65"
-            style={{ backgroundColor: accentHex }}
-          />
+        <div className="w-full h-full" />
+      )}
+    </div>
+  );
+
+  // Style 3: Minimalist archival paper title card (flat off-white with single clean rule)
+  const renderMinimalPrintCover = () => (
+    <div
+      style={{ backgroundColor: bgHex, color: textHex }}
+      className="relative w-full h-full flex flex-col justify-center overflow-hidden"
+    >
+      {showTypography ? (
+        <div
+          className={`relative z-10 h-full flex flex-col justify-between ${
+            size === 'lg' ? 'p-7 pl-9' : 'p-5 pl-7'
+          } items-center text-center`}
+        >
+          <div className="w-full pt-1 flex justify-center">
+            <span
+              className="block w-8 h-px opacity-30"
+              style={{ backgroundColor: textHex }}
+            />
+          </div>
+
+          <div className="space-y-2.5 px-1">
+            {coverDesign?.showTitleOverlay !== false && (
+              <h3
+                style={{ color: textHex }}
+                className={`${fontClass} ${
+                  size === 'lg' ? 'text-[22px] leading-[1.18]' : 'text-[17px] leading-[1.22]'
+                } font-medium tracking-[-0.015em] line-clamp-4`}
+              >
+                {title}
+              </h3>
+            )}
+            {cleanAuthor && (
+              <p
+                style={{ color: textHex }}
+                className="text-[11px] font-ui opacity-65 truncate max-w-full"
+              >
+                {cleanAuthor}
+              </p>
+            )}
+          </div>
+
+          <div className="w-full pb-1 flex justify-center">
+            <span
+              className="block w-8 h-px opacity-30"
+              style={{ backgroundColor: textHex }}
+            />
+          </div>
         </div>
+      ) : (
+        <div className="w-full h-full" />
       )}
     </div>
   );
 
   const renderCoverBody = () => {
-    // Default pure typographic clothbound jacket whenever no custom user photo/drawing is provided
-    if (!safeArt && (layout === 'classic-jacket' || layout === 'full-bleed' || layout === 'minimal-print')) {
-      return renderClothTypography();
+    // Pure typographic covers when no custom user photo/drawing is uploaded
+    if (!safeArt) {
+      if (layout === 'full-bleed') return renderFullBleedColorCover();
+      if (layout === 'minimal-print') return renderMinimalPrintCover();
+      if (layout === 'classic-jacket') return renderClassicBandCover();
     }
 
-    // 1. Minimalist Print Jacket (with custom uploaded image)
+    // Minimalist Print Jacket with custom uploaded image
     if (layout === 'minimal-print') {
       const artPlacement = coverDesign?.artPlacement || 'top';
       return (
@@ -174,7 +228,7 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
                 alt={title}
                 referrerPolicy="no-referrer"
                 style={{ filter: filterCss }}
-                className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
               />
             </div>
           )}
@@ -220,7 +274,7 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
           {showTypography && cleanAuthor && (
             <p
               style={{ color: textHex }}
-              className={`text-[10px] tracking-[0.1em] opacity-75 truncate ${
+              className={`text-[10.5px] opacity-75 truncate ${
                 isCentered ? 'text-center' : 'text-left'
               }`}
             >
@@ -231,7 +285,7 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
       );
     }
 
-    // 2. Torn Paper Collage Jacket (works cleanly both with cloth band or user photo)
+    // Torn Paper Collage Jacket (for custom covers)
     if (layout === 'torn-collage') {
       return (
         <div
@@ -263,7 +317,7 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
                 alt={title}
                 referrerPolicy="no-referrer"
                 style={{ filter: filterCss }}
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
               />
             )}
           </div>
@@ -275,7 +329,7 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
             <svg
               viewBox="0 0 300 90"
               preserveAspectRatio="none"
-              className="w-full h-full drop-shadow-[0_4px_8px_rgba(0,0,0,0.35)]"
+              className="w-full h-full"
             >
               <path
                 d="M0,18 L18,12 L34,19 L52,11 L70,16 L88,8 L108,15 L126,10 L146,4 L165,12 L184,6 L204,14 L224,9 L244,17 L265,11 L284,18 L300,13 L300,72 L282,78 L262,71 L242,76 L220,70 L200,77 L180,71 L158,79 L138,72 L116,78 L95,70 L74,77 L54,71 L32,76 L14,70 L0,75 Z"
@@ -285,7 +339,7 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
             {showTypography && cleanAuthor && (
               <span
                 style={{ color: stripTextHex }}
-                className="absolute px-5 text-[9px] tracking-[0.14em] uppercase font-medium truncate max-w-full"
+                className="absolute px-5 text-[9.5px] font-medium truncate max-w-full"
               >
                 {cleanAuthor}
               </span>
@@ -295,126 +349,58 @@ export const HardcoverBook: React.FC<HardcoverBookProps> = ({
       );
     }
 
-    // 3. Full-Bleed User Photo Cover
-    if (layout === 'full-bleed') {
-      return (
-        <div
-          style={{ backgroundColor: bgHex }}
-          className="relative w-full h-full overflow-hidden"
-        >
-          <img
-            src={safeArt}
-            alt={title}
-            referrerPolicy="no-referrer"
-            style={{ filter: filterCss }}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-
-          {showTypography && coverDesign?.showTitleOverlay !== false && (
-            <>
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/15" />
-              <div
-                className={`absolute inset-x-5 pl-2 bottom-4 flex flex-col gap-1 ${alignClass}`}
-                style={{ color: '#FAF5EC' }}
-              >
-                <h3 className={`${fontClass} text-[17px] leading-snug font-medium line-clamp-2 drop-shadow`}>
-                  {title}
-                </h3>
-                {cleanAuthor && (
-                  <p className="text-[10.5px] tracking-[0.08em] opacity-85 truncate">
-                    {cleanAuthor}
-                  </p>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      );
-    }
-
-    // 4. Classic Jacket with User-Uploaded Photo (zero mood/wordCount badges)
+    // Full-Bleed or Classic User-Uploaded Photo Cover
     return (
-      <>
+      <div
+        style={{ backgroundColor: bgHex }}
+        className="relative w-full h-full overflow-hidden"
+      >
         <img
           src={safeArt}
           alt={title}
           referrerPolicy="no-referrer"
           style={{ filter: filterCss }}
-          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-        />
-
-        <div
-          aria-hidden="true"
-          style={{ borderColor: `${accentHex}55` }}
-          className={`pointer-events-none absolute ${
-            size === 'xs' || size === 'sm' ? 'inset-1.5' : 'inset-3 left-5'
-          } rounded-[2px] border`}
+          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
         />
 
         {showTypography && coverDesign?.showTitleOverlay !== false && (
           <>
-            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/10" />
-            <div className={`absolute bottom-4 left-6 right-4 space-y-1.5 flex flex-col ${alignClass}`}>
-              <div className="w-6 h-px" style={{ backgroundColor: accentHex }} />
-              <h3
-                style={{ color: '#FAF5EC' }}
-                className={`${fontClass} text-[16px] leading-snug font-medium line-clamp-2 drop-shadow`}
-              >
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+            <div
+              className={`absolute inset-x-5 pl-2 bottom-4 flex flex-col gap-1 ${alignClass}`}
+              style={{ color: '#FFFFFF' }}
+            >
+              <h3 className={`${fontClass} text-[17px] leading-snug font-medium line-clamp-2`}>
                 {title}
               </h3>
               {cleanAuthor && (
-                <p className="text-[10.5px] tracking-[0.06em] text-[#ede6d8]/85 font-medium truncate">
+                <p className="text-[10.5px] opacity-85 truncate">
                   {cleanAuthor}
                 </p>
               )}
             </div>
           </>
         )}
-      </>
+      </div>
     );
   };
 
   return (
     <div className={`relative select-none ${className}`}>
-      {/* Stacked Cream Page Block visible behind the right & bottom board edge */}
-      <div
-        aria-hidden="true"
-        className="absolute top-[3px] bottom-[2px] right-[-4px] left-[6px] rounded-r-[3px] border border-black/18"
-        style={{
-          background:
-            'repeating-linear-gradient(90deg, #e7e1d4 0px, #d8d0c1 1px, #eee8dc 2px, #e2dbc9 3px)',
-          boxShadow: '2px 4px 10px rgba(35,25,20,0.18)',
-        }}
-      />
-
-      {/* Front Hardcover Board (True 2:3 Literary Book Proportion) */}
+      {/* Clean Flat 2:3 Hardcover Book */}
       <div
         style={{ backgroundColor: bgHex }}
-        className="relative aspect-[2/3] w-full rounded-l-[2px] rounded-r-[4px] overflow-hidden border border-black/15 shadow-[0_12px_24px_-8px_rgba(35,25,20,0.34),0_4px_10px_-3px_rgba(35,25,20,0.16)]"
+        className="relative aspect-[2/3] w-full rounded-[3px] overflow-hidden border border-black/14 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.18)]"
       >
         {renderCoverBody()}
 
-        {/* Hardcover Spine Wrap + Recessed Hinge Groove */}
+        {/* Subtle Spine Fold */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-[13px] z-30"
+          className="pointer-events-none absolute inset-y-0 left-0 w-[10px] z-30"
           style={{
             background:
-              'linear-gradient(90deg, rgba(255,255,255,0.22) 0%, rgba(0,0,0,0.14) 34%, rgba(255,255,255,0.12) 56%, rgba(0,0,0,0.32) 80%, transparent 100%)',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-[9px] w-px bg-black/28 z-30"
-        />
-
-        {/* Subtle Matte Cloth Specular Overlay */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-30"
-          style={{
-            background:
-              'linear-gradient(135deg, rgba(255,255,255,0.08) 0%, transparent 44%, rgba(0,0,0,0.12) 100%)',
+              'linear-gradient(90deg, rgba(0,0,0,0.12) 0%, rgba(255,255,255,0.08) 55%, rgba(0,0,0,0.14) 85%, transparent 100%)',
           }}
         />
       </div>

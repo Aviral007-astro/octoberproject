@@ -35,7 +35,6 @@ import {
 } from '../types';
 import { writingGroupDocId } from '../services/storageService';
 import { SafetyVerdict, screenFieldsForSafety } from '../utils/safetyModeration';
-import { SketchOpenNotebook } from './HandIllustrations';
 import { LegalModalTab, ReportTargetContext } from './LegalSafetyModal';
 import { SafetyNoticeBanner } from './SafetyNoticeBanner';
 
@@ -702,15 +701,14 @@ export const ForumView: React.FC<ForumViewProps> = ({
               {/* Posts List — clicking any post opens it full screen */}
               <div className="space-y-3">
                 {filteredPosts.length === 0 ? (
-                  <div className="py-12 text-center space-y-3 indie-surface border">
-                    <SketchOpenNotebook className="w-24 h-18 mx-auto text-[var(--text-muted)]" />
+                  <div className="py-12 text-center space-y-2 indie-surface border">
                     <p className="font-editorial text-lg text-[var(--text-primary)]">
-                      Quiet in this circle
+                      No posts yet
                     </p>
                     <p className="text-xs text-[var(--text-muted)]">
                       {feedScope === 'joined' && joinedCommunityIds.length === 0
-                        ? 'Join a community on the left to build your custom reading feed.'
-                        : 'Start a question, reading discussion, or prompt in this community.'}
+                        ? 'Join a group on the left to see its posts.'
+                        : 'Start a post or question.'}
                     </p>
                   </div>
                 ) : (

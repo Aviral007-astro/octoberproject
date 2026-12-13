@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Clock, LayoutGrid } from 'lucide-react';
+import { BookOpen, Clock, Columns, LayoutGrid } from 'lucide-react';
 import {
   CustomSticker,
   MoodboardConnection,
@@ -42,11 +42,10 @@ interface StoryBibleHubViewProps {
   onOpenManuscriptSection: (docId: string, sectionId?: string) => void;
 }
 
-type HubSection = 'wiki' | 'timeline' | 'outline';
+type HubSection = 'wiki' | 'moodboard' | 'outline' | 'timeline';
 
 export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
   initialSubTab = 'wiki',
-  extrasEnabled = false,
   documents,
   cards,
   moodboardItems,
@@ -74,7 +73,8 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
 }) => {
   const resolveSection = (tab: StoryBibleTab): HubSection => {
     if (tab === 'timeline') return 'timeline';
-    if (tab === 'outline' && extrasEnabled) return 'outline';
+    if (tab === 'moodboard') return 'moodboard';
+    if (tab === 'outline') return 'outline';
     return 'wiki';
   };
 
@@ -83,8 +83,7 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
 
   useEffect(() => {
     setSection(resolveSection(initialSubTab));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialSubTab, extrasEnabled]);
+  }, [initialSubTab]);
 
   useEffect(() => {
     if (pendingWikiCardId) {
@@ -93,12 +92,16 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
     }
   }, [pendingWikiCardId]);
 
-  const tabs: { id: HubSection; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[] = [
+  const tabs: {
+    id: HubSection;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    count?: number;
+  }[] = [
     { id: 'wiki', label: 'Story Wiki & Cards', icon: BookOpen, count: cards.length },
+    { id: 'moodboard', label: 'Moodboard', icon: LayoutGrid, count: moodboardItems.length },
+    { id: 'outline', label: 'Outline Board', icon: Columns },
     { id: 'timeline', label: 'Timeline', icon: Clock, count: timelineEvents.length },
-    ...(extrasEnabled
-      ? [{ id: 'outline' as const, label: 'Moodboard & Outline', icon: LayoutGrid, count: moodboardItems.length }]
-      : []),
   ];
 
   return (
@@ -128,7 +131,9 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
                 >
                   <Icon className="w-3.5 h-3.5" />
                   <span>{tab.label}</span>
-                  <span className="text-[11px] font-mono-nums opacity-65">{tab.count}</span>
+                  {typeof tab.count === 'number' && (
+                    <span className="text-[11px] font-mono-nums opacity-65">{tab.count}</span>
+                  )}
                 </button>
               );
             })}
@@ -164,8 +169,10 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
           />
         )}
 
-        {section === 'outline' && extrasEnabled && (
+        {(section === 'moodboard' || section === 'outline') && (
           <MoodboardView
+            initialBoardMode={section === 'moodboard' ? 'canvas' : 'outline'}
+            hideInternalModeToggle
             items={moodboardItems}
             connections={moodboardConnections}
             palette={palette}
