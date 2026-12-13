@@ -309,6 +309,19 @@ function OctoberApp() {
     })
   );
   const [activeTab, setActiveTab] = useState<AppTab>(() => initialLandingRef.current.initialTab);
+  const [hasVisitedCommons, setHasVisitedCommons] = useState<boolean>(
+    () => initialLandingRef.current.initialTab === 'island'
+  );
+  useEffect(() => {
+    if (
+      activeTab === 'commons' ||
+      activeTab === 'feed' ||
+      activeTab === 'forum' ||
+      activeTab === 'island'
+    ) {
+      setHasVisitedCommons(true);
+    }
+  }, [activeTab]);
   const [draftsByDoc, setDraftsByDoc] = useState<Record<string, DocumentDraft[]>>(() =>
     loadLocalDrafts()
   );
@@ -3130,10 +3143,80 @@ function OctoberApp() {
             className={`october-user-canvas flex-1 min-h-0 min-w-0 flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-11 md:pb-0 ${canvasPatternClass}`}
           >
             {scopedUserCss ? <style>{scopedUserCss}</style> : null}
-            <main className="flex-1 h-full min-w-0 flex overflow-hidden">
+            <main className="relative flex-1 h-full min-w-0 flex overflow-hidden">
+              {hasVisitedCommons && (
+                <div
+                  data-commons-persistent="true"
+                  aria-hidden={!isCommonsTab}
+                  className={
+                    isCommonsTab
+                      ? 'flex-1 h-full min-w-0 flex overflow-hidden'
+                      : 'pointer-events-none invisible absolute inset-0 h-full w-full overflow-hidden -z-10'
+                  }
+                >
+                  <CommonsHubView
+                    isVisible={isCommonsTab}
+                    initialSubTab={
+                      (activeTab === 'island'
+                        ? 'island'
+                        : activeTab === 'forum'
+                        ? 'circle'
+                        : 'library') as CommonsSubTab
+                    }
+                    theme={normalizeAppTheme(profile.theme, 'autumn-folio')}
+                    onSyncThemeFromIsland={handleChangeTheme}
+                    profile={profile}
+                    writingProgress={writingProgress}
+                    myDocuments={myNotebookDocs}
+                    displayedDocuments={displayedDocuments}
+                    publishedSkins={publishedSkins}
+                    curatedBookshelves={displayedBookshelves}
+                    communities={displayedCommunities}
+                    joinedCommunityIds={joinedCommunityIds}
+                    posts={displayedPosts}
+                    writingGroups={displayedWritingGroups}
+                    critiqueQueue={displayedCritiqueQueue}
+                    currentUserId={currentUserId}
+                    currentUserName={currentUserName}
+                    previewingSkinId={previewingSkin?.id || null}
+                    pendingCircleSlug={pendingCircleSlug}
+                    onOpenFlipbook={(id) => setFlipbookDocId(id)}
+                    onStartSprint={(session) => setActiveSprintSession(session)}
+                    sharedSprint={sharedSprint}
+                    onSprintStateChange={(nextSprint) => setSharedSprint(nextSprint)}
+                    sprintCommand={sprintCommand}
+                    onCreateBookshelf={handleCreateBookshelf}
+                    onToggleBookInShelf={handleToggleBookInShelf}
+                    onTrySkinLive={handleTrySkinLive}
+                    onRemixSkin={handleRemixSkin}
+                    onLikeSkin={handleLikeSkin}
+                    onDeleteSkin={handleDeleteSkin}
+                    onOpenPublishSkinModal={() => setShowPublishSkinModal(true)}
+                    onOpenIndieStudio={() => setShowIndieStudio(true)}
+                    onSignAuthorGuestbook={handleSignAuthorGuestbook}
+                    onOpenCornerUrl={handleOpenCornerUrl}
+                    onCreatePost={handleCreatePost}
+                    onCreateCommunity={handleCreateCommunity}
+                    onToggleJoinCommunity={handleToggleJoinCommunity}
+                    onUpdateWritingGroups={handleUpdateWritingGroups}
+                    onSyncWritingGroup={handleSyncWritingGroup}
+                    onJoinGroupByCode={handleJoinGroupByCode}
+                    onUpvotePost={handleUpvotePost}
+                    onAddReply={handleAddForumReply}
+                    onSubmitCritiqueFeedback={handleSubmitCritiqueFeedback}
+                    onHighlightCritiqueLine={handleHighlightCritiqueLine}
+                    onSaveInspirationLine={handleSaveInspirationLine}
+                    onPostToCritiqueExchange={handlePostToCritiqueExchange}
+                    onOpenLegal={openLegalModal}
+                    onReportContent={openReportModal}
+                  />
+                </div>
+              )}
+
+              {!isCommonsTab && (
               <AnimatePresence mode="wait">
                 <motion.div
-                  key={isCommonsTab ? 'commons-hub' : activeTab}
+                  key={activeTab}
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
@@ -3171,64 +3254,6 @@ function OctoberApp() {
                       onDeleteDocument={handleDeleteDocument}
                       onBookLinkShared={() => void trackProductEvent('book_link_shared', authUid)}
                       isSharedView
-                    />
-                  )}
-
-                  {isCommonsTab && (
-                    <CommonsHubView
-                      initialSubTab={
-                        (activeTab === 'island'
-                          ? 'island'
-                          : activeTab === 'forum'
-                          ? 'circle'
-                          : 'library') as CommonsSubTab
-                      }
-                      theme={normalizeAppTheme(profile.theme, 'autumn-folio')}
-                      onSyncThemeFromIsland={handleChangeTheme}
-                      profile={profile}
-                      writingProgress={writingProgress}
-                      myDocuments={myNotebookDocs}
-                      displayedDocuments={displayedDocuments}
-                      publishedSkins={publishedSkins}
-                      curatedBookshelves={displayedBookshelves}
-                      communities={displayedCommunities}
-                      joinedCommunityIds={joinedCommunityIds}
-                      posts={displayedPosts}
-                      writingGroups={displayedWritingGroups}
-                      critiqueQueue={displayedCritiqueQueue}
-                      currentUserId={currentUserId}
-                      currentUserName={currentUserName}
-                      previewingSkinId={previewingSkin?.id || null}
-                      pendingCircleSlug={pendingCircleSlug}
-                      onOpenFlipbook={(id) => setFlipbookDocId(id)}
-                      onStartSprint={(session) => setActiveSprintSession(session)}
-                      sharedSprint={sharedSprint}
-                      onSprintStateChange={(nextSprint) => setSharedSprint(nextSprint)}
-                      sprintCommand={sprintCommand}
-                      onCreateBookshelf={handleCreateBookshelf}
-                      onToggleBookInShelf={handleToggleBookInShelf}
-                      onTrySkinLive={handleTrySkinLive}
-                      onRemixSkin={handleRemixSkin}
-                      onLikeSkin={handleLikeSkin}
-                      onDeleteSkin={handleDeleteSkin}
-                      onOpenPublishSkinModal={() => setShowPublishSkinModal(true)}
-                      onOpenIndieStudio={() => setShowIndieStudio(true)}
-                      onSignAuthorGuestbook={handleSignAuthorGuestbook}
-                      onOpenCornerUrl={handleOpenCornerUrl}
-                      onCreatePost={handleCreatePost}
-                      onCreateCommunity={handleCreateCommunity}
-                      onToggleJoinCommunity={handleToggleJoinCommunity}
-                      onUpdateWritingGroups={handleUpdateWritingGroups}
-                      onSyncWritingGroup={handleSyncWritingGroup}
-                      onJoinGroupByCode={handleJoinGroupByCode}
-                      onUpvotePost={handleUpvotePost}
-                      onAddReply={handleAddForumReply}
-                      onSubmitCritiqueFeedback={handleSubmitCritiqueFeedback}
-                      onHighlightCritiqueLine={handleHighlightCritiqueLine}
-                      onSaveInspirationLine={handleSaveInspirationLine}
-                      onPostToCritiqueExchange={handlePostToCritiqueExchange}
-                      onOpenLegal={openLegalModal}
-                      onReportContent={openReportModal}
                     />
                   )}
 
@@ -3310,6 +3335,7 @@ function OctoberApp() {
                   )}
                 </motion.div>
               </AnimatePresence>
+              )}
             </main>
           </div>
         </>

@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   Check,
   Compass,
@@ -7,6 +8,7 @@ import {
   HeartHandshake,
   Home,
   Link2,
+  RotateCw,
   TreePine,
   Users,
 } from 'lucide-react';
@@ -26,6 +28,7 @@ import {
   IslandSharedSprintState,
   IslandSprintLocation,
   IslandWritingProgress,
+  buildPingMessage,
   buildPlaceStoryCottageMessage,
   buildSetPausedMessage,
   buildSprintActionMessage,
@@ -45,11 +48,13 @@ import { CoWritingSprintSession } from './CoWritingSprintModal';
 import { ForumView } from './ForumView';
 import { LegalModalTab, ReportTargetContext } from './LegalSafetyModal';
 import { PublicFeedView } from './PublicFeedView';
+import { RiveCompanion } from './RiveCompanion';
 
 export type CommonsSubTab = 'library' | 'circle' | 'island';
 
 interface CommonsHubViewProps {
   initialSubTab?: CommonsSubTab;
+  isVisible?: boolean;
   theme: AppTheme;
   onSyncThemeFromIsland: (theme: AppTheme) => void;
   profile: UserProfile;
@@ -111,6 +116,7 @@ interface CommonsHubViewProps {
 
 export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
   initialSubTab = 'library',
+  isVisible = true,
   theme,
   onSyncThemeFromIsland,
   profile,
@@ -163,6 +169,10 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
   const [islandOnlineCount, setIslandOnlineCount] = useState(1);
   const [islandNotice, setIslandNotice] = useState<string | null>(null);
   const [copiedSprintInvite, setCopiedSprintInvite] = useState(false);
+  const [islandStatus, setIslandStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [islandErrorMsg, setIslandErrorMsg] = useState<string | null>(null);
+  const [islandReloadNonce, setIslandReloadNonce] = useState(0);
+  const [autoRetryCount, setAutoRetryCount] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const islandReadyRef = useRef<boolean>(false);
   const pendingSprintCommandRef = useRef<{
@@ -171,6 +181,8 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
     location?: IslandSprintLocation;
     durationMinutes?: number;
   } | null>(null);
+
+  const isIslandActive = isVisible && subTab === 'island';
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -184,6 +196,14 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
       setHasMountedIsland(true);
     }
   }, [subTab]);
+
+  const handleReloadIsland = useCallback(() => {
+    islandReadyRef.current = false;
+    setIslandStatus('loading');
+    setIslandErrorMsg(null);
+    setAutoRetryCount(0);
+    setIslandReloadNonce((n) => n + 1);
+  }, []);
 
   const myPublishedBooks: IslandPublishedBookSummary[] = useMemo(
     () => myDocuments.filter((d) => d.isPublic).map(summarizeBookForIsland),
@@ -225,17 +245,35 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
     featuredCommunityBooks,
   ]);
 
-  // Push live state & pause/resume render loop whenever switching sub-tabs or changing theme/profile
+  // Push live state & pause/resume render loop whenever switching tabs/sub-tabs or changing theme/profile
   useEffect(() => {
     if (!hasMountedIsland) return;
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
-    const isIslandVisible = subTab === 'island';
-    win.postMessage(buildSetPausedMessage(!isIslandVisible), window.location.origin);
-    if (isIslandVisible) {
+    win.postMessage(buildSetPausedMessage(!isIslandActive), window.location.origin);
+    if (isIslandActive) {
       postSyncToIsland();
+      if (!islandReadyRef.current) {
+        win.postMessage(buildPingMessage(), window.location.origin);
+      }
     }
-  }, [hasMountedIsland, subTab, postSyncToIsland]);
+  }, [hasMountedIsland, isIslandActive, postSyncToIsland]);
+
+  // Watchdog: if the 3D Island hasn't reported ready within 10s, retry once cleanly before offering manual reload
+  useEffect(() => {
+    if (!hasMountedIsland || !isIslandActive || islandStatus !== 'loading') return;
+    const timer = window.setTimeout(() => {
+      if (islandReadyRef.current) return;
+      if (autoRetryCount < 1) {
+        setAutoRetryCount((c) => c + 1);
+        setIslandReloadNonce((n) => n + 1);
+      } else {
+        setIslandStatus('error');
+        setIslandErrorMsg('October Island is taking longer than expected to wake up.');
+      }
+    }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [hasMountedIsland, isIslandActive, islandStatus, autoRetryCount, islandReloadNonce]);
 
   // Forward parent sprint join/leave commands into the mounted Island iframe (queuing until island-ready)
   useEffect(() => {
@@ -266,10 +304,12 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
 
       if (parsed.type === 'october:island-ready') {
         islandReadyRef.current = true;
+        setIslandStatus('ready');
+        setIslandErrorMsg(null);
         setIslandOnlineCount(parsed.payload.onlineCount);
         postSyncToIsland();
         const win = iframeRef.current?.contentWindow;
-        if (win && subTab !== 'island') {
+        if (win && !isIslandActive) {
           win.postMessage(buildSetPausedMessage(true), window.location.origin);
         }
         if (win && pendingSprintCommandRef.current) {
@@ -286,6 +326,13 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
             window.location.origin
           );
         }
+        return;
+      }
+
+      if (parsed.type === 'october:island-error') {
+        islandReadyRef.current = false;
+        setIslandStatus('error');
+        setIslandErrorMsg(parsed.payload.message);
         return;
       }
 
@@ -331,12 +378,15 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
     return () => window.removeEventListener('message', handleMessage);
   }, [
     theme,
-    subTab,
+    isIslandActive,
     onSyncThemeFromIsland,
     onOpenFlipbook,
     onStartSprint,
     onSprintStateChange,
     postSyncToIsland,
+    profile.displayName,
+    profile.avatarColor,
+    currentUserName,
   ]);
 
   const handlePlaceStoryCottage = () => {
@@ -390,8 +440,14 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
 
   return (
     <div className="flex-1 h-full min-w-0 flex flex-col overflow-hidden">
-      {/* Minimal Editorial Commons Strip */}
-      <header className="shrink-0 px-5 md:px-8 h-11 border-b border-[var(--border-hairline)]/65 bg-[var(--bg-canvas)]/90 backdrop-blur-sm flex items-center justify-between gap-3 overflow-x-auto">
+      {/* Minimal Editorial Commons Strip — crisp opaque background over WebGL Island */}
+      <header
+        className={`shrink-0 px-5 md:px-8 h-11 border-b border-[var(--border-hairline)]/65 flex items-center justify-between gap-3 overflow-x-auto ${
+          subTab === 'island'
+            ? 'bg-[var(--bg-canvas)]'
+            : 'bg-[var(--bg-canvas)]/90 backdrop-blur-sm'
+        }`}
+      >
         <nav
           aria-label="Commons sections"
           role="tablist"
@@ -539,6 +595,15 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
                   : 'Sit & Write (25m)'}
               </span>
             </button>
+            <button
+              type="button"
+              onClick={handleReloadIsland}
+              title="Reload October Island"
+              aria-label="Reload October Island"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-[5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
+            >
+              <RotateCw className={`w-3.5 h-3.5 ${islandStatus === 'loading' ? 'animate-spin' : ''}`} />
+            </button>
           </div>
         )}
       </header>
@@ -614,30 +679,92 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
         {hasMountedIsland && (
           <div
             data-island-container="true"
-            data-island-active={subTab === 'island' ? 'true' : 'false'}
-            aria-hidden={subTab !== 'island'}
+            data-island-active={isIslandActive ? 'true' : 'false'}
+            data-island-status={islandStatus}
+            aria-hidden={!isIslandActive}
             className={
               subTab === 'island'
-                ? 'flex-1 relative h-full min-h-0 w-full flex'
+                ? 'flex-1 relative h-full min-h-0 w-full flex bg-[var(--bg-canvas)]'
                 : 'pointer-events-none invisible absolute inset-0 h-full w-full overflow-hidden -z-10'
             }
           >
             <iframe
+              key={islandReloadNonce}
               ref={iframeRef}
               onLoad={() => {
+                const win = iframeRef.current?.contentWindow;
+                if (!win) return;
                 postSyncToIsland();
-                if (subTab !== 'island') {
-                  iframeRef.current?.contentWindow?.postMessage(
-                    buildSetPausedMessage(true),
-                    window.location.origin
-                  );
+                win.postMessage(buildPingMessage(), window.location.origin);
+                window.setTimeout(() => {
+                  if (!islandReadyRef.current) {
+                    iframeRef.current?.contentWindow?.postMessage(
+                      buildPingMessage(),
+                      window.location.origin
+                    );
+                  }
+                }, 450);
+                if (!isIslandActive) {
+                  win.postMessage(buildSetPausedMessage(true), window.location.origin);
                 }
               }}
+              onError={() => {
+                islandReadyRef.current = false;
+                setIslandStatus('error');
+                setIslandErrorMsg('Could not reach October Island. Click reload to try again.');
+              }}
               className="block h-full min-h-0 w-full flex-1 border-0"
-              src="/october-island/"
+              src={
+                islandReloadNonce > 0
+                  ? `/october-island/?r=${islandReloadNonce}`
+                  : '/october-island/'
+              }
               title="October Island"
               allow="fullscreen"
             />
+
+            {subTab === 'island' && islandStatus === 'loading' && (
+              <div
+                data-island-loading-overlay="true"
+                className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[var(--bg-canvas)] px-6"
+              >
+                <RiveCompanion
+                  variant="island-loader"
+                  label={autoRetryCount > 0 ? 'Reconnecting to October Island…' : 'Waking October Island…'}
+                  sublabel="Lighting the lanterns and gathering the autumn meadow."
+                />
+              </div>
+            )}
+
+            {subTab === 'island' && islandStatus === 'error' && (
+              <div
+                role="alert"
+                data-island-error-overlay="true"
+                className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[var(--bg-canvas)] px-6"
+              >
+                <div className="max-w-sm w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-center space-y-4">
+                  <div className="mx-auto w-10 h-10 rounded-full bg-[var(--accent-primary)]/12 flex items-center justify-center text-[var(--accent-primary)]">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h2 className="font-editorial text-xl text-[var(--text-primary)]">
+                      Island paused to catch its breath
+                    </h2>
+                    <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                      {islandErrorMsg || 'Your browser had trouble loading the 3D scene.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleReloadIsland}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-92 transition-opacity"
+                  >
+                    <RotateCw className="w-3.5 h-3.5" />
+                    <span>Reload Island</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

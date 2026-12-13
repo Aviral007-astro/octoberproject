@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { StoryCard, WritingDocument } from '../types';
 import {
   ISLAND_BRIDGE_CHANNEL,
+  buildPingMessage,
   buildPlaceStoryCottageMessage,
   buildSetPausedMessage,
   buildSprintActionMessage,
@@ -115,6 +116,19 @@ describe('islandBridge postMessage validation & builders', () => {
       type: 'october:open-book',
       payload: { bookId: 'doc-42', title: 'Lanterns of October' },
     });
+
+    const islandError = parseIslandToParentMessage({
+      channel: ISLAND_BRIDGE_CHANNEL,
+      source: 'october-island',
+      type: 'october:island-error',
+      payload: { message: 'WebGL context lost' },
+    });
+    assert.deepEqual(islandError, {
+      channel: ISLAND_BRIDGE_CHANNEL,
+      source: 'october-island',
+      type: 'october:island-error',
+      payload: { message: 'WebGL context lost' },
+    });
   });
 
   it('builds parent-to-island envelopes cleanly including pause & sprint actions', () => {
@@ -163,6 +177,14 @@ describe('islandBridge postMessage validation & builders', () => {
     if (resumeMsg.type === 'october:set-paused') {
       assert.equal(resumeMsg.payload.paused, false);
     }
+
+    const pingMsg = buildPingMessage();
+    assert.deepEqual(pingMsg, {
+      channel: ISLAND_BRIDGE_CHANNEL,
+      source: 'october-studio',
+      type: 'october:ping',
+      payload: {},
+    });
 
     const joinSprintMsg = buildSprintActionMessage({
       action: 'join',

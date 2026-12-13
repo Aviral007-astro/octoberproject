@@ -73,6 +73,37 @@ let latestOnlineCount = 1;
 let syncedFeaturedBooks = [];
 let syncedPublishedBooks = [];
 let writerLanternWasLit = false;
+let islandReadyNotified = false;
+let islandBootErrorMessage = null;
+
+function renderIslandBootFallback(message) {
+  if (document.getElementById("island-boot-fallback")) return;
+  const overlay = document.createElement("div");
+  overlay.id = "island-boot-fallback";
+  overlay.setAttribute("role", "alert");
+  overlay.style.cssText =
+    "position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;padding:24px;background:#F7F1E6;color:#231914;font-family:'Plus Jakarta Sans',system-ui,sans-serif;";
+  const card = document.createElement("div");
+  card.style.cssText =
+    "max-width:380px;width:100%;background:#FFFDF9;border:1px solid rgba(35,25,20,0.14);border-radius:8px;padding:24px;text-align:center;";
+  const heading = document.createElement("h2");
+  heading.textContent = "October Island paused";
+  heading.style.cssText =
+    "margin:0 0 8px;font-family:'Fraunces',Georgia,serif;font-size:20px;font-weight:600;";
+  const body = document.createElement("p");
+  body.textContent =
+    message || "Your browser had trouble starting the 3D scene. Reload to try again.";
+  body.style.cssText = "margin:0 0 18px;font-size:13px;line-height:1.55;color:#6A574B;";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = "Reload Island";
+  btn.style.cssText =
+    "padding:9px 16px;border:0;border-radius:6px;background:#C25224;color:#FFFDF9;font-size:13px;font-weight:600;cursor:pointer;";
+  btn.addEventListener("click", () => window.location.reload());
+  card.append(heading, body, btn);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+}
 
 function postToParent(type, payload = {}) {
   try {
@@ -361,9 +392,25 @@ async function reportTrafficIncidentToObserver(incident) {
   }
 }
 
+try {
 engine = createMeadowWorldEngine(
   worldCanvas,
   {
+    onFirstFrame() {
+      if (!islandReadyNotified) {
+        islandReadyNotified = true;
+        postToParent("october:island-ready", {
+          atmosphere: currentAtmosphere,
+          onlineCount: latestOnlineCount,
+        });
+      }
+    },
+    onContextLost() {
+      showToast("3D view paused while graphics reset…", 3200);
+    },
+    onContextRestored() {
+      showToast("October Island restored!", 2400);
+    },
     onHoverCreation(creation, clientX, clientY, reading) {
       if (
         !creation ||
@@ -574,8 +621,17 @@ engine = createMeadowWorldEngine(
   },
   { ogMode: isOgCapture },
 );
+} catch (bootErr) {
+  console.error("Failed to initialize October Island 3D engine:", bootErr);
+  islandBootErrorMessage =
+    bootErr instanceof Error && bootErr.message
+      ? bootErr.message
+      : "Could not start WebGL for October Island.";
+  renderIslandBootFallback(islandBootErrorMessage);
+  postToParent("october:island-error", { message: islandBootErrorMessage });
+}
 
-window.__geminIslandCam = () => engine.getCameraState();
+window.__geminIslandCam = () => engine?.getCameraState?.() || null;
 window.__geminIslandEngine = engine;
 
 interactPromptBtn?.addEventListener("click", (e) => {
@@ -1354,6 +1410,7 @@ if (!isOgCapture) {
 window.__geminIslandMp = mpClient;
 
 function applyInitialSeedSnapshot() {
+  if (!engine) return;
   const seed = window.__OCTOBER_ISLAND_SEED__;
   if (!seed || typeof seed !== "object" || !Array.isArray(seed.creations)) return;
   if (!worldData) {
@@ -1365,6 +1422,7 @@ function applyInitialSeedSnapshot() {
 applyInitialSeedSnapshot();
 
 async function initWorld(attempt = 0) {
+  if (!engine) return;
   let loaded = false;
   try {
     const res = await fetch(`${ISLAND_BASE}/api/world`, {
@@ -1375,7 +1433,7 @@ async function initWorld(attempt = 0) {
       worldData = await res.json();
       if (worldData?.visitorToken) storeVisitorToken(worldData.visitorToken);
       myCreationId = worldData.myCreationId || myCreationId || null;
-      engine.applyWorldSnapshot(worldData);
+      engine?.applyWorldSnapshot?.(worldData);
       loaded = true;
       if (!isOgCapture) {
         if (myCreationId) {
@@ -1480,6 +1538,19 @@ window.addEventListener("message", (event) => {
     return;
   }
 
+  if (msg.type === "october:ping") {
+    if (islandBootErrorMessage) {
+      postToParent("october:island-error", { message: islandBootErrorMessage });
+    } else if (engine) {
+      islandReadyNotified = true;
+      postToParent("october:island-ready", {
+        atmosphere: currentAtmosphere,
+        onlineCount: latestOnlineCount,
+      });
+    }
+    return;
+  }
+
   if (msg.type === "october:set-paused") {
     const paused = Boolean(msg.payload?.paused);
     engine?.setPaused?.(paused);
@@ -1520,9 +1591,16 @@ window.addEventListener("message", (event) => {
   }
 });
 
-initWorld();
-postToParent("october:island-ready", {
-  atmosphere: currentAtmosphere,
-  onlineCount: latestOnlineCount,
-});
+if (engine) {
+  initWorld();
+  window.setTimeout(() => {
+    if (!islandReadyNotified) {
+      islandReadyNotified = true;
+      postToParent("october:island-ready", {
+        atmosphere: currentAtmosphere,
+        onlineCount: latestOnlineCount,
+      });
+    }
+  }, 1200);
+}
 

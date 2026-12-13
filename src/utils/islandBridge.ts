@@ -89,6 +89,12 @@ export type ParentToIslandMessage =
   | {
       channel: typeof ISLAND_BRIDGE_CHANNEL;
       source: 'october-studio';
+      type: 'october:ping';
+      payload: Record<string, never>;
+    }
+  | {
+      channel: typeof ISLAND_BRIDGE_CHANNEL;
+      source: 'october-studio';
       type: 'october:sprint-action';
       payload: {
         action: 'join' | 'leave';
@@ -105,6 +111,12 @@ export type IslandToParentMessage =
       source: 'october-island';
       type: 'october:island-ready';
       payload: { atmosphere: IslandAtmosphere; onlineCount: number };
+    }
+  | {
+      channel: typeof ISLAND_BRIDGE_CHANNEL;
+      source: 'october-island';
+      type: 'october:island-error';
+      payload: { message: string };
     }
   | {
       channel: typeof ISLAND_BRIDGE_CHANNEL;
@@ -212,6 +224,19 @@ export function parseIslandToParentMessage(raw: unknown): IslandToParentMessage 
       source: 'october-island',
       type,
       payload: { atmosphere, onlineCount },
+    };
+  }
+
+  if (type === 'october:island-error') {
+    const message =
+      typeof payload.message === 'string' && payload.message.trim().length > 0
+        ? payload.message.trim().slice(0, 240)
+        : 'October Island encountered a graphics error.';
+    return {
+      channel: ISLAND_BRIDGE_CHANNEL,
+      source: 'october-island',
+      type,
+      payload: { message },
     };
   }
 
@@ -404,6 +429,15 @@ export function buildSetPausedMessage(paused: boolean): ParentToIslandMessage {
     source: 'october-studio',
     type: 'october:set-paused',
     payload: { paused: Boolean(paused) },
+  };
+}
+
+export function buildPingMessage(): ParentToIslandMessage {
+  return {
+    channel: ISLAND_BRIDGE_CHANNEL,
+    source: 'october-studio',
+    type: 'october:ping',
+    payload: {},
   };
 }
 

@@ -3265,31 +3265,52 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const duskSkyTex = makeMeadowSkyTexture("dusk");
   scene.background = daySkyTex;
 
-  const w0 = Math.max(320, window.innerWidth);
-  const h0 = Math.max(240, window.innerHeight);
+  const rect0 = canvas.getBoundingClientRect?.();
+  const w0 = Math.max(320, Math.round(rect0?.width || canvas.clientWidth || window.innerWidth || 1280));
+  const h0 = Math.max(240, Math.round(rect0?.height || canvas.clientHeight || window.innerHeight || 720));
 
-  const probeCanvas = document.createElement("canvas");
-  const probeGl =
-    probeCanvas.getContext("webgl2", { powerPreference: "high-performance" }) ||
-    probeCanvas.getContext("webgl", { powerPreference: "high-performance" });
-  const probeDbg = probeGl?.getExtension?.("WEBGL_debug_renderer_info") || null;
-  const probeGpuName = probeGl
-    ? String(
-        probeGl.getParameter(
-          probeDbg ? probeDbg.UNMASKED_RENDERER_WEBGL : probeGl.RENDERER,
-        ) || "",
-      )
-    : "";
-  probeGl?.getExtension?.("WEBGL_lose_context")?.loseContext?.();
+  let probeGpuName = "";
+  try {
+    const probeCanvas = document.createElement("canvas");
+    const probeGl =
+      probeCanvas.getContext("webgl2", { powerPreference: "high-performance", failIfMajorPerformanceCaveat: false }) ||
+      probeCanvas.getContext("webgl", { powerPreference: "high-performance", failIfMajorPerformanceCaveat: false });
+    const probeDbg = probeGl?.getExtension?.("WEBGL_debug_renderer_info") || null;
+    probeGpuName = probeGl
+      ? String(
+          probeGl.getParameter(
+            probeDbg ? probeDbg.UNMASKED_RENDERER_WEBGL : probeGl.RENDERER,
+          ) || "",
+        )
+      : "";
+    probeGl?.getExtension?.("WEBGL_lose_context")?.loseContext?.();
+  } catch {
+    probeGpuName = "";
+  }
   const isSoftwareProbe = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(probeGpuName);
 
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: !isSoftwareProbe,
-    powerPreference: "high-performance",
-    preserveDrawingBuffer: ogMode,
-  });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !isSoftwareProbe,
+      powerPreference: isSoftwareProbe ? "default" : "high-performance",
+      preserveDrawingBuffer: ogMode,
+      failIfMajorPerformanceCaveat: false,
+    });
+  } catch {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      powerPreference: "default",
+      preserveDrawingBuffer: ogMode,
+      failIfMajorPerformanceCaveat: false,
+    });
+  }
   const gl = renderer.getContext();
+  if (!gl) {
+    throw new Error("WebGL context could not be initialized for October Island.");
+  }
   const dbg = gl.getExtension("WEBGL_debug_renderer_info");
   const gpuName = String(
     gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || probeGpuName || "",
@@ -3310,7 +3331,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   let activeMaxDpr = isSoftwareGpu ? 1 : isLowTierGpu ? 1.5 : w0 > 2560 && !ogMode ? 1.65 : 2;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeMaxDpr));
   renderer.setSize(w0, h0, false);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !isSoftwareGpu;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
@@ -3328,33 +3349,50 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const fpCamera = new THREE.PerspectiveCamera(aspect0 < 0.8 ? 72 : 62, aspect0, 0.14, 820);
   fpCamera.rotation.order = "YXZ";
 
-  const composer = isSoftwareGpu || isLowTierGpu ? null : new EffectComposer(renderer);
-  let usePostProcessing = Boolean(composer);
+  let composer = null;
+  let usePostProcessing = false;
   let renderPass = null;
   let gtaoPass = null;
   let bloomPass = null;
   let smaaPass = null;
-  if (composer) {
-    renderPass = new RenderPass(scene, camera);
-    composer.addPass(renderPass);
-    gtaoPass = new GTAOPass(scene, camera, w0, h0);
-    gtaoPass.output = GTAOPass.OUTPUT.Default;
-    gtaoPass.blendIntensity = 0.44;
-    gtaoPass.updateGtaoMaterial({
-      radius: 0.22,
-      distanceExponent: 1.4,
-      thickness: 0.65,
-      scale: 1.0,
-      samples: 9,
-      distanceFallOff: 1.0,
-      screenSpaceRadius: true,
-    });
-    composer.addPass(gtaoPass);
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(w0, h0), 0.12, 0.25, 1.15);
-    composer.addPass(bloomPass);
-    composer.addPass(new OutputPass());
-    smaaPass = new SMAAPass(w0, h0);
-    composer.addPass(smaaPass);
+  if (!isSoftwareGpu && !isLowTierGpu) {
+    try {
+      composer = new EffectComposer(renderer);
+      renderPass = new RenderPass(scene, camera);
+      composer.addPass(renderPass);
+      gtaoPass = new GTAOPass(scene, camera, w0, h0);
+      gtaoPass.output = GTAOPass.OUTPUT.Default;
+      gtaoPass.blendIntensity = 0.44;
+      gtaoPass.updateGtaoMaterial({
+        radius: 0.22,
+        distanceExponent: 1.4,
+        thickness: 0.65,
+        scale: 1.0,
+        samples: 9,
+        distanceFallOff: 1.0,
+        screenSpaceRadius: true,
+      });
+      composer.addPass(gtaoPass);
+      bloomPass = new UnrealBloomPass(new THREE.Vector2(w0, h0), 0.12, 0.25, 1.15);
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+      smaaPass = new SMAAPass(w0, h0);
+      composer.addPass(smaaPass);
+      usePostProcessing = true;
+    } catch (ppErr) {
+      console.warn("October Island post-processing disabled; falling back to direct renderer:", ppErr);
+      try {
+        composer?.dispose?.();
+      } catch {
+        // ignore disposal failure
+      }
+      composer = null;
+      renderPass = null;
+      gtaoPass = null;
+      bloomPass = null;
+      smaaPass = null;
+      usePostProcessing = false;
+    }
   }
 
   function syncComposerCamera(activeCam) {
@@ -3385,7 +3423,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const SHADOW_RES = isSoftwareGpu ? 1024 : isLowTierGpu ? 2048 : 4096;
   const sun = new THREE.DirectionalLight(0xffe1b5, 2.35);
   sun.position.copy(SUN_OFFSET);
-  sun.castShadow = true;
+  sun.castShadow = !isSoftwareGpu;
   sun.shadow.mapSize.set(SHADOW_RES, SHADOW_RES);
   sun.shadow.camera.left = -SHADOW_HALF;
   sun.shadow.camera.right = SHADOW_HALF;
@@ -6807,8 +6845,13 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function handleResize() {
-    const w = Math.max(320, window.innerWidth);
-    const h = Math.max(240, window.innerHeight);
+    if (disposed || contextLost) return;
+    const rect = canvas.getBoundingClientRect?.();
+    const rawW = rect?.width || canvas.clientWidth || window.innerWidth;
+    const rawH = rect?.height || canvas.clientHeight || window.innerHeight;
+    if (rawW < 40 || rawH < 40) return;
+    const w = Math.max(320, Math.round(rawW));
+    const h = Math.max(240, Math.round(rawH));
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeMaxDpr));
     renderer.setSize(w, h, false);
     const aspect = w / h;
@@ -6823,17 +6866,28 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
     fpCamera.updateProjectionMatrix();
     if (composer && usePostProcessing) {
-      composer.setSize(w, h);
-      gtaoPass?.setSize(w, h);
-      bloomPass?.setSize?.(w, h);
-      smaaPass?.setSize(w, h);
-      syncComposerCamera(fp.active || introSweep.usingFpCam ? fpCamera : camera);
+      try {
+        composer.setSize(w, h);
+        gtaoPass?.setSize(w, h);
+        bloomPass?.setSize?.(w, h);
+        smaaPass?.setSize(w, h);
+        syncComposerCamera(fp.active || introSweep.usingFpCam ? fpCamera : camera);
+      } catch {
+        usePostProcessing = false;
+      }
     }
     if (ogMode && currentWorld) {
       frameActiveWorldForOg();
     }
   }
   window.addEventListener("resize", handleResize);
+  const canvasResizeObserver =
+    typeof ResizeObserver === "function"
+      ? new ResizeObserver(() => {
+          handleResize();
+        })
+      : null;
+  canvasResizeObserver?.observe(canvas);
 
   const lightUp = new THREE.Vector3(0, 1, 0);
   const lightDir = SUN_OFFSET.clone().normalize();
@@ -6867,6 +6921,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   let frameTick = 0;
   let govFrameCount = 0;
   let govFrameMsAccum = 0;
+  let contextLost = false;
+  let disposed = false;
+  let firstFrameRendered = false;
+  let pendingRafId = null;
+  let pendingFrameTimer = null;
   const simCtx = {
     vehicles: cachedVehicles,
     buildings: cachedBuildings,
@@ -6875,32 +6934,67 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     frameTick: 0,
   };
 
+  function clearPendingFrameHandles() {
+    if (pendingRafId !== null) {
+      cancelAnimationFrame(pendingRafId);
+      pendingRafId = null;
+    }
+    if (pendingFrameTimer !== null) {
+      window.clearTimeout(pendingFrameTimer);
+      pendingFrameTimer = null;
+    }
+    rafScheduled = false;
+  }
+
   function scheduleNextFrame(afterRender) {
+    if (disposed || contextLost || (!ogMode && externalPaused)) {
+      rafScheduled = false;
+      return;
+    }
     if (isSoftwareGpu && !ogMode && afterRender) {
       const hasFence = typeof gl.fenceSync === "function" && typeof gl.getSyncParameter === "function";
       if (!hasFence) {
-        window.setTimeout(() => animate(performance.now()), 80);
+        rafScheduled = true;
+        pendingFrameTimer = window.setTimeout(() => {
+          pendingFrameTimer = null;
+          if (disposed || contextLost || externalPaused) {
+            rafScheduled = false;
+            return;
+          }
+          animate(performance.now());
+        }, 80);
         return;
       }
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
+      rafScheduled = true;
       const poll = () => {
+        pendingFrameTimer = null;
+        if (disposed || contextLost || externalPaused) {
+          if (sync) gl.deleteSync(sync);
+          rafScheduled = false;
+          return;
+        }
         const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
         if (state === gl.UNSIGNALED) {
-          window.setTimeout(poll, 5);
+          pendingFrameTimer = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
-          window.setTimeout(() => {
-            rafScheduled = true;
+          pendingFrameTimer = window.setTimeout(() => {
+            pendingFrameTimer = null;
+            if (disposed || contextLost || externalPaused) {
+              rafScheduled = false;
+              return;
+            }
             animate(performance.now());
           }, 80);
         }
       };
-      window.setTimeout(poll, 5);
+      pendingFrameTimer = window.setTimeout(poll, 5);
       return;
     }
     rafScheduled = true;
-    requestAnimationFrame(animate);
+    pendingRafId = requestAnimationFrame(animate);
   }
 
   let externalPaused = false;
@@ -6909,18 +7003,75 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   let sprintLanternGroup = null;
 
   function setPaused(paused) {
+    if (disposed) return;
     const next = Boolean(paused);
-    if (next === externalPaused) return;
+    if (next === externalPaused) {
+      if (!next && !rafScheduled && !contextLost) {
+        handleResize();
+        lastNow = performance.now();
+        scheduleNextFrame(false);
+      }
+      return;
+    }
     externalPaused = next;
-    if (!externalPaused) {
+    if (externalPaused) {
+      clearPendingFrameHandles();
+    } else if (!contextLost) {
       handleResize();
       lastNow = performance.now();
       if (!rafScheduled) {
-        rafScheduled = true;
-        requestAnimationFrame(animate);
+        scheduleNextFrame(false);
       }
     }
   }
+
+  function handleContextLost(event) {
+    event.preventDefault();
+    contextLost = true;
+    clearPendingFrameHandles();
+    callbacks.onContextLost?.();
+  }
+
+  function handleContextRestored() {
+    if (disposed) return;
+    contextLost = false;
+    usePostProcessing = false;
+    handleResize();
+    lastNow = performance.now();
+    callbacks.onContextRestored?.();
+    if (!externalPaused && !rafScheduled) {
+      scheduleNextFrame(false);
+    }
+  }
+
+  canvas.addEventListener("webglcontextlost", handleContextLost, false);
+  canvas.addEventListener("webglcontextrestored", handleContextRestored, false);
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    clearPendingFrameHandles();
+    window.removeEventListener("resize", handleResize);
+    window.removeEventListener("pagehide", dispose);
+    canvas.removeEventListener("webglcontextlost", handleContextLost, false);
+    canvas.removeEventListener("webglcontextrestored", handleContextRestored, false);
+    try {
+      canvasResizeObserver?.disconnect();
+    } catch {
+      // ignore observer cleanup failure
+    }
+    try {
+      composer?.dispose?.();
+    } catch {
+      // ignore composer cleanup failure
+    }
+    try {
+      renderer.dispose();
+    } catch {
+      // ignore renderer cleanup failure
+    }
+  }
+  window.addEventListener("pagehide", dispose);
 
   function ensureSprintLanternGroup() {
     if (sprintLanternGroup) return sprintLanternGroup;
@@ -7028,7 +7179,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function animate(now) {
+    pendingRafId = null;
     rafScheduled = false;
+    if (disposed || contextLost) {
+      return;
+    }
     if (!ogMode && externalPaused) {
       lastNow = now;
       return;
@@ -7936,8 +8091,23 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       }
     }
 
-    if (usePostProcessing && composer) composer.render();
-    else renderer.render(scene, fp.active || introSweep.usingFpCam ? fpCamera : camera);
+    const activeRenderCam = fp.active || introSweep.usingFpCam ? fpCamera : camera;
+    if (usePostProcessing && composer) {
+      try {
+        composer.render();
+      } catch (renderErr) {
+        console.warn("October Island composer render failed; switching to direct render:", renderErr);
+        usePostProcessing = false;
+        renderer.render(scene, activeRenderCam);
+      }
+    } else {
+      renderer.render(scene, activeRenderCam);
+    }
+
+    if (!firstFrameRendered) {
+      firstFrameRendered = true;
+      callbacks.onFirstFrame?.();
+    }
 
     if (ogMode && currentWorld) {
       ogSettledFrames++;
@@ -7949,26 +8119,28 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     scheduleNextFrame(true);
   }
 
-  // Pre-warm WebGL shaders for both perspective (walk/swoop) and orthographic cameras + GTAO variants once scene is populated
-  try {
-    const prevSkyVis = skyDome.visible;
-    skyDome.visible = true;
-    renderer.compile(scene, fpCamera);
-    skyDome.visible = prevSkyVis;
-    renderer.compile(scene, camera);
-    if (gtaoPass && gtaoPass._fsQuad?._mesh) {
-      const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-      gtaoPass._fsQuad.material = gtaoPass.gtaoMaterial;
-      syncComposerCamera(fpCamera);
-      renderer.compile(gtaoPass._fsQuad._mesh, quadCam);
-      syncComposerCamera(camera);
-      renderer.compile(gtaoPass._fsQuad._mesh, quadCam);
+  // Pre-warm WebGL shaders on hardware GPUs (skip on software WebGL to avoid cold-boot stalls)
+  if (!isSoftwareGpu) {
+    try {
+      const prevSkyVis = skyDome.visible;
+      skyDome.visible = true;
+      renderer.compile(scene, fpCamera);
+      skyDome.visible = prevSkyVis;
+      renderer.compile(scene, camera);
+      if (gtaoPass && gtaoPass._fsQuad?._mesh) {
+        const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+        gtaoPass._fsQuad.material = gtaoPass.gtaoMaterial;
+        syncComposerCamera(fpCamera);
+        renderer.compile(gtaoPass._fsQuad._mesh, quadCam);
+        syncComposerCamera(camera);
+        renderer.compile(gtaoPass._fsQuad._mesh, quadCam);
+      }
+    } catch {
+      // ignore shader pre-warm warnings
     }
-  } catch {
-    // ignore shader pre-warm warnings on software WebGL contexts
   }
 
-  requestAnimationFrame(animate);
+  scheduleNextFrame(false);
 
   return {
     applyWorldSnapshot,
@@ -8035,6 +8207,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     setStoryCottages,
     setPaused,
     isPaused: () => externalPaused,
+    dispose,
     gatherAtSprintLandmark,
     leaveSprintLandmark,
     isPointerActive: () =>

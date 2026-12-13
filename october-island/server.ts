@@ -4,10 +4,9 @@ import path from "node:path";
 import stream from "node:stream";
 import url from "node:url";
 import { createServer as createViteServer } from "vite";
-import { checkIslandContentPolicy } from "./src/content_policy";
 import { type AppEnv, resolveRuntimeEnv } from "./src/env_types";
 import { resolveWorldLiveFeeds } from "./src/live_feeds";
-import { chooseMoveWithGeminiFlashLite, validateMinigameRequest } from "./src/minigame_ai";
+import { validateMinigameRequest, type MinigameMoveRequest } from "./src/minigame_ai";
 import { MultiplayerHub } from "./src/multiplayer_hub";
 import {
   buildSecurityHeaders,
@@ -15,11 +14,72 @@ import {
   resolveVisitorIdentity,
   safeLogError,
   sanitizePlainText,
-  validateImageDataUrl,
   verifyMutationSecurity,
 } from "./src/security";
 import type { TrafficIncidentReason } from "./src/types";
 import { WorldStore } from "./src/world_store";
+
+function pickLocalTacticalMove(req: MinigameMoveRequest, validMoves: number[]): {
+  move: number;
+  quip: string;
+} {
+  if (req.game === "tic_tac_toe" && req.board) {
+    const b = req.board;
+    const lines = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6],
+    ];
+    for (const player of [2, 1]) {
+      for (const line of lines) {
+        const vals = line.map((idx) => b[idx]);
+        if (vals.filter((v) => v === player).length === 2 && vals.includes(0)) {
+          const target = line[vals.indexOf(0)];
+          if (validMoves.includes(target)) {
+            return { move: target, quip: player === 2 ? "Autumn checkmate." : "Nice try!" };
+          }
+        }
+      }
+    }
+    for (const pref of [4, 0, 2, 6, 8, 1, 3, 5, 7]) {
+      if (validMoves.includes(pref)) return { move: pref, quip: "Your turn by the bonfire." };
+    }
+  }
+
+  if (req.game === "connect_four" && req.grid) {
+    const g = req.grid;
+    const hasFour = (col: number, row: number, player: number) => {
+      const dirs = [[1, 0], [0, 1], [1, 1], [1, -1]];
+      for (const [dc, dr] of dirs) {
+        let count = 1;
+        for (const sign of [-1, 1]) {
+          for (let step = 1; step < 4; step++) {
+            const c = col + dc * step * sign;
+            const r = row + dr * step * sign;
+            if (c < 0 || c >= 7 || r < 0 || r >= 6 || g[c][r] !== player) break;
+            count++;
+          }
+        }
+        if (count >= 4) return true;
+      }
+      return false;
+    };
+    for (const player of [2, 1]) {
+      for (const col of validMoves) {
+        const row = g[col].indexOf(0);
+        if (row !== -1 && hasFour(col, row, player)) {
+          return { move: col, quip: player === 2 ? "Four in a row!" : "Blocked that lane." };
+        }
+      }
+    }
+    const centerOrder = [3, 2, 4, 1, 5, 0, 6];
+    for (const col of centerOrder) {
+      if (validMoves.includes(col)) return { move: col, quip: "Dropping into the square." };
+    }
+  }
+
+  return { move: validMoves[0], quip: "Good move!" };
+}
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -363,14 +423,6 @@ export async function startServer(
         if (csrfErr) {
           return jsonResponse(request, { ok: false, error: csrfErr }, 403);
         }
-        const apiKey = env.GEMINI_API_KEY;
-        if (!apiKey) {
-          return jsonResponse(
-            request,
-            { ok: false, error: "Gemini opponent is temporarily unavailable." },
-            503,
-          );
-        }
         const id = await resolveVisitorIdentity(request, env, remoteAddress);
         if (!allowMinigameMove(id.ipHash)) {
           return jsonResponse(
@@ -387,100 +439,29 @@ export async function startServer(
         if (!validated.ok) {
           return jsonResponse(request, { ok: false, error: validated.error }, 400);
         }
-        const result = await chooseMoveWithGeminiFlashLite({
-          apiKey,
-          configuredModel: env.MINIGAME_MODEL,
-          req: validated.req,
-          validMoves: validated.validMoves,
-        });
-        return jsonResponse(request, { ok: true, ...result }, 200);
-      }
-
-      if (url.pathname === "/api/build") {
-        if (request.method !== "POST") {
-          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
-        }
-        const csrfErr = verifyMutationSecurity(request);
-        if (csrfErr) {
-          return jsonResponse(request, { ok: false, error: csrfErr }, 403);
-        }
-        const apiKey = env.GEMINI_API_KEY;
-        if (!apiKey) {
-          return jsonResponse(
-            request,
-            { ok: false, error: "Sculpting service requires GEMINI_API_KEY." },
-            503,
-          );
-        }
-
-        const parsedBody = await readBoundedJsonBody(request, 5_000_000);
-        if (!parsedBody.ok) {
-          return jsonResponse(request, { ok: false, error: parsedBody.error }, parsedBody.status);
-        }
-        const body = parsedBody.data;
-        const prompt = sanitizePlainText(body.prompt, 480, true);
-        const imgCheck = validateImageDataUrl(body.imageDataUrl);
-        if (!imgCheck.ok) {
-          return jsonResponse(request, { ok: false, error: imgCheck.error }, imgCheck.status);
-        }
-        if (!prompt && !imgCheck.base64) {
-          return jsonResponse(
-            request,
-            { ok: false, error: "Add a photo or short description first." },
-            400,
-          );
-        }
-        if (prompt) {
-          const policyRes = checkIslandContentPolicy(prompt);
-          if (!policyRes.allowed) {
-            return jsonResponse(request, { ok: false, error: policyRes.reason }, 400);
-          }
-        }
-
-        const id = await resolveVisitorIdentity(request, env, remoteAddress);
-        const cookieHeaders = id.setCookieHeader ? { "Set-Cookie": id.setCookieHeader } : undefined;
-
-        const enqueued = await worldStore.enqueueBuildJob({
-          ipHash: id.ipHash,
-          cookieId: id.cookieId,
-          dayKey: id.dayKey,
-          prompt,
-          imageBase64: imgCheck.base64,
-          imageMimeType: imgCheck.mimeType,
-          x: typeof body.x === "number" && Number.isFinite(body.x) ? body.x : null,
-          z: typeof body.z === "number" && Number.isFinite(body.z) ? body.z : null,
-          yaw: typeof body.yaw === "number" && Number.isFinite(body.yaw) ? body.yaw : null,
-        });
-
-        if (!enqueued.ok) {
-          const extra = {
-            ...(cookieHeaders ?? {}),
-            ...(enqueued.retryAfterSec ? { "Retry-After": String(enqueued.retryAfterSec) } : {}),
-          };
-          return jsonResponse(
-            request,
-            {
-              ok: false,
-              ...(enqueued.alreadyPlaced
-                ? { alreadyPlaced: true, myCreationId: enqueued.myCreationId }
-                : {}),
-              error: enqueued.error,
-            },
-            enqueued.status,
-            extra,
-          );
-        }
-
+        const picked = pickLocalTacticalMove(validated.req, validated.validMoves);
         return jsonResponse(
           request,
           {
             ok: true,
-            queued: true,
-            job: enqueued.job,
-            visitorToken: id.visitorToken,
+            move: picked.move,
+            quip: picked.quip,
+            modelUsed: "local-tactical",
+            latencyMs: 1,
           },
           200,
-          cookieHeaders,
+        );
+      }
+
+      if (url.pathname === "/api/build") {
+        return jsonResponse(
+          request,
+          {
+            ok: false,
+            code: "FEATURE_DISABLED",
+            error: "AI sculpture generation is disabled on October Island.",
+          },
+          410,
         );
       }
 

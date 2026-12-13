@@ -439,6 +439,69 @@ async function fetchPublicBookFromFirestore(
   return null;
 }
 
+const VERIFIED_BOOK_CACHE = new Map<
+  string,
+  { exists: boolean; canonicalKey: string; expiresAt: number }
+>();
+const VERIFY_CACHE_TTL_MS = 60_000;
+const VERIFY_CACHE_MAX_ENTRIES = 500;
+
+/**
+ * Verifies whether a slug or book ID corresponds to an actual public book
+ * (either a bundled seed library edition or a public Firestore `publicBooks` record).
+ * Explicitly rejects unknown, private, or restricted slugs.
+ */
+export async function verifyPublicBookExists(
+  rawSlugOrId: string,
+  projectRootDir: string
+): Promise<{ exists: boolean; canonicalKey: string }> {
+  let slugOrId = '';
+  try {
+    slugOrId = decodeURIComponent(String(rawSlugOrId || '').trim()).slice(0, 140);
+  } catch {
+    return { exists: false, canonicalKey: '' };
+  }
+  if (!slugOrId) return { exists: false, canonicalKey: '' };
+
+  const seedMatch = SEED_LIBRARY_DOCUMENTS.find(
+    (doc) =>
+      doc.id === slugOrId ||
+      doc.slug === slugOrId ||
+      doc.id.replace(/^lib-/, '') === slugOrId
+  );
+  if (seedMatch) {
+    return { exists: true, canonicalKey: seedMatch.id };
+  }
+
+  const now = Date.now();
+  const cacheKey = slugOrId.toLowerCase();
+  const cached = VERIFIED_BOOK_CACHE.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return { exists: cached.exists, canonicalKey: cached.canonicalKey };
+  }
+
+  const remoteBook = await fetchPublicBookFromFirestore(slugOrId, projectRootDir);
+  const result = remoteBook
+    ? { exists: true, canonicalKey: remoteBook.slug || slugOrId }
+    : { exists: false, canonicalKey: '' };
+
+  if (VERIFIED_BOOK_CACHE.size >= VERIFY_CACHE_MAX_ENTRIES) {
+    for (const [k, entry] of VERIFIED_BOOK_CACHE.entries()) {
+      if (entry.expiresAt <= now) VERIFIED_BOOK_CACHE.delete(k);
+    }
+    if (VERIFIED_BOOK_CACHE.size >= VERIFY_CACHE_MAX_ENTRIES) {
+      const oldestKey = VERIFIED_BOOK_CACHE.keys().next().value;
+      if (oldestKey) VERIFIED_BOOK_CACHE.delete(oldestKey);
+    }
+  }
+  VERIFIED_BOOK_CACHE.set(cacheKey, {
+    ...result,
+    expiresAt: now + VERIFY_CACHE_TTL_MS,
+  });
+
+  return result;
+}
+
 export async function resolvePublicBookForOg(
   rawSlugOrId: string,
   projectRootDir: string

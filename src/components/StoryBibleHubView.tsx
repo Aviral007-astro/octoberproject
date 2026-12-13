@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Calendar, LayoutGrid, UserRound } from 'lucide-react';
+import { BookOpen, Clock, LayoutGrid } from 'lucide-react';
 import {
   CustomSticker,
   MoodboardConnection,
@@ -42,6 +42,8 @@ interface StoryBibleHubViewProps {
   onOpenManuscriptSection: (docId: string, sectionId?: string) => void;
 }
 
+type HubSection = 'wiki' | 'timeline' | 'outline';
+
 export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
   initialSubTab = 'wiki',
   extrasEnabled = false,
@@ -70,67 +72,99 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
   onDeleteTimelineEvent,
   onOpenManuscriptSection,
 }) => {
-  const safeInitialTab: StoryBibleTab =
-    !extrasEnabled && initialSubTab === 'outline' ? 'wiki' : initialSubTab;
-  const [subTab, setSubTab] = useState<StoryBibleTab>(safeInitialTab);
+  const resolveSection = (tab: StoryBibleTab): HubSection => {
+    if (tab === 'timeline') return 'timeline';
+    if (tab === 'outline' && extrasEnabled) return 'outline';
+    return 'wiki';
+  };
+
+  const [section, setSection] = useState<HubSection>(() => resolveSection(initialSubTab));
+  const [focusedCardId, setFocusedCardId] = useState<string | null>(pendingWikiCardId);
 
   useEffect(() => {
-    setSubTab(!extrasEnabled && initialSubTab === 'outline' ? 'wiki' : initialSubTab);
+    setSection(resolveSection(initialSubTab));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSubTab, extrasEnabled]);
 
-  const tabs: { id: StoryBibleTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    ...(extrasEnabled ? [{ id: 'outline' as const, label: 'Moodboard', icon: LayoutGrid }] : []),
-    { id: 'wiki', label: 'Story Wiki', icon: BookOpen },
-    { id: 'characters', label: 'Character Sheets', icon: UserRound },
-    { id: 'timeline', label: 'Timeline', icon: Calendar },
+  useEffect(() => {
+    if (pendingWikiCardId) {
+      setFocusedCardId(pendingWikiCardId);
+      setSection('wiki');
+    }
+  }, [pendingWikiCardId]);
+
+  const tabs: { id: HubSection; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[] = [
+    { id: 'wiki', label: 'Story Wiki & Cards', icon: BookOpen, count: cards.length },
+    { id: 'timeline', label: 'Timeline', icon: Clock, count: timelineEvents.length },
+    ...(extrasEnabled
+      ? [{ id: 'outline' as const, label: 'Moodboard & Outline', icon: LayoutGrid, count: moodboardItems.length }]
+      : []),
   ];
 
-  const visibleCards =
-    subTab === 'characters' ? cards.filter((c) => c.cardType === 'character') : cards;
-
   return (
-    <div className="flex-1 h-full min-w-0 flex flex-col overflow-hidden">
-      <header className="shrink-0 px-5 md:px-8 py-3 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/85 backdrop-blur-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <h1 className="font-editorial text-lg font-medium tracking-tight text-[var(--text-primary)]">
-            Story Bible
-          </h1>
+    <div className="flex-1 h-full min-w-0 flex flex-col overflow-hidden bg-[var(--bg-canvas)]">
+      <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+        <div className="max-w-7xl mx-auto px-5 md:px-8 h-12 flex items-center justify-between gap-4">
           <nav
             aria-label="Story Bible sections"
             role="tablist"
-            className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)]/80"
+            className="flex items-center gap-6 h-full overflow-x-auto"
           >
             {tabs.map((tab) => {
               const Icon = tab.icon;
-              const active = subTab === tab.id;
+              const active = section === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setSubTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                  onClick={() => setSection(tab.id)}
+                  className={`h-full inline-flex items-center gap-2 text-xs md:text-sm whitespace-nowrap transition-colors border-b-2 ${
                     active
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)] font-medium'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-[var(--accent-primary)]' : ''}`} />
+                  <Icon className="w-3.5 h-3.5" />
                   <span>{tab.label}</span>
+                  <span className="text-[11px] font-mono-nums opacity-65">{tab.count}</span>
                 </button>
               );
             })}
           </nav>
         </div>
-
-        <span className="text-xs text-[var(--text-muted)]">
-          Also available as a slide-over drawer with <span className="font-mono-nums text-[var(--accent-primary)]">@mentions</span> inside any manuscript
-        </span>
-      </header>
+      </div>
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        {subTab === 'outline' && (
+        {section === 'wiki' && (
+          <CardsView
+            cards={cards}
+            ownerId={ownerId}
+            initialFocusedCardId={focusedCardId}
+            onConsumeFocusedCardId={() => {
+              setFocusedCardId(null);
+              onConsumeFocusedCardId();
+            }}
+            onAddCard={onAddCard}
+            onUpdateCard={onUpdateCard}
+            onDeleteCard={onDeleteCard}
+          />
+        )}
+
+        {section === 'timeline' && (
+          <TimelineView
+            documents={documents}
+            cards={cards}
+            events={timelineEvents}
+            onAddEvent={onAddTimelineEvent}
+            onUpdateEvent={onUpdateTimelineEvent}
+            onDeleteEvent={onDeleteTimelineEvent}
+            onOpenManuscriptSection={onOpenManuscriptSection}
+          />
+        )}
+
+        {section === 'outline' && extrasEnabled && (
           <MoodboardView
             items={moodboardItems}
             connections={moodboardConnections}
@@ -147,31 +181,10 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
             onDeleteConnection={onDeleteMoodboardConnection}
             onUpdatePalette={onUpdatePalette}
             onOpenManuscriptSection={onOpenManuscriptSection}
-            onOpenWikiCard={() => setSubTab('wiki')}
-          />
-        )}
-
-        {(subTab === 'wiki' || subTab === 'characters') && (
-          <CardsView
-            cards={visibleCards}
-            ownerId={ownerId}
-            initialFocusedCardId={pendingWikiCardId}
-            onConsumeFocusedCardId={onConsumeFocusedCardId}
-            onAddCard={onAddCard}
-            onUpdateCard={onUpdateCard}
-            onDeleteCard={onDeleteCard}
-          />
-        )}
-
-        {subTab === 'timeline' && (
-          <TimelineView
-            documents={documents}
-            cards={cards}
-            events={timelineEvents}
-            onAddEvent={onAddTimelineEvent}
-            onUpdateEvent={onUpdateTimelineEvent}
-            onDeleteEvent={onDeleteTimelineEvent}
-            onOpenManuscriptSection={onOpenManuscriptSection}
+            onOpenWikiCard={(cardId) => {
+              setFocusedCardId(cardId);
+              setSection('wiki');
+            }}
           />
         )}
       </div>

@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import { GuestBookNoteStore, sanitizeGuestReaderName } from './guestBookNotes';
 
-test('GuestBookNoteStore saves guest highlights with optional first name and persists to disk', () => {
+test('GuestBookNoteStore saves guest highlights with optional first name and persists atomically to disk', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'october-guest-notes-'));
   const filePath = path.join(tmpDir, 'notes.json');
 
@@ -42,6 +42,20 @@ test('GuestBookNoteStore saves guest highlights with optional first name and per
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('GuestBookNoteStore enforces maxBooks cap and maxNotesPerBook cap to prevent unbounded disk growth', () => {
+  const store = new GuestBookNoteStore(null, { maxBooks: 2, maxNotesPerBook: 2 });
+
+  store.addNote({ bookKey: 'book-alpha', body: 'Note 1' });
+  store.addNote({ bookKey: 'book-alpha', body: 'Note 2' });
+  store.addNote({ bookKey: 'book-alpha', body: 'Note 3' });
+  assert.equal(store.listNotes('book-alpha').length, 2);
+
+  store.addNote({ bookKey: 'book-beta', body: 'Beta note' });
+  store.addNote({ bookKey: 'book-gamma', body: 'Gamma note' });
+
+  assert.equal(store.bookCount(), 2);
 });
 
 test('GuestBookNoteStore rejects empty submissions and sanitizes guest names', () => {

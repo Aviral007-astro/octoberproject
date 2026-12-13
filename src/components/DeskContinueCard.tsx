@@ -5,6 +5,7 @@ import { IslandWritingProgress } from '../utils/islandBridge';
 import { buildBookShareUrl, extractLastSentencePreview } from '../utils/editorialHelpers';
 import { copyTextSafely } from '../utils/sprintInvite';
 import { HardcoverBook } from './HardcoverBook';
+import { RiveCompanion } from './RiveCompanion';
 
 interface DeskContinueCardProps {
   mostRecentDoc: WritingDocument | null;
@@ -270,6 +271,13 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Far Right: Interactive Rive Studio Companion */}
+        <RiveCompanion
+          variant="desk"
+          progress={progress}
+          writerName={mostRecentDoc?.ownerName}
+        />
       </div>
     </section>
   );

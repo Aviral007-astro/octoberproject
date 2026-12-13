@@ -34,8 +34,14 @@ export interface CreateGuestNoteResult {
   status?: number;
 }
 
+export interface GuestBookNoteStoreOptions {
+  maxBooks?: number;
+  maxNotesPerBook?: number;
+}
+
 const BOOK_KEY_RE = /^[a-z0-9][a-z0-9_-]{1,120}$/i;
-const MAX_NOTES_PER_BOOK = 200;
+const DEFAULT_MAX_BOOKS = 300;
+const DEFAULT_MAX_NOTES_PER_BOOK = 100;
 
 export function normalizeBookKey(raw: string): string {
   const cleaned = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 120);
@@ -52,15 +58,22 @@ export function sanitizeGuestReaderName(raw?: string): string {
 }
 
 /**
- * Lightweight, persistent server-side store for zero-friction guest highlights
- * and margin notes on shared /book/:slug pages.
+ * Bounded, atomic server-side store for zero-friction guest highlights
+ * and margin notes on verified public /book/:slug pages.
  */
 export class GuestBookNoteStore {
   private readonly filePath: string | null;
+  private readonly maxBooks: number;
+  private readonly maxNotesPerBook: number;
   private notesByBook: Record<string, GuestBookNoteRecord[]> = {};
 
-  constructor(filePath?: string | null) {
+  constructor(filePath?: string | null, options?: GuestBookNoteStoreOptions) {
     this.filePath = filePath || null;
+    this.maxBooks = Math.max(1, Math.min(2000, options?.maxBooks ?? DEFAULT_MAX_BOOKS));
+    this.maxNotesPerBook = Math.max(
+      1,
+      Math.min(500, options?.maxNotesPerBook ?? DEFAULT_MAX_NOTES_PER_BOOK)
+    );
     this.loadFromDisk();
   }
 
@@ -71,10 +84,37 @@ export class GuestBookNoteStore {
       const raw = fs.readFileSync(this.filePath, 'utf-8');
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        this.notesByBook = parsed as Record<string, GuestBookNoteRecord[]>;
+        const sanitized: Record<string, GuestBookNoteRecord[]> = {};
+        for (const [rawKey, value] of Object.entries(parsed as Record<string, unknown>)) {
+          const key = normalizeBookKey(rawKey);
+          if (!key || !Array.isArray(value)) continue;
+          sanitized[key] = (value as GuestBookNoteRecord[]).slice(0, this.maxNotesPerBook);
+        }
+        this.notesByBook = sanitized;
+        this.enforceBookCap();
       }
     } catch {
       this.notesByBook = {};
+    }
+  }
+
+  private enforceBookCap(): void {
+    const keys = Object.keys(this.notesByBook);
+    if (keys.length <= this.maxBooks) return;
+
+    const sortedByLatestActivity = keys
+      .map((key) => {
+        const list = this.notesByBook[key];
+        const latestAt = list.reduce((max, item) => Math.max(max, item.createdAt || 0), 0);
+        return { key, latestAt };
+      })
+      .sort((a, b) => b.latestAt - a.latestAt);
+
+    const keep = new Set(sortedByLatestActivity.slice(0, this.maxBooks).map((entry) => entry.key));
+    for (const key of keys) {
+      if (!keep.has(key)) {
+        delete this.notesByBook[key];
+      }
     }
   }
 
@@ -83,10 +123,19 @@ export class GuestBookNoteStore {
     try {
       const dir = path.dirname(this.filePath);
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(this.filePath, JSON.stringify(this.notesByBook, null, 2), 'utf-8');
+      const tmpPath = `${this.filePath}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(this.notesByBook, null, 2), {
+        encoding: 'utf-8',
+        mode: 0o600,
+      });
+      fs.renameSync(tmpPath, this.filePath);
     } catch {
       // Ignore disk write failure in read-only environments; memory store remains active.
     }
+  }
+
+  bookCount(): number {
+    return Object.keys(this.notesByBook).length;
   }
 
   listNotes(bookKey: string): GuestBookNoteRecord[] {
@@ -142,7 +191,8 @@ export class GuestBookNoteStore {
     };
 
     const existing = this.notesByBook[key] || [];
-    this.notesByBook[key] = [note, ...existing].slice(0, MAX_NOTES_PER_BOOK);
+    this.notesByBook[key] = [note, ...existing].slice(0, this.maxNotesPerBook);
+    this.enforceBookCap();
     this.saveToDisk();
 
     return { ok: true, status: 201, note };

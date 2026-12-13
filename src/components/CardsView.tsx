@@ -1,20 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
-  ArrowDown,
-  ArrowUp,
-  Copy,
-  ImagePlus,
+  Compass,
+  FileSpreadsheet,
+  Image as ImageIcon,
   Layers,
-  Loader2,
+  MapPin,
+  Package,
+  Palette,
   PenTool,
   Plus,
-  RotateCw,
-  Sliders,
+  Search,
   Sparkles,
-  Trash2,
   Upload,
-  UserRound,
+  User,
   X,
 } from 'lucide-react';
 import {
@@ -22,27 +20,17 @@ import {
   CardArtLayout,
   CardArtShape,
   CardCornerRadius,
-  CardCustomField,
   CardFontStyle,
   CardFrameStyle,
-  CardFreeformBlock,
   CardPaperTone,
-  CardSensoryItem,
   CardTemplateStyle,
   CardTexture,
   StoryCard,
   WikiCategory,
 } from '../types';
-import { buildDefaultCharacterSheet } from '../utils/characterSheetTemplates';
-import { sanitizeMediaUrl } from '../utils/notebookCustomizer';
 import { CardSketchCanvas } from './CardSketchCanvas';
-import { SketchOpenNotebook } from './HandIllustrations';
+import { CharacterSheetBuilder } from './CharacterSheetBuilder';
 import { StoryCardRenderer } from './StoryCardRenderer';
-import { resolveWikiCategory } from './WikiReferencePane';
-
-const CharacterSheetBuilder = React.lazy(() =>
-  import('./CharacterSheetBuilder').then((m) => ({ default: m.CharacterSheetBuilder }))
-);
 
 interface CardsViewProps {
   cards: StoryCard[];
@@ -54,54 +42,58 @@ interface CardsViewProps {
   onDeleteCard: (cardId: string) => void;
 }
 
-type StudioTab = 'front' | 'art' | 'stats' | 'back';
+type CardFilter = 'all' | StoryCard['cardType'];
+type EditorTab = 'identity' | 'style' | 'artwork' | 'details' | 'back';
 
-const ACCENTS = ['#D4A359', '#E5D3A3', '#60A5FA', '#8FB996', '#C85A32', '#9A4632', '#C084FC'];
+const FILTER_OPTIONS: {
+  id: CardFilter;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'all', label: 'All Cards', icon: Layers },
+  { id: 'character', label: 'Characters', icon: User },
+  { id: 'scene', label: 'Locations', icon: MapPin },
+  { id: 'item', label: 'Relics & Items', icon: Package },
+  { id: 'lore', label: 'World Lore', icon: Compass },
+];
 
-const TEMPLATE_OPTIONS: { id: CardTemplateStyle; label: string; hint: string }[] = [
-  { id: 'trading', label: 'Trading', hint: 'Vintage collectible' },
-  { id: 'rpg', label: 'RPG Sheet', hint: 'Stats & radar' },
-  { id: 'profile', label: 'Profile Sheet', hint: 'Portrait & bio' },
-  { id: 'scene', label: 'Sensory Scene', hint: '5 senses grid' },
-  { id: 'freeform', label: 'Unbound Canvas', hint: 'Custom blocks' },
+const TEMPLATE_OPTIONS: { id: CardTemplateStyle; label: string }[] = [
+  { id: 'trading', label: 'Trading Card' },
+  { id: 'profile', label: 'Character Profile' },
+  { id: 'rpg', label: 'RPG Sheet' },
+  { id: 'scene', label: 'Scene & Place' },
+  { id: 'freeform', label: 'Freeform Folio' },
 ];
 
 const FRAME_OPTIONS: { id: CardFrameStyle; label: string }[] = [
-  { id: 'woodcut', label: 'Woodcut Tarot' },
-  { id: 'celestial', label: 'Celestial Gold' },
-  { id: 'archival', label: 'Archival Stamp' },
-  { id: 'parchment', label: 'Parchment Bevel' },
-  { id: 'minimal', label: 'Minimal Edge' },
+  { id: 'archival', label: 'Archival' },
+  { id: 'woodcut', label: 'Woodcut' },
+  { id: 'celestial', label: 'Celestial' },
+  { id: 'parchment', label: 'Parchment' },
+  { id: 'minimal', label: 'Minimal' },
 ];
 
-const PAPER_TONE_OPTIONS: { id: CardPaperTone; label: string; swatch: string }[] = [
-  { id: 'aged-cream', label: 'Aged Cream', swatch: '#F4EDE0' },
-  { id: 'midnight-ink', label: 'Midnight Ink', swatch: '#162238' },
-  { id: 'sage-folio', label: 'Sage Folio', swatch: '#68867E' },
-  { id: 'charcoal-press', label: 'Charcoal', swatch: '#18171A' },
-  { id: 'theme', label: 'Theme Default', swatch: '#2B2B2F' },
-  { id: 'custom', label: 'Custom Hex', swatch: '#D4A359' },
-];
-
-const ART_LAYOUT_OPTIONS: { id: CardArtLayout; label: string }[] = [
-  { id: 'framed', label: 'Framed' },
-  { id: 'full-bleed', label: 'Full-Bleed' },
-  { id: 'top-banner', label: 'Banner' },
-  { id: 'none', label: 'Text Only' },
+const PAPER_TONE_OPTIONS: { id: CardPaperTone; label: string }[] = [
+  { id: 'theme', label: 'Studio Theme' },
+  { id: 'aged-cream', label: 'Aged Cream' },
+  { id: 'midnight-ink', label: 'Midnight Ink' },
+  { id: 'sage-folio', label: 'Sage Folio' },
+  { id: 'charcoal-press', label: 'Charcoal Press' },
+  { id: 'custom', label: 'Custom Hex' },
 ];
 
 const FONT_OPTIONS: { id: CardFontStyle; label: string }[] = [
-  { id: 'editorial', label: 'Editorial' },
+  { id: 'editorial', label: 'Editorial Serif' },
   { id: 'engraved', label: 'Engraved' },
   { id: 'typewriter', label: 'Typewriter' },
-  { id: 'sans', label: 'Modern Sans' },
+  { id: 'sans', label: 'Clean Sans' },
 ];
 
 const TEXTURE_OPTIONS: { id: CardTexture; label: string }[] = [
-  { id: 'none', label: 'Smooth' },
-  { id: 'dots', label: 'Dotted' },
+  { id: 'none', label: 'None' },
   { id: 'grain', label: 'Paper Grain' },
-  { id: 'ruled', label: 'Ruled' },
+  { id: 'dots', label: 'Dot Grid' },
+  { id: 'ruled', label: 'Ruled Lines' },
   { id: 'grid', label: 'Graph Grid' },
 ];
 
@@ -109,20 +101,20 @@ const CORNER_OPTIONS: { id: CardCornerRadius; label: string }[] = [
   { id: 'sharp', label: 'Sharp' },
   { id: 'soft', label: 'Soft' },
   { id: 'rounded', label: 'Rounded' },
-  { id: 'pill', label: 'Arch Pill' },
+  { id: 'pill', label: 'Pill' },
 ];
 
-const BORDER_OPTIONS: { id: NonNullable<StoryCard['borderStyle']>; label: string }[] = [
-  { id: 'solid', label: 'Solid' },
-  { id: 'double', label: 'Double' },
-  { id: 'dashed', label: 'Dashed' },
-  { id: 'none', label: 'None' },
+const ART_LAYOUT_OPTIONS: { id: CardArtLayout; label: string }[] = [
+  { id: 'framed', label: 'Framed' },
+  { id: 'top-banner', label: 'Top Banner' },
+  { id: 'full-bleed', label: 'Full Bleed' },
+  { id: 'none', label: 'Text Only' },
 ];
 
 const ART_SHAPE_OPTIONS: { id: CardArtShape; label: string }[] = [
-  { id: 'rounded', label: 'Frame' },
+  { id: 'rounded', label: 'Rounded' },
   { id: 'arch', label: 'Arch' },
-  { id: 'circle', label: 'Medallion' },
+  { id: 'circle', label: 'Portrait Circle' },
   { id: 'polaroid', label: 'Polaroid' },
 ];
 
@@ -132,20 +124,7 @@ const ART_HEIGHT_OPTIONS: { id: CardArtHeight; label: string }[] = [
   { id: 'tall', label: 'Tall' },
 ];
 
-const AI_STYLE_OPTIONS = [
-  { id: 'woodcut-tarot', label: 'Woodcut Tarot' },
-  { id: 'celestial-portrait', label: 'Celestial Portrait' },
-  { id: 'minimal-editorial', label: 'Editorial Gouache' },
-  { id: 'natural', label: 'Natural Press' },
-];
-
-const DEFAULT_SENSES: CardSensoryItem[] = [
-  { sense: 'See', detail: '' },
-  { sense: 'Hear', detail: '' },
-  { sense: 'Feel', detail: '' },
-  { sense: 'Smell', detail: '' },
-  { sense: 'Taste', detail: '' },
-];
+const ACCENT_SWATCHES = ['#C25224', '#3F5D47', '#D48A29', '#374757', '#6C4A58', '#8C3B2B'];
 
 export async function compressDataUrlForCloud(dataUrl: string, maxDim = 760): Promise<string> {
   if (!dataUrl.startsWith('data:image/') || dataUrl.startsWith('data:image/svg+xml')) {
@@ -179,7 +158,7 @@ export async function compressDataUrlForCloud(dataUrl: string, maxDim = 760): Pr
   });
 }
 
-async function compressUploadedImage(file: File): Promise<string> {
+async function readImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Could not read file'));
@@ -189,17 +168,59 @@ async function compressUploadedImage(file: File): Promise<string> {
         resolve(raw);
         return;
       }
-      void compressDataUrlForCloud(raw, 720).then(resolve);
+      void compressDataUrlForCloud(raw, 760).then(resolve);
     };
     reader.readAsDataURL(file);
   });
 }
 
-function defaultTemplateForType(t: StoryCard['cardType']): CardTemplateStyle {
-  if (t === 'scene') return 'scene';
-  if (t === 'lore') return 'freeform';
-  if (t === 'character') return 'rpg';
-  return 'trading';
+function defaultWikiCategory(cardType: StoryCard['cardType']): WikiCategory {
+  if (cardType === 'character') return 'character';
+  if (cardType === 'scene') return 'location';
+  if (cardType === 'item') return 'object';
+  return 'lore';
+}
+
+function createDraftCard(ownerId: string, cardType: StoryCard['cardType'] = 'character'): StoryCard {
+  const now = Date.now();
+  return {
+    id: `card-${now.toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+    ownerId,
+    cardType,
+    wikiCategory: defaultWikiCategory(cardType),
+    templateStyle: cardType === 'character' ? 'profile' : cardType === 'scene' ? 'scene' : 'trading',
+    frameStyle: 'archival',
+    paperTone: 'aged-cream',
+    cardFont: 'editorial',
+    cardTexture: 'grain',
+    cornerRadius: 'soft',
+    artLayout: 'framed',
+    artShape: 'rounded',
+    artHeight: 'standard',
+    artMode: 'image',
+    showTraitsRow: true,
+    showHeaderBadge: true,
+    showSummaryNotes: true,
+    title: '',
+    subtitle: '',
+    notes: '',
+    accentHex: '#C25224',
+    traits: [],
+    stats:
+      cardType === 'character'
+        ? [
+            { label: 'Resolve', value: 75 },
+            { label: 'Intuition', value: 80 },
+            { label: 'Charm', value: 60 },
+          ]
+        : [],
+    customFields: [],
+    backTitle: 'Secrets & Lore',
+    backNotes: '',
+    backFields: [],
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 export const CardsView: React.FC<CardsViewProps> = ({
@@ -211,2107 +232,944 @@ export const CardsView: React.FC<CardsViewProps> = ({
   onUpdateCard,
   onDeleteCard,
 }) => {
-  const [filterType, setFilterType] = useState<'all' | WikiCategory>('all');
-  const [activeCharacterSheetId, setActiveCharacterSheetId] = useState<string | null>(null);
-  const [showStudio, setShowStudio] = useState(false);
-  const [editingCardId, setEditingCardId] = useState<string | null>(null);
-  const [studioTab, setStudioTab] = useState<StudioTab>('front');
+  const [filter, setFilter] = useState<CardFilter>('all');
+  const [search, setSearch] = useState('');
+  const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({});
+  const [sheetCardId, setSheetCardId] = useState<string | null>(null);
+  const [editingCard, setEditingCard] = useState<StoryCard | null>(null);
+  const [isCreatingNew, setIsCreatingNew] = useState(false);
+  const [editorTab, setEditorTab] = useState<EditorTab>('identity');
   const [previewFlipped, setPreviewFlipped] = useState(false);
+  const [traitDraft, setTraitDraft] = useState('');
 
-  const characterCards = useMemo(
-    () => cards.filter((c) => c.cardType === 'character'),
-    [cards]
-  );
-
-  const activeCharacterCard = useMemo(
-    () => (activeCharacterSheetId ? cards.find((c) => c.id === activeCharacterSheetId) || null : null),
-    [activeCharacterSheetId, cards]
-  );
-
-  const handleCreateAndOpenCharacterSheet = () => {
-    const now = Date.now();
-    const baseCard: StoryCard = {
-      id: `card-char-${now}`,
-      ownerId,
-      cardType: 'character',
-      templateStyle: 'profile',
-      frameStyle: 'parchment',
-      paperTone: 'aged-cream',
-      cardFont: 'engraved',
-      artLayout: 'framed',
-      artMode: 'image',
-      title: 'New Character',
-      subtitle: 'Protagonist',
-      notes: 'Write a short logline describing who this character is and where their story begins.',
-      imageUrl: '',
-      accentHex: '#D4A359',
-      traits: ['Charming', 'Imaginative', 'Curious', 'Artistic'],
-      stats: [
-        { label: 'Resolve', value: 78 },
-        { label: 'Intuition', value: 84 },
-        { label: 'Presence', value: 72 },
-        { label: 'Lore', value: 65 },
-      ],
-      showRadarChart: true,
-      createdAt: now,
-      updatedAt: now,
-    };
-    const fullCard: StoryCard = {
-      ...baseCard,
-      characterSheet: buildDefaultCharacterSheet(baseCard),
-    };
-    onAddCard(fullCard);
-    setActiveCharacterSheetId(fullCard.id);
-  };
-
-  const handleOpenCharacterBuilder = () => {
-    if (characterCards.length > 0) {
-      setActiveCharacterSheetId(characterCards[0].id);
-    } else {
-      handleCreateAndOpenCharacterSheet();
-    }
-  };
-
-  const [cardType, setCardType] = useState<StoryCard['cardType']>('character');
-  const [wikiCategory, setWikiCategory] = useState<WikiCategory>('character');
-  const [aliasesInput, setAliasesInput] = useState('');
-  const [customTypeLabel, setCustomTypeLabel] = useState('');
-  const [templateStyle, setTemplateStyle] = useState<CardTemplateStyle>('rpg');
-  const [frameStyle, setFrameStyle] = useState<CardFrameStyle>('woodcut');
-  const [paperTone, setPaperTone] = useState<CardPaperTone>('aged-cream');
-  const [paperHex, setPaperHex] = useState('#F4EDE0');
-  const [inkHex, setInkHex] = useState('#1E1A16');
-  const [bgMode, setBgMode] = useState<'solid' | 'gradient'>('solid');
-  const [gradientEndHex, setGradientEndHex] = useState('#E5D3A3');
-  const [gradientAngle, setGradientAngle] = useState(145);
-  const [cardTexture, setCardTexture] = useState<CardTexture>('none');
-  const [cornerRadius, setCornerRadius] = useState<CardCornerRadius>('soft');
-  const [borderStyle, setBorderStyle] = useState<NonNullable<StoryCard['borderStyle']>>('solid');
-  const [textAlign, setTextAlign] = useState<NonNullable<StoryCard['textAlign']>>('left');
-  const [outerRimEnabled, setOuterRimEnabled] = useState(true);
-  const [cardFont, setCardFont] = useState<CardFontStyle>('engraved');
-  const [artLayout, setArtLayout] = useState<CardArtLayout>('framed');
-  const [artShape, setArtShape] = useState<CardArtShape>('rounded');
-  const [artHeight, setArtHeight] = useState<CardArtHeight>('standard');
-  const [cardCode, setCardCode] = useState('ARCANA I');
-  const [showHeaderBadge, setShowHeaderBadge] = useState(true);
-  const [showTraitsRow, setShowTraitsRow] = useState(true);
-  const [showSummaryNotes, setShowSummaryNotes] = useState(true);
-
-  const [artMode, setArtMode] = useState<'image' | 'drawing'>('image');
-  const [title, setTitle] = useState('');
-  const [subtitle, setSubtitle] = useState('');
-  const [notes, setNotes] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
-  const [drawingDataUrl, setDrawingDataUrl] = useState('');
-  const [traitsInput, setTraitsInput] = useState('Observant, Guarded, Curious');
-  const [accentHex, setAccentHex] = useState(ACCENTS[0]);
-
-  const [stats, setStats] = useState<{ label: string; value: number }[]>([
-    { label: 'Presence', value: 82 },
-    { label: 'Conflict', value: 68 },
-    { label: 'Lore', value: 75 },
-    { label: 'Resolve', value: 79 },
-  ]);
-  const [showRadarChart, setShowRadarChart] = useState(true);
-  const [customFields, setCustomFields] = useState<CardCustomField[]>([
-    { id: 'cf-1', label: 'Role', value: '' },
-    { id: 'cf-2', label: 'Likes', value: '' },
-    { id: 'cf-3', label: 'Flaw', value: '' },
-  ]);
-  const [customBlocks, setCustomBlocks] = useState<CardFreeformBlock[]>([
-    { id: 'cb-1', kind: 'quote', label: 'Epigraph', value: '' },
-    { id: 'cb-2', kind: 'paragraph', label: 'Lore & Premise', value: '' },
-  ]);
-  const [sensoryPrompts, setSensoryPrompts] = useState<CardSensoryItem[]>(DEFAULT_SENSES);
-
-  const [backTitle, setBackTitle] = useState('Backstory & Hidden Notes');
-  const [backNotes, setBackNotes] = useState('');
-  const [backFields, setBackFields] = useState<CardCustomField[]>([
-    { id: 'bf-1', label: 'Inventory / Clues', value: '' },
-    { id: 'bf-2', label: 'Connections', value: '' },
-  ]);
-
-  // October AI Card Image Generator state
-  const [aiImagePrompt, setAiImagePrompt] = useState('');
-  const [aiImageStyle, setAiImageStyle] = useState('woodcut-tarot');
-  const [aiImageLoading, setAiImageLoading] = useState(false);
-  const [aiImageError, setAiImageError] = useState('');
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const titleInputRef = useRef<HTMLInputElement | null>(null);
-  const imageInputRef = useRef<HTMLInputElement | null>(null);
-  const traitsInputRef = useRef<HTMLInputElement | null>(null);
-
-  const filtered = useMemo(() => {
-    return filterType === 'all'
-      ? cards
-      : cards.filter((c) => resolveWikiCategory(c) === filterType);
-  }, [cards, filterType]);
-
-  const parsedTraits = useMemo(
-    () =>
-      traitsInput
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .slice(0, 5),
-    [traitsInput]
-  );
-
-  const openNewStudio = () => {
-    const startWiki: WikiCategory = filterType === 'all' ? 'character' : filterType;
-    const startType: StoryCard['cardType'] =
-      startWiki === 'character'
-        ? 'character'
-        : startWiki === 'location'
-        ? 'scene'
-        : startWiki === 'object'
-        ? 'item'
-        : 'lore';
-    setEditingCardId(null);
-    setCardType(startType);
-    setWikiCategory(startWiki);
-    setAliasesInput('');
-    setCustomTypeLabel(
-      startWiki === 'language'
-        ? 'LANGUAGE'
-        : startWiki === 'event'
-        ? 'HISTORICAL EVENT'
-        : startWiki === 'location'
-        ? 'LOCATION'
-        : ''
-    );
-    setTemplateStyle(defaultTemplateForType(startType));
-    setFrameStyle(startType === 'character' ? 'celestial' : 'woodcut');
-    setPaperTone(startType === 'character' ? 'sage-folio' : 'aged-cream');
-    setPaperHex('#F4EDE0');
-    setInkHex('#1E1A16');
-    setBgMode('solid');
-    setGradientEndHex('#E5D3A3');
-    setGradientAngle(145);
-    setCardTexture('none');
-    setCornerRadius('soft');
-    setBorderStyle('solid');
-    setTextAlign('left');
-    setOuterRimEnabled(true);
-    setCardFont('engraved');
-    setArtLayout('framed');
-    setArtShape('rounded');
-    setArtHeight('standard');
-    setCardCode(`FOLIO ${String(cards.length + 1).padStart(2, '0')}`);
-    setShowHeaderBadge(true);
-    setShowTraitsRow(true);
-    setShowSummaryNotes(true);
-    setArtMode('image');
-    setTitle('');
-    setSubtitle('');
-    setNotes('');
-    setImageUrl('');
-    setDrawingDataUrl('');
-    setTraitsInput('Observant, Guarded, Curious');
-    setAccentHex(ACCENTS[0]);
-    setStats([
-      { label: 'Presence', value: 82 },
-      { label: 'Conflict', value: 68 },
-      { label: 'Mystery', value: 79 },
-      { label: 'Resolve', value: 72 },
-    ]);
-    setShowRadarChart(true);
-    setCustomFields([
-      { id: `cf-${Date.now()}-1`, label: 'Class / Role', value: '' },
-      { id: `cf-${Date.now()}-2`, label: 'Likes', value: '' },
-      { id: `cf-${Date.now()}-3`, label: 'Personality', value: '' },
-    ]);
-    setCustomBlocks([]);
-    setSensoryPrompts(DEFAULT_SENSES.map((s) => ({ ...s })));
-    setBackTitle('Backstory & Hidden Notes');
-    setBackNotes('');
-    setBackFields([
-      { id: `bf-${Date.now()}-1`, label: 'Inventory / Clues', value: '' },
-      { id: `bf-${Date.now()}-2`, label: 'Allies & Tension', value: '' },
-    ]);
-    setAiImagePrompt('');
-    setAiImageError('');
-    setPreviewFlipped(false);
-    setStudioTab('front');
-    setShowStudio(true);
-  };
-
-  const openEditStudio = (card: StoryCard) => {
-    setEditingCardId(card.id);
-    setCardType(card.cardType);
-    setWikiCategory(resolveWikiCategory(card));
-    setAliasesInput((card.aliases || []).join(', '));
-    setCustomTypeLabel(card.customTypeLabel || '');
-    setTemplateStyle(card.templateStyle || defaultTemplateForType(card.cardType));
-    setFrameStyle(card.frameStyle || 'woodcut');
-    setPaperTone(card.paperTone || 'aged-cream');
-    setPaperHex(card.paperHex || '#F4EDE0');
-    setInkHex(card.inkHex || '#1E1A16');
-    setBgMode(card.bgMode || 'solid');
-    setGradientEndHex(card.gradientEndHex || '#E5D3A3');
-    setGradientAngle(Number.isFinite(card.gradientAngle) ? Number(card.gradientAngle) : 145);
-    setCardTexture(card.cardTexture || 'none');
-    setCornerRadius(card.cornerRadius || 'soft');
-    setBorderStyle(card.borderStyle || 'solid');
-    setTextAlign(card.textAlign || 'left');
-    setOuterRimEnabled(card.outerRimEnabled !== false);
-    setCardFont(card.cardFont || 'engraved');
-    setArtLayout(card.artLayout || 'framed');
-    setArtShape(card.artShape || 'rounded');
-    setArtHeight(card.artHeight || 'standard');
-    setCardCode(card.cardCode || 'NO. 01');
-    setShowHeaderBadge(card.showHeaderBadge !== false);
-    setShowTraitsRow(card.showTraitsRow !== false);
-    setShowSummaryNotes(card.showSummaryNotes !== false);
-    setArtMode(card.artMode || (card.drawingDataUrl ? 'drawing' : 'image'));
-    setTitle(card.title);
-    setSubtitle(card.subtitle || '');
-    setNotes(card.notes || '');
-    setImageUrl(card.imageUrl || '');
-    setDrawingDataUrl(card.drawingDataUrl || '');
-    setTraitsInput((card.traits || []).join(', '));
-    setAccentHex(card.accentHex || ACCENTS[0]);
-    setStats(
-      card.stats && card.stats.length > 0
-        ? card.stats.map((s) => ({ ...s }))
-        : [
-            { label: 'Presence', value: 80 },
-            { label: 'Conflict', value: 65 },
-            { label: 'Lore', value: 74 },
-          ]
-    );
-    setShowRadarChart(card.showRadarChart !== false);
-    setCustomFields(
-      card.customFields && card.customFields.length > 0
-        ? card.customFields.map((f) => ({ ...f }))
-        : [
-            { id: `cf-${Date.now()}-1`, label: 'Origin', value: card.subtitle || '' },
-            { id: `cf-${Date.now()}-2`, label: 'Personality', value: '' },
-          ]
-    );
-    setCustomBlocks(
-      card.customBlocks ? card.customBlocks.map((b) => ({ ...b })) : []
-    );
-    setSensoryPrompts(
-      card.sensoryPrompts && card.sensoryPrompts.length > 0
-        ? card.sensoryPrompts.map((s) => ({ ...s }))
-        : DEFAULT_SENSES.map((s) => ({ ...s }))
-    );
-    setBackTitle(card.backTitle || 'Backstory & Hidden Notes');
-    setBackNotes(card.backNotes || '');
-    setBackFields(
-      card.backFields && card.backFields.length > 0
-        ? card.backFields.map((f) => ({ ...f }))
-        : [{ id: `bf-${Date.now()}-1`, label: 'Inventory / Clues', value: '' }]
-    );
-    setAiImagePrompt('');
-    setAiImageError('');
-    setPreviewFlipped(false);
-    setStudioTab('front');
-    setShowStudio(true);
-  };
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!initialFocusedCardId) return;
-    const target = cards.find((c) => c.id === initialFocusedCardId);
-    if (target) {
-      if (target.cardType === 'character') {
-        setActiveCharacterSheetId(target.id);
+    const match = cards.find((c) => c.id === initialFocusedCardId);
+    if (match) {
+      if (match.cardType === 'character' || match.wikiCategory === 'character') {
+        setSheetCardId(match.id);
       } else {
-        openEditStudio(target);
+        setEditingCard({ ...match });
+        setIsCreatingNew(false);
+        setEditorTab('identity');
       }
     }
     onConsumeFocusedCardId?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialFocusedCardId]);
 
-  const handleDuplicateCard = (source: StoryCard) => {
-    const now = Date.now();
-    onAddCard({
-      ...source,
-      id: `card-${now}`,
-      ownerId,
-      title: `${source.title} (Copy)`,
-      createdAt: now,
-      updatedAt: now,
-    });
-  };
-
-  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const encoded = await compressUploadedImage(file);
-      setImageUrl(encoded);
-      setArtMode('image');
-    } finally {
-      e.target.value = '';
-    }
-  };
-
-  const handleGenerateAiCardArt = async () => {
-    const basePrompt =
-      aiImagePrompt.trim() ||
-      [title, subtitle, notes].filter(Boolean).join(' — ').slice(0, 400);
-    if (!basePrompt) {
-      setAiImageError('Describe what artwork you want or fill in a card title first.');
-      return;
-    }
-    setAiImageLoading(true);
-    setAiImageError('');
-    try {
-      const res = await fetch('/api/october-ai/image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: basePrompt,
-          target: 'story-card',
-          styleHint: aiImageStyle,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        imageDataUrl?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.imageDataUrl) {
-        setAiImageError(data.error || 'Could not generate artwork.');
-        return;
-      }
-      const compressed = await compressDataUrlForCloud(data.imageDataUrl, 720);
-      setImageUrl(compressed);
-      setArtMode('image');
-      if (artLayout === 'none') setArtLayout('framed');
-    } catch {
-      setAiImageError('Network error calling October AI Image Studio.');
-    } finally {
-      setAiImageLoading(false);
-    }
-  };
-
-  const handleFocusSection = (section: 'identity' | 'image' | 'stats' | 'traits' | 'back') => {
-    if (section === 'image') {
-      setPreviewFlipped(false);
-      setStudioTab('art');
-      setTimeout(() => imageInputRef.current?.focus(), 40);
-    } else if (section === 'stats') {
-      setPreviewFlipped(false);
-      setStudioTab('stats');
-    } else if (section === 'back') {
-      setPreviewFlipped(true);
-      setStudioTab('back');
-    } else if (section === 'traits') {
-      setPreviewFlipped(false);
-      setStudioTab('front');
-      setTimeout(() => traitsInputRef.current?.focus(), 40);
-    } else {
-      setPreviewFlipped(false);
-      setStudioTab('front');
-      setTimeout(() => titleInputRef.current?.focus(), 40);
-    }
-  };
-
-  const moveItem = <T,>(
-    setter: React.Dispatch<React.SetStateAction<T[]>>,
-    index: number,
-    delta: -1 | 1
-  ) => {
-    setter((prev) => {
-      const target = index + delta;
-      if (target < 0 || target >= prev.length) return prev;
-      const next = [...prev];
-      const [item] = next.splice(index, 1);
-      next.splice(target, 0, item);
-      return next;
-    });
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return;
-
-    const existing = editingCardId ? cards.find((c) => c.id === editingCardId) : undefined;
-    const now = Date.now();
-    const cleanedStats = stats
-      .filter((s) => s.label.trim())
-      .map((s) => ({
-        label: s.label.trim().slice(0, 32),
-        value: Number.isFinite(s.value) ? Math.max(0, Math.min(999, Math.round(s.value))) : 50,
-      }))
-      .slice(0, 8);
-
-    const nextCard: StoryCard = {
-      id: existing?.id || `card-${now}`,
-      ownerId: existing?.ownerId || ownerId,
-      cardType,
-      wikiCategory,
-      aliases: aliasesInput
-        .split(',')
-        .map((a) => a.trim())
-        .filter(Boolean)
-        .slice(0, 8),
-      customTypeLabel: customTypeLabel.trim() || undefined,
-      templateStyle,
-      frameStyle,
-      paperTone,
-      paperHex: paperTone === 'custom' ? paperHex : undefined,
-      inkHex: paperTone === 'custom' ? inkHex : undefined,
-      bgMode,
-      gradientEndHex: bgMode === 'gradient' ? gradientEndHex : undefined,
-      gradientAngle: bgMode === 'gradient' ? gradientAngle : undefined,
-      cardTexture,
-      cornerRadius,
-      borderStyle,
-      textAlign,
-      outerRimEnabled,
-      cardFont,
-      artLayout,
-      artShape,
-      artHeight,
-      cardCode: cardCode.trim() || undefined,
-      showHeaderBadge,
-      showTraitsRow,
-      showSummaryNotes,
-      artMode,
-      title: title.trim(),
-      subtitle:
-        subtitle.trim() || `${cardType.charAt(0).toUpperCase() + cardType.slice(1)} Card`,
-      notes: notes.trim(),
-      imageUrl: sanitizeMediaUrl(imageUrl) || undefined,
-      drawingDataUrl: sanitizeMediaUrl(drawingDataUrl) || undefined,
-      accentHex,
-      traits: parsedTraits,
-      stats: cleanedStats.length > 0 ? cleanedStats : [{ label: 'Presence', value: 80 }],
-      showRadarChart,
-      customFields: customFields
-        .filter((f) => f.label.trim() || f.value.trim())
-        .slice(0, 12),
-      customBlocks: customBlocks
-        .filter((b) => b.kind === 'divider' || b.label.trim() || b.value.trim())
-        .slice(0, 12),
-      sensoryPrompts: sensoryPrompts
-        .filter((s) => s.sense.trim() || s.detail.trim())
-        .slice(0, 8),
-      backTitle: backTitle.trim() || 'Backstory & Hidden Notes',
-      backNotes: backNotes.trim(),
-      backFields: backFields
-        .filter((f) => f.label.trim() || f.value.trim())
-        .slice(0, 12),
-      characterSheet: existing?.characterSheet,
-      createdAt: existing?.createdAt || now,
-      updatedAt: now,
-    };
-
-    if (existing) {
-      onUpdateCard(nextCard);
-    } else {
-      onAddCard(nextCard);
-    }
-    setShowStudio(false);
-    setEditingCardId(null);
-  };
-
-  const previewCard = useMemo(
-    () => ({
-      id: editingCardId || 'preview-card',
-      cardType,
-      customTypeLabel: customTypeLabel.trim() || undefined,
-      templateStyle,
-      frameStyle,
-      paperTone,
-      paperHex: paperTone === 'custom' ? paperHex : undefined,
-      inkHex: paperTone === 'custom' ? inkHex : undefined,
-      bgMode,
-      gradientEndHex: bgMode === 'gradient' ? gradientEndHex : undefined,
-      gradientAngle: bgMode === 'gradient' ? gradientAngle : undefined,
-      cardTexture,
-      cornerRadius,
-      borderStyle,
-      textAlign,
-      outerRimEnabled,
-      cardFont,
-      artLayout,
-      artShape,
-      artHeight,
-      cardCode,
-      showHeaderBadge,
-      showTraitsRow,
-      showSummaryNotes,
-      artMode,
-      title: title || 'Untitled Card',
-      subtitle: subtitle || `${cardType.charAt(0).toUpperCase() + cardType.slice(1)} Card`,
-      notes,
-      imageUrl: sanitizeMediaUrl(imageUrl) || undefined,
-      drawingDataUrl: sanitizeMediaUrl(drawingDataUrl) || undefined,
-      accentHex,
-      traits: parsedTraits,
-      stats,
-      showRadarChart,
-      customFields,
-      customBlocks,
-      sensoryPrompts,
-      backTitle,
-      backNotes,
-      backFields,
-    }),
-    [
-      editingCardId,
-      cardType,
-      customTypeLabel,
-      templateStyle,
-      frameStyle,
-      paperTone,
-      paperHex,
-      inkHex,
-      bgMode,
-      gradientEndHex,
-      gradientAngle,
-      cardTexture,
-      cornerRadius,
-      borderStyle,
-      textAlign,
-      outerRimEnabled,
-      cardFont,
-      artLayout,
-      artShape,
-      artHeight,
-      cardCode,
-      showHeaderBadge,
-      showTraitsRow,
-      showSummaryNotes,
-      artMode,
-      title,
-      subtitle,
-      notes,
-      imageUrl,
-      drawingDataUrl,
-      accentHex,
-      parsedTraits,
-      stats,
-      showRadarChart,
-      customFields,
-      customBlocks,
-      sensoryPrompts,
-      backTitle,
-      backNotes,
-      backFields,
-    ]
+  const characterCards = useMemo(
+    () => cards.filter((c) => c.cardType === 'character' || c.wikiCategory === 'character'),
+    [cards]
   );
 
-  const previewIndex = editingCardId
-    ? Math.max(0, filtered.findIndex((c) => c.id === editingCardId))
-    : 0;
-  const previewCardNo = String(previewIndex + 1).padStart(2, '0');
-  const previewTotalNo = String(
-    Math.max(1, filtered.length + (editingCardId ? 0 : 1))
-  ).padStart(2, '0');
+  const activeSheetCard = useMemo(
+    () => (sheetCardId ? cards.find((c) => c.id === sheetCardId) || null : null),
+    [cards, sheetCardId]
+  );
 
-  if (activeCharacterCard && !showStudio) {
+  const filteredCards = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return cards.filter((card) => {
+      if (filter !== 'all' && card.cardType !== filter) return false;
+      if (!q) return true;
+      return (
+        card.title.toLowerCase().includes(q) ||
+        (card.subtitle || '').toLowerCase().includes(q) ||
+        (card.notes || '').toLowerCase().includes(q) ||
+        (card.traits || []).some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [cards, filter, search]);
+
+  const handleDuplicate = (card: StoryCard) => {
+    const now = Date.now();
+    const copy: StoryCard = {
+      ...card,
+      id: `card-${now.toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      title: `${card.title || 'Untitled'} (Copy)`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    onAddCard(copy);
+  };
+
+  const handleOpenNewCard = (cardType: StoryCard['cardType'] = 'character') => {
+    setEditingCard(createDraftCard(ownerId, cardType));
+    setIsCreatingNew(true);
+    setEditorTab('identity');
+    setPreviewFlipped(false);
+  };
+
+  const handleCreateNewCharacterSheet = () => {
+    const draft = createDraftCard(ownerId, 'character');
+    draft.title = 'Untitled Character';
+    onAddCard(draft);
+    setSheetCardId(draft.id);
+  };
+
+  const handleSaveEditor = () => {
+    if (!editingCard) return;
+    const finalized: StoryCard = {
+      ...editingCard,
+      title: editingCard.title.trim() || 'Untitled Card',
+      updatedAt: Date.now(),
+    };
+    if (isCreatingNew) {
+      onAddCard(finalized);
+    } else {
+      onUpdateCard(finalized);
+    }
+    setEditingCard(null);
+    setIsCreatingNew(false);
+  };
+
+  if (activeSheetCard) {
     return (
-      <React.Suspense
-        fallback={
-          <div className="flex-1 h-full flex items-center justify-center text-xs text-[var(--text-muted)]">
-            Opening Character Sheet…
-          </div>
-        }
-      >
-        <CharacterSheetBuilder
-          card={activeCharacterCard}
-          allCharacterCards={characterCards}
-          onUpdateCard={onUpdateCard}
-          onSelectCharacter={(id) => setActiveCharacterSheetId(id)}
-          onCreateNewCharacter={handleCreateAndOpenCharacterSheet}
-          onOpenCardStudio={(c) => openEditStudio(c)}
-          onClose={() => setActiveCharacterSheetId(null)}
-        />
-      </React.Suspense>
+      <CharacterSheetBuilder
+        card={activeSheetCard}
+        allCharacterCards={characterCards}
+        allWorldCards={cards}
+        onSelectCard={(id) => setSheetCardId(id)}
+        onCreateNewCharacter={handleCreateNewCharacterSheet}
+        onUpdateCard={onUpdateCard}
+        onDuplicateCard={handleDuplicate}
+        onDeleteCard={onDeleteCard}
+        onClose={() => setSheetCardId(null)}
+      />
     );
   }
 
   return (
-    <div className="flex-1 h-full overflow-y-auto px-6 md:px-10 py-8">
-      <div className="max-w-6xl mx-auto space-y-7">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="font-editorial text-2xl md:text-3xl font-medium tracking-tight text-[var(--text-primary)]">
-              Story Wiki & Character Sheets
+    <div className="flex-1 h-full overflow-y-auto bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <div className="max-w-7xl mx-auto px-5 md:px-8 py-6 md:py-8 space-y-6">
+        {/* Header & Actions */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-5">
+          <div className="space-y-1">
+            <h1 className="font-editorial text-2xl md:text-3xl font-medium tracking-tight">
+              Story Wiki &amp; Cards
             </h1>
-            <p className="text-sm text-[var(--text-secondary)] mt-0.5">
-              Your personal encyclopedia of characters, locations, fictional languages, relics, and lore—auto-linked inside your manuscript.
+            <p className="text-xs md:text-sm text-[var(--text-muted)]">
+              Build flippable world cards, custom artwork, and modular character sheets for your story.
             </p>
           </div>
-
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] flex-wrap">
-              {(
-                [
-                  { id: 'all', label: 'All' },
-                  { id: 'character', label: 'Characters' },
-                  { id: 'location', label: 'Locations' },
-                  { id: 'language', label: 'Languages' },
-                  { id: 'object', label: 'Objects' },
-                  { id: 'event', label: 'Events' },
-                  { id: 'lore', label: 'Lore' },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setFilterType(t.id)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    filterType === t.id
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleOpenCharacterBuilder}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] whitespace-nowrap shrink-0"
+              onClick={handleCreateNewCharacterSheet}
+              className="px-3.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium hover:border-[var(--accent-primary)] inline-flex items-center gap-1.5"
             >
-              <UserRound className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
-              Character Builder
+              <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              <span>New Character Sheet</span>
             </button>
-
             <button
               type="button"
-              onClick={openNewStudio}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 whitespace-nowrap shrink-0"
+              onClick={() => handleOpenNewCard(filter === 'all' ? 'character' : filter)}
+              className="px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90 inline-flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
-              New Card
+              <span>New Story Card</span>
             </button>
           </div>
         </div>
 
-        {filtered.length === 0 ? (
-          <div className="indie-surface rounded-xl border border-[var(--border-hairline)] p-12 text-center space-y-3">
-            <SketchOpenNotebook className="w-24 h-18 mx-auto text-[var(--text-muted)]" />
-            <p className="font-editorial text-lg text-[var(--text-primary)]">No story cards yet</p>
-            <p className="text-xs text-[var(--text-muted)]">
-              Open the Character Builder to craft a modular parchment sheet, or create a custom story card.
-            </p>
+        {/* Filters + Search */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {FILTER_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const active = filter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setFilter(opt.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors border ${
+                    active
+                      ? 'border-[var(--accent-primary)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]/60'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search cards, traits, lore..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs focus:outline-none focus:border-[var(--accent-primary)]"
+            />
+          </div>
+        </div>
+
+        {/* Cards Grid */}
+        {filteredCards.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface)]/50 py-14 px-6 text-center space-y-3">
+            <Sparkles className="w-6 h-6 text-[var(--accent-primary)] mx-auto opacity-80" />
+            <div className="space-y-1">
+              <h2 className="font-editorial text-lg font-medium">No matching story cards yet</h2>
+              <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto">
+                Create a flippable world card for characters, locations, relics, or lore—or launch a full 3-column Character Sheet.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleOpenNewCard('character')}
+              className="px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium"
+            >
+              Create First Card
+            </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
-            {filtered.map((card, idx) => (
-              <StoryCardRenderer
-                key={card.id}
-                card={card}
-                cardNo={String(idx + 1).padStart(2, '0')}
-                totalNo={String(filtered.length).padStart(2, '0')}
-                onClickCard={() => {
-                  if (card.cardType === 'character') {
-                    setActiveCharacterSheetId(card.id);
-                  } else {
-                    openEditStudio(card);
-                  }
-                }}
-                onEditClick={() => openEditStudio(card)}
-                onDuplicateClick={() => handleDuplicateCard(card)}
-                onDeleteClick={() => onDeleteCard(card.id)}
-              />
-            ))}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            {filteredCards.map((card, index) => {
+              const isCharacter =
+                card.cardType === 'character' || card.wikiCategory === 'character';
+              return (
+                <div key={card.id} className="flex flex-col gap-2.5">
+                  <StoryCardRenderer
+                    card={card}
+                    cardNo={String(index + 1).padStart(2, '0')}
+                    totalNo={String(filteredCards.length).padStart(2, '0')}
+                    flipped={Boolean(flippedIds[card.id])}
+                    onToggleFlip={() =>
+                      setFlippedIds((prev) => ({ ...prev, [card.id]: !prev[card.id] }))
+                    }
+                    interactive
+                    onEditClick={() => {
+                      setEditingCard({ ...card });
+                      setIsCreatingNew(false);
+                      setEditorTab('identity');
+                      setPreviewFlipped(false);
+                    }}
+                    onDuplicateClick={() => handleDuplicate(card)}
+                    onDeleteClick={() => onDeleteCard(card.id)}
+                  />
+                  {isCharacter && (
+                    <button
+                      type="button"
+                      onClick={() => setSheetCardId(card.id)}
+                      className="w-full py-2 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--accent-primary)] text-xs font-medium text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                      <span>Open Modular Character Sheet</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
 
-      {/* Side-by-Side Live Unbound Card Studio Modal */}
-      <AnimatePresence>
-        {showStudio && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-          >
-            <motion.form
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              onSubmit={handleSubmit}
-              className="w-full max-w-6xl max-h-[94vh] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl flex flex-col md:flex-row overflow-hidden"
-            >
-              {/* Left Column: Flippable Tall Live Preview */}
-              <div className="md:w-[375px] shrink-0 bg-[var(--bg-canvas)] border-b md:border-b-0 md:border-r border-[var(--border-hairline)] p-5 flex flex-col items-center justify-between gap-3 overflow-y-auto">
-                <div className="w-full flex items-center justify-between">
-                  <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewFlipped(false)}
-                      className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
-                        !previewFlipped
-                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)]'
-                      }`}
-                    >
-                      Front
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewFlipped(true)}
-                      className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
-                        previewFlipped
-                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)]'
-                      }`}
-                    >
-                      Back
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setPreviewFlipped((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-warm)] hover:underline"
-                  >
-                    <RotateCw className="w-3 h-3" />
-                    Flip card
-                  </button>
-                </div>
-
-                <div className="w-full max-w-[330px] my-auto">
-                  <StoryCardRenderer
-                    card={previewCard}
-                    cardNo={previewCardNo}
-                    totalNo={previewTotalNo}
-                    flipped={previewFlipped}
-                    onToggleFlip={() => setPreviewFlipped((v) => !v)}
-                    interactive={false}
-                    onFocusSection={handleFocusSection}
-                  />
-                </div>
-
-                <p className="text-[11px] text-[var(--text-muted)] text-center">
-                  Click any region on the card to jump directly to its controls.
+      {/* Full Story Card Editor Modal */}
+      {editingCard && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isCreatingNew ? 'Create Story Card' : 'Edit Story Card'}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-5xl max-h-[90vh] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xl flex flex-col overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-5 py-3.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-editorial text-lg font-medium">
+                  {isCreatingNew ? 'Create Story Card' : `Edit: ${editingCard.title || 'Story Card'}`}
+                </h2>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Customize identity, template frame, paper tone, artwork, and flip-side notes.
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCard(null);
+                  setIsCreatingNew(false);
+                }}
+                aria-label="Close card editor"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-              {/* Right Column: Tabbed Freeform Studio */}
-              <div className="flex-1 flex flex-col min-h-0">
-                <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-hairline)] shrink-0">
-                  <div>
-                    <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
-                      {editingCardId ? 'Edit Story Card' : 'Create Story Card'}
-                    </h2>
-                    <p className="text-xs text-[var(--text-muted)]">
-                      No rigid rules—mix frames, paper stock, full-bleed art, sketches, and custom blocks freely.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowStudio(false);
-                      setEditingCardId(null);
-                    }}
-                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                    aria-label="Close card editor"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Studio Section Tabs */}
-                <div className="px-6 pt-3 pb-2 border-b border-[var(--border-hairline)] flex items-center gap-1.5 overflow-x-auto shrink-0">
+            {/* Modal Body: Left Controls + Right Live Preview */}
+            <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] overflow-hidden">
+              {/* Left Editor Controls */}
+              <div className="flex flex-col min-h-0 border-r border-[var(--border-hairline)]">
+                <div className="px-4 pt-2 border-b border-[var(--border-hairline)] flex items-center gap-1 overflow-x-auto shrink-0">
                   {(
                     [
-                      { id: 'front', label: 'Design & Fields', icon: Layers },
-                      { id: 'art', label: 'Draw / Art / AI', icon: PenTool },
-                      { id: 'stats', label: 'Stats & Senses', icon: Sliders },
-                      { id: 'back', label: 'Back Side', icon: RotateCw },
-                    ] as const
-                  ).map((t) => {
-                    const TabIcon = t.icon;
-                    const active = studioTab === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => {
-                          setStudioTab(t.id);
-                          setPreviewFlipped(t.id === 'back');
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                          active
-                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-hairline)]'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <TabIcon className="w-3.5 h-3.5" />
-                        {t.label}
-                      </button>
-                    );
-                  })}
+                      { id: 'identity', label: 'Identity' },
+                      { id: 'style', label: 'Card Style' },
+                      { id: 'artwork', label: 'Artwork & Sketch' },
+                      { id: 'details', label: 'Traits & Stats' },
+                      { id: 'back', label: 'Flip Side' },
+                    ] as { id: EditorTab; label: string }[]
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setEditorTab(t.id)}
+                      className={`px-3 py-2 text-xs whitespace-nowrap border-b-2 transition-colors ${
+                        editorTab === t.id
+                          ? 'border-[var(--accent-primary)] text-[var(--text-primary)] font-medium'
+                          : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-6 space-y-5">
-                  {studioTab === 'front' && (
-                    <>
-                      {/* Template Selector (5 styles including Unbound Freeform) */}
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                          Card Layout Template
+                <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                  {editorTab === 'identity' && (
+                    <div className="space-y-3.5">
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Title</span>
+                          <input
+                            type="text"
+                            value={editingCard.title}
+                            onChange={(e) =>
+                              setEditingCard({ ...editingCard, title: e.target.value })
+                            }
+                            placeholder="e.g. Elias Vance"
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          />
                         </label>
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                          {TEMPLATE_OPTIONS.map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setTemplateStyle(opt.id)}
-                              className={`p-2 rounded-xl border text-left transition-colors ${
-                                templateStyle === opt.id
-                                  ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)]'
-                                  : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)]/50 hover:border-[var(--text-muted)]'
-                              }`}
-                            >
-                              <div className="text-xs font-medium text-[var(--text-primary)] truncate">
-                                {opt.label}
-                              </div>
-                              <div className="text-[10px] text-[var(--text-muted)] truncate">
-                                {opt.hint}
-                              </div>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Old-School Frame Motif & Artwork Layout */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Old-School Frame Border
-                          </label>
-                          <div className="flex flex-wrap gap-1.5">
-                            {FRAME_OPTIONS.map((fr) => (
-                              <button
-                                key={fr.id}
-                                type="button"
-                                onClick={() => setFrameStyle(fr.id)}
-                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap ${
-                                  frameStyle === fr.id
-                                    ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                    : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                                }`}
-                              >
-                                {fr.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Artwork Placement & Font
-                          </label>
-                          <div className="flex flex-wrap gap-1.5">
-                            {ART_LAYOUT_OPTIONS.map((al) => (
-                              <button
-                                key={al.id}
-                                type="button"
-                                onClick={() => setArtLayout(al.id)}
-                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap ${
-                                  artLayout === al.id
-                                    ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                    : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                                }`}
-                              >
-                                {al.label}
-                              </button>
-                            ))}
-                            <span className="w-px h-5 bg-[var(--border-hairline)] self-center mx-0.5" />
-                            {FONT_OPTIONS.map((fo) => (
-                              <button
-                                key={fo.id}
-                                type="button"
-                                onClick={() => setCardFont(fo.id)}
-                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap ${
-                                  cardFont === fo.id
-                                    ? 'border-[var(--ink-warm)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                    : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                                }`}
-                              >
-                                {fo.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Paper Surface Tone & Accent */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-                        <div className="space-y-1.5">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Card Paper Stock
-                          </label>
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {PAPER_TONE_OPTIONS.map((pt) => (
-                              <button
-                                key={pt.id}
-                                type="button"
-                                onClick={() => setPaperTone(pt.id)}
-                                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] transition-colors ${
-                                  paperTone === pt.id
-                                    ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                    : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-                                }`}
-                              >
-                                <span
-                                  style={{ backgroundColor: pt.swatch }}
-                                  className="w-3 h-3 rounded-full border border-white/25 shrink-0"
-                                />
-                                <span className="truncate">{pt.label}</span>
-                              </button>
-                            ))}
-                          </div>
-                          {paperTone === 'custom' && (
-                            <div className="flex items-center gap-3 pt-1 text-xs">
-                              <label className="flex items-center gap-1.5 text-[var(--text-secondary)]">
-                                Paper
-                                <input
-                                  type="color"
-                                  value={paperHex}
-                                  onChange={(e) => setPaperHex(e.target.value)}
-                                  className="w-6 h-6 rounded cursor-pointer bg-transparent"
-                                />
-                              </label>
-                              <label className="flex items-center gap-1.5 text-[var(--text-secondary)]">
-                                Ink
-                                <input
-                                  type="color"
-                                  value={inkHex}
-                                  onChange={(e) => setInkHex(e.target.value)}
-                                  className="w-6 h-6 rounded cursor-pointer bg-transparent"
-                                />
-                              </label>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="space-y-2">
-                          <div className="space-y-1.5">
-                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                              Ink & Filigree Accent
-                            </label>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {ACCENTS.map((hex) => (
-                                <button
-                                  key={hex}
-                                  type="button"
-                                  onClick={() => setAccentHex(hex)}
-                                  aria-label={`Select accent ${hex}`}
-                                  className={`w-5 h-5 rounded-full border-2 transition-transform ${
-                                    accentHex === hex ? 'border-white scale-115' : 'border-transparent'
-                                  }`}
-                                  style={{ backgroundColor: hex }}
-                                />
-                              ))}
-                              <input
-                                type="color"
-                                aria-label="Custom accent color"
-                                value={accentHex}
-                                onChange={(e) => setAccentHex(e.target.value)}
-                                className="w-6 h-6 rounded cursor-pointer bg-transparent"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-[var(--text-secondary)]">
-                            <label className="flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={showHeaderBadge}
-                                onChange={(e) => setShowHeaderBadge(e.target.checked)}
-                              />
-                              Badge & Code
-                            </label>
-                            <label className="flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={showTraitsRow}
-                                onChange={(e) => setShowTraitsRow(e.target.checked)}
-                              />
-                              Traits Footer
-                            </label>
-                            <label className="flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={showSummaryNotes}
-                                onChange={(e) => setShowSummaryNotes(e.target.checked)}
-                              />
-                              Summary Notes
-                            </label>
-                            <label className="flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={outerRimEnabled}
-                                onChange={(e) => setOuterRimEnabled(e.target.checked)}
-                              />
-                              Metallic Rim
-                            </label>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Surface Fill, Texture, Geometry & Alignment */}
-                      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 p-3.5 space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="space-y-1.5">
-                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                              Background Mode
-                            </label>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {(['solid', 'gradient'] as const).map((mode) => (
-                                <button
-                                  key={mode}
-                                  type="button"
-                                  onClick={() => setBgMode(mode)}
-                                  className={`px-2.5 py-1 rounded-lg border text-[11px] capitalize ${
-                                    bgMode === mode
-                                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-                                  }`}
-                                >
-                                  {mode}
-                                </button>
-                              ))}
-                              {bgMode === 'gradient' && (
-                                <div className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
-                                  <input
-                                    type="color"
-                                    aria-label="Gradient second color"
-                                    value={gradientEndHex}
-                                    onChange={(e) => setGradientEndHex(e.target.value)}
-                                    className="w-6 h-6 rounded cursor-pointer bg-transparent"
-                                  />
-                                  <input
-                                    type="range"
-                                    min={0}
-                                    max={360}
-                                    value={gradientAngle}
-                                    onChange={(e) => setGradientAngle(Number(e.target.value))}
-                                    className="w-20 accent-[var(--accent-primary)]"
-                                  />
-                                  <span className="font-mono-nums">{gradientAngle}°</span>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="space-y-1.5">
-                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                              Paper Texture
-                            </label>
-                            <div className="flex flex-wrap gap-1">
-                              {TEXTURE_OPTIONS.map((tx) => (
-                                <button
-                                  key={tx.id}
-                                  type="button"
-                                  onClick={() => setCardTexture(tx.id)}
-                                  className={`px-2 py-1 rounded-lg border text-[11px] ${
-                                    cardTexture === tx.id
-                                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-                                  }`}
-                                >
-                                  {tx.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                              Corners
-                            </label>
-                            <div className="flex flex-wrap gap-1">
-                              {CORNER_OPTIONS.map((cr) => (
-                                <button
-                                  key={cr.id}
-                                  type="button"
-                                  onClick={() => setCornerRadius(cr.id)}
-                                  className={`px-2 py-1 rounded-md border text-[10.5px] ${
-                                    cornerRadius === cr.id
-                                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-                                  }`}
-                                >
-                                  {cr.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                              Border Line
-                            </label>
-                            <div className="flex flex-wrap gap-1">
-                              {BORDER_OPTIONS.map((bd) => (
-                                <button
-                                  key={bd.id}
-                                  type="button"
-                                  onClick={() => setBorderStyle(bd.id)}
-                                  className={`px-2 py-1 rounded-md border text-[10.5px] ${
-                                    borderStyle === bd.id
-                                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-                                  }`}
-                                >
-                                  {bd.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                              Text Align
-                            </label>
-                            <div className="flex gap-1">
-                              {(['left', 'center', 'right'] as const).map((al) => (
-                                <button
-                                  key={al}
-                                  type="button"
-                                  onClick={() => setTextAlign(al)}
-                                  className={`px-2.5 py-1 rounded-md border text-[10.5px] capitalize ${
-                                    textAlign === al
-                                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-                                  }`}
-                                >
-                                  {al}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Category, Custom Label, Card Code, Aliases */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Wiki Category
-                          </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Card Type</span>
                           <select
-                            value={wikiCategory}
+                            value={editingCard.cardType}
                             onChange={(e) => {
-                              const nextWiki = e.target.value as WikiCategory;
-                              setWikiCategory(nextWiki);
-                              setCardType(
-                                nextWiki === 'character'
-                                  ? 'character'
-                                  : nextWiki === 'location'
-                                  ? 'scene'
-                                  : nextWiki === 'object'
-                                  ? 'item'
-                                  : 'lore'
-                              );
+                              const nextType = e.target.value as StoryCard['cardType'];
+                              setEditingCard({
+                                ...editingCard,
+                                cardType: nextType,
+                                wikiCategory: defaultWikiCategory(nextType),
+                              });
                             }}
-                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
                           >
                             <option value="character">Character</option>
-                            <option value="location">Location / Setting</option>
-                            <option value="language">Fictional Language</option>
-                            <option value="object">Object / Relic</option>
-                            <option value="event">Important Event</option>
-                            <option value="lore">Lore / World</option>
+                            <option value="scene">Location / Scene</option>
+                            <option value="item">Relic / Object</option>
+                            <option value="lore">World Lore</option>
                           </select>
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Custom Badge Label
-                          </label>
-                          <input
-                            type="text"
-                            value={customTypeLabel}
-                            onChange={(e) => setCustomTypeLabel(e.target.value)}
-                            placeholder="e.g., VILLAIN, FACTION, DIALECT"
-                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
-                          />
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Aliases (auto-linked in text)
-                          </label>
-                          <input
-                            type="text"
-                            value={aliasesInput}
-                            onChange={(e) => setAliasesInput(e.target.value)}
-                            placeholder="e.g., The Keeper, Vance"
-                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
-                          />
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Traits (comma separated)
-                          </label>
-                          <input
-                            ref={traitsInputRef}
-                            type="text"
-                            value={traitsInput}
-                            onChange={(e) => setTraitsInput(e.target.value)}
-                            placeholder="Observant, Guarded"
-                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Card Title
-                          </label>
-                          <input
-                            ref={titleInputRef}
-                            type="text"
-                            required
-                            value={title}
-                            onChange={(e) => setTitle(e.target.value)}
-                            placeholder="e.g., Egad the Wandering Bard"
-                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)]"
-                          />
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Subtitle / Role / Epigraph
-                          </label>
-                          <input
-                            type="text"
-                            value={subtitle}
-                            onChange={(e) => setSubtitle(e.target.value)}
-                            placeholder="e.g., Son of Quetzal · Chapter 1"
-                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                          Summary Notes
                         </label>
-                        <textarea
-                          rows={2}
-                          value={notes}
-                          onChange={(e) => setNotes(e.target.value)}
-                          placeholder="Key traits, atmosphere, rules, or story role..."
-                          className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
-                        />
                       </div>
 
-                      {/* Universal Modular Blocks Builder (Works on every card template) */}
-                      <div className="space-y-2.5 pt-2 border-t border-[var(--border-hairline)]">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div>
-                            <label className="text-xs font-medium text-[var(--text-primary)]">
-                              Modular Card Blocks (Works on All Layouts)
-                            </label>
-                            <p className="text-[11px] text-[var(--text-muted)]">
-                              Stack notes, quotes, stat bars, star ratings, checklists, tags, or dividers in any order.
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {(
-                              [
-                                { kind: 'key-value', label: '+ Key/Value' },
-                                { kind: 'paragraph', label: '+ Note' },
-                                { kind: 'quote', label: '+ Quote' },
-                                { kind: 'stat', label: '+ Stat Bar' },
-                                { kind: 'rating', label: '+ Rating' },
-                                { kind: 'checklist', label: '+ Checklist' },
-                                { kind: 'tags', label: '+ Tags' },
-                                { kind: 'divider', label: '+ Divider' },
-                              ] as const
-                            ).map((btn) => (
-                              <button
-                                key={btn.kind}
-                                type="button"
-                                onClick={() =>
-                                  setCustomBlocks((prev) => [
-                                    ...prev,
-                                    {
-                                      id: `cb-${Date.now()}-${prev.length}`,
-                                      kind: btn.kind,
-                                      label:
-                                        btn.kind === 'quote'
-                                          ? 'Source'
-                                          : btn.kind === 'stat'
-                                          ? 'Attribute'
-                                          : btn.kind === 'rating'
-                                          ? 'Intensity'
-                                          : btn.kind === 'checklist'
-                                          ? 'Goals'
-                                          : btn.kind === 'tags'
-                                          ? 'Motifs'
-                                          : btn.kind === 'divider'
-                                          ? 'Section'
-                                          : 'Label',
-                                      value:
-                                        btn.kind === 'checklist'
-                                          ? '[x] First beat, Second beat'
-                                          : btn.kind === 'tags'
-                                          ? 'velvet, rain, secret'
-                                          : '',
-                                      numValue:
-                                        btn.kind === 'stat'
-                                          ? 75
-                                          : btn.kind === 'rating'
-                                          ? 4
-                                          : undefined,
-                                    },
-                                  ])
-                                }
-                                className="px-2 py-1 rounded-md border border-[var(--border-hairline)] text-[11px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                              >
-                                {btn.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="space-y-2">
-                          {customBlocks.map((blk, idx) => (
-                            <div
-                              key={blk.id}
-                              className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70"
-                            >
-                              <span className="text-[10px] font-mono-nums uppercase text-[var(--text-muted)] w-16 shrink-0">
-                                {blk.kind}
-                              </span>
-                              <input
-                                type="text"
-                                value={blk.label}
-                                onChange={(e) =>
-                                  setCustomBlocks((prev) =>
-                                    prev.map((b) =>
-                                      b.id === blk.id ? { ...b, label: e.target.value } : b
-                                    )
-                                  )
-                                }
-                                placeholder="Label"
-                                className="sm:w-28 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)]"
-                              />
-                              {blk.kind === 'stat' || blk.kind === 'rating' ? (
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={blk.kind === 'rating' ? 5 : 100}
-                                  value={blk.numValue ?? (blk.kind === 'rating' ? 4 : 75)}
-                                  onChange={(e) =>
-                                    setCustomBlocks((prev) =>
-                                      prev.map((b) =>
-                                        b.id === blk.id
-                                          ? { ...b, numValue: Number(e.target.value) }
-                                          : b
-                                      )
-                                    )
-                                  }
-                                  className="w-20 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-mono-nums text-[var(--text-primary)]"
-                                />
-                              ) : blk.kind === 'divider' ? (
-                                <span className="flex-1 text-[11px] text-[var(--text-muted)]">
-                                  Horizontal rule with optional label
-                                </span>
-                              ) : (
-                                <input
-                                  type="text"
-                                  value={blk.value}
-                                  onChange={(e) =>
-                                    setCustomBlocks((prev) =>
-                                      prev.map((b) =>
-                                        b.id === blk.id ? { ...b, value: e.target.value } : b
-                                      )
-                                    )
-                                  }
-                                  placeholder={
-                                    blk.kind === 'checklist'
-                                      ? 'Comma items ([x] Done, Next item)'
-                                      : blk.kind === 'tags'
-                                      ? 'Comma separated tags'
-                                      : `Enter ${blk.kind} content...`
-                                  }
-                                  className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
-                                />
-                              )}
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => moveItem(setCustomBlocks, idx, -1)}
-                                  disabled={idx === 0}
-                                  aria-label="Move block up"
-                                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                                >
-                                  <ArrowUp className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => moveItem(setCustomBlocks, idx, 1)}
-                                  disabled={idx === customBlocks.length - 1}
-                                  aria-label="Move block down"
-                                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                                >
-                                  <ArrowDown className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setCustomBlocks((prev) => prev.filter((b) => b.id !== blk.id))
-                                  }
-                                  aria-label="Remove block"
-                                  className="p-1 text-[var(--text-muted)] hover:text-red-400"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Custom Editable & Reorderable Fields */}
-                      <div className="space-y-2 pt-2 border-t border-[var(--border-hairline)]">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <label className="text-xs font-medium text-[var(--text-primary)]">
-                              Custom Card Fields (RPG, Profile & Full-Bleed Specs)
-                            </label>
-                            <p className="text-[11px] text-[var(--text-muted)]">
-                              Rename labels (Age, Pronouns, Weakness, Faction...) or reorder rows freely.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCustomFields((prev) => [
-                                ...prev,
-                                { id: `cf-${Date.now()}`, label: 'Custom Field', value: '' },
-                              ])
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Subtitle / Role</span>
+                          <input
+                            type="text"
+                            value={editingCard.subtitle}
+                            onChange={(e) =>
+                              setEditingCard({ ...editingCard, subtitle: e.target.value })
                             }
-                            className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1"
-                          >
-                            <Plus className="w-3 h-3" />
-                            Add Field
-                          </button>
-                        </div>
+                            placeholder="Archivist · Beacon Point"
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          />
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Card Code</span>
+                          <input
+                            type="text"
+                            value={editingCard.cardCode || ''}
+                            onChange={(e) =>
+                              setEditingCard({ ...editingCard, cardCode: e.target.value })
+                            }
+                            placeholder="ARC-01"
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          />
+                        </label>
+                      </div>
 
-                        <div className="space-y-2">
-                          {customFields.map((field, idx) => (
-                            <div
-                              key={field.id}
-                              className="flex items-center gap-2 p-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70"
-                            >
-                              <input
-                                type="text"
-                                value={field.label}
-                                onChange={(e) =>
-                                  setCustomFields((prev) =>
-                                    prev.map((f) =>
-                                      f.id === field.id ? { ...f, label: e.target.value } : f
-                                    )
-                                  )
-                                }
-                                placeholder="Field Label"
-                                className="w-32 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)]"
-                              />
-                              <input
-                                type="text"
-                                value={field.value}
-                                onChange={(e) =>
-                                  setCustomFields((prev) =>
-                                    prev.map((f) =>
-                                      f.id === field.id ? { ...f, value: e.target.value } : f
-                                    )
-                                  )
-                                }
-                                placeholder="Field value..."
-                                className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => moveItem(setCustomFields, idx, -1)}
-                                disabled={idx === 0}
-                                aria-label="Move field up"
-                                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                              >
-                                <ArrowUp className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => moveItem(setCustomFields, idx, 1)}
-                                disabled={idx === customFields.length - 1}
-                                aria-label="Move field down"
-                                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                              >
-                                <ArrowDown className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCustomFields((prev) => prev.filter((f) => f.id !== field.id))
-                                }
-                                aria-label="Remove field"
-                                className="p-1 text-[var(--text-muted)] hover:text-red-400"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                      <label className="block space-y-1 text-xs">
+                        <span className="text-[var(--text-muted)]">Summary Notes</span>
+                        <textarea
+                          rows={4}
+                          value={editingCard.notes}
+                          onChange={(e) =>
+                            setEditingCard({ ...editingCard, notes: e.target.value })
+                          }
+                          placeholder="Key description, voice, atmosphere, or significance..."
+                          className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs resize-y"
+                        />
+                      </label>
+
+                      <div className="space-y-1.5">
+                        <span className="text-xs text-[var(--text-muted)]">Accent Ink</span>
+                        <div className="flex items-center gap-2">
+                          {ACCENT_SWATCHES.map((hex) => (
+                            <button
+                              key={hex}
+                              type="button"
+                              onClick={() => setEditingCard({ ...editingCard, accentHex: hex })}
+                              style={{ backgroundColor: hex }}
+                              className={`w-6 h-6 rounded-full border ${
+                                editingCard.accentHex === hex
+                                  ? 'ring-2 ring-offset-2 ring-[var(--text-primary)]'
+                                  : 'border-white/30'
+                              }`}
+                            />
                           ))}
+                          <input
+                            type="color"
+                            value={editingCard.accentHex || '#C25224'}
+                            onChange={(e) =>
+                              setEditingCard({ ...editingCard, accentHex: e.target.value })
+                            }
+                            className="w-7 h-7 rounded cursor-pointer border border-[var(--border-hairline)]"
+                          />
                         </div>
                       </div>
-                    </>
+                    </div>
                   )}
 
-                  {studioTab === 'art' && (
-                    <div className="space-y-5">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 p-3">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Artwork Frame Shape
-                          </label>
-                          <div className="flex flex-wrap gap-1.5">
-                            {ART_SHAPE_OPTIONS.map((sh) => (
-                              <button
-                                key={sh.id}
-                                type="button"
-                                onClick={() => setArtShape(sh.id)}
-                                className={`px-2.5 py-1 rounded-md border text-[11px] ${
-                                  artShape === sh.id
-                                    ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                    : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-                                }`}
-                              >
-                                {sh.label}
-                              </button>
+                  {editorTab === 'style' && (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Card Template</span>
+                          <select
+                            value={editingCard.templateStyle || 'trading'}
+                            onChange={(e) =>
+                              setEditingCard({
+                                ...editingCard,
+                                templateStyle: e.target.value as CardTemplateStyle,
+                              })
+                            }
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          >
+                            {TEMPLATE_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
                             ))}
-                          </div>
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                            Artwork Height
-                          </label>
-                          <div className="flex flex-wrap gap-1.5">
-                            {ART_HEIGHT_OPTIONS.map((ht) => (
-                              <button
-                                key={ht.id}
-                                type="button"
-                                onClick={() => setArtHeight(ht.id)}
-                                className={`px-2.5 py-1 rounded-md border text-[11px] ${
-                                  artHeight === ht.id
-                                    ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                    : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-                                }`}
-                              >
-                                {ht.label}
-                              </button>
+                          </select>
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Frame Style</span>
+                          <select
+                            value={editingCard.frameStyle || 'archival'}
+                            onChange={(e) =>
+                              setEditingCard({
+                                ...editingCard,
+                                frameStyle: e.target.value as CardFrameStyle,
+                              })
+                            }
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          >
+                            {FRAME_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
                             ))}
-                          </div>
-                        </div>
+                          </select>
+                        </label>
                       </div>
 
-                      <div className="flex items-center justify-between gap-3 flex-wrap">
-                        <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-                          <button
-                            type="button"
-                            onClick={() => setArtMode('drawing')}
-                            className={`px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors ${
-                              artMode === 'drawing'
-                                ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                            }`}
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Paper Tone</span>
+                          <select
+                            value={editingCard.paperTone || 'aged-cream'}
+                            onChange={(e) =>
+                              setEditingCard({
+                                ...editingCard,
+                                paperTone: e.target.value as CardPaperTone,
+                              })
+                            }
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
                           >
-                            <PenTool className="w-3.5 h-3.5" />
-                            Draw Inside Card
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setArtMode('image')}
-                            className={`px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors ${
-                              artMode === 'image'
-                                ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                            }`}
+                            {PAPER_TONE_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Typography</span>
+                          <select
+                            value={editingCard.cardFont || 'editorial'}
+                            onChange={(e) =>
+                              setEditingCard({
+                                ...editingCard,
+                                cardFont: e.target.value as CardFontStyle,
+                              })
+                            }
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
                           >
-                            <ImagePlus className="w-3.5 h-3.5" />
-                            Attach / Generate Art
-                          </button>
-                        </div>
-
-                        <span className="text-[11px] text-[var(--text-muted)]">
-                          Active display:{' '}
-                          <strong className="text-[var(--text-primary)]">
-                            {artMode === 'drawing' ? 'Hand Sketch' : 'Artwork Image'}
-                          </strong>
-                        </span>
+                            {FONT_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       </div>
 
-                      {artMode === 'drawing' ? (
-                        <CardSketchCanvas
-                          value={drawingDataUrl}
-                          backdropImageUrl={imageUrl}
-                          accentHex={accentHex}
-                          aspect="portrait"
-                          onChange={(dataUrl) => setDrawingDataUrl(dataUrl)}
-                        />
-                      ) : (
-                        <div className="space-y-4">
-                          <div className="flex items-center gap-2">
+                      {editingCard.paperTone === 'custom' && (
+                        <div className="grid grid-cols-2 gap-3">
+                          <label className="space-y-1 text-xs">
+                            <span className="text-[var(--text-muted)]">Custom Paper Hex</span>
                             <input
-                              ref={fileInputRef}
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => void handleImageFileChange(e)}
-                              className="hidden"
+                              type="color"
+                              value={editingCard.paperHex || '#F4EDE0'}
+                              onChange={(e) =>
+                                setEditingCard({ ...editingCard, paperHex: e.target.value })
+                              }
+                              className="w-full h-9 rounded border border-[var(--border-hairline)]"
                             />
+                          </label>
+                          <label className="space-y-1 text-xs">
+                            <span className="text-[var(--text-muted)]">Custom Ink Hex</span>
+                            <input
+                              type="color"
+                              value={editingCard.inkHex || '#1E1A16'}
+                              onChange={(e) =>
+                                setEditingCard({ ...editingCard, inkHex: e.target.value })
+                              }
+                              className="w-full h-9 rounded border border-[var(--border-hairline)]"
+                            />
+                          </label>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Surface Texture</span>
+                          <select
+                            value={editingCard.cardTexture || 'none'}
+                            onChange={(e) =>
+                              setEditingCard({
+                                ...editingCard,
+                                cardTexture: e.target.value as CardTexture,
+                              })
+                            }
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          >
+                            {TEXTURE_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Corner Radius</span>
+                          <select
+                            value={editingCard.cornerRadius || 'soft'}
+                            onChange={(e) =>
+                              setEditingCard({
+                                ...editingCard,
+                                cornerRadius: e.target.value as CardCornerRadius,
+                              })
+                            }
+                            className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          >
+                            {CORNER_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-3">
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Art Layout</span>
+                          <select
+                            value={editingCard.artLayout || 'framed'}
+                            onChange={(e) =>
+                              setEditingCard({
+                                ...editingCard,
+                                artLayout: e.target.value as CardArtLayout,
+                              })
+                            }
+                            className="w-full px-2.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          >
+                            {ART_LAYOUT_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Art Shape</span>
+                          <select
+                            value={editingCard.artShape || 'rounded'}
+                            onChange={(e) =>
+                              setEditingCard({
+                                ...editingCard,
+                                artShape: e.target.value as CardArtShape,
+                              })
+                            }
+                            className="w-full px-2.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          >
+                            {ART_SHAPE_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="space-y-1 text-xs">
+                          <span className="text-[var(--text-muted)]">Art Height</span>
+                          <select
+                            value={editingCard.artHeight || 'standard'}
+                            onChange={(e) =>
+                              setEditingCard({
+                                ...editingCard,
+                                artHeight: e.target.value as CardArtHeight,
+                              })
+                            }
+                            className="w-full px-2.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          >
+                            {ART_HEIGHT_OPTIONS.map((o) => (
+                              <option key={o.id} value={o.id}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {editorTab === 'artwork' && (
+                    <div className="space-y-4">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingCard({ ...editingCard, artMode: 'image' })}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 border ${
+                            (editingCard.artMode || 'image') === 'image'
+                              ? 'border-[var(--accent-primary)] bg-[var(--bg-canvas)]'
+                              : 'border-[var(--border-hairline)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          <ImageIcon className="w-3.5 h-3.5" />
+                          Photo / Upload
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingCard({ ...editingCard, artMode: 'drawing' })}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 border ${
+                            editingCard.artMode === 'drawing'
+                              ? 'border-[var(--accent-primary)] bg-[var(--bg-canvas)]'
+                              : 'border-[var(--border-hairline)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          <PenTool className="w-3.5 h-3.5" />
+                          Hand Sketch
+                        </button>
+                      </div>
+
+                      {(editingCard.artMode || 'image') === 'image' ? (
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => fileInputRef.current?.click()}
-                              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors shrink-0"
+                              onClick={() => uploadInputRef.current?.click()}
+                              className="px-3.5 py-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium inline-flex items-center gap-1.5"
                             >
                               <Upload className="w-3.5 h-3.5" />
                               Upload Image
                             </button>
-
+                            {editingCard.imageUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingCard({ ...editingCard, imageUrl: '' })}
+                                className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-muted)]"
+                              >
+                                Remove Image
+                              </button>
+                            )}
                             <input
-                              ref={imageInputRef}
-                              type="text"
-                              value={imageUrl.startsWith('data:') ? '' : imageUrl}
-                              onChange={(e) => setImageUrl(e.target.value)}
-                              placeholder={
-                                imageUrl.startsWith('data:')
-                                  ? 'Custom image active (paste URL to replace)'
-                                  : 'Or paste an image URL...'
-                              }
-                              className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
+                              ref={uploadInputRef}
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const f = e.target.files?.[0];
+                                if (!f) return;
+                                const dataUrl = await readImageFile(f);
+                                setEditingCard((prev) =>
+                                  prev ? { ...prev, imageUrl: dataUrl, artMode: 'image' } : prev
+                                );
+                                e.target.value = '';
+                              }}
                             />
-
-                            {imageUrl && (
-                              <button
-                                type="button"
-                                onClick={() => setImageUrl('')}
-                                className="px-2.5 py-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-red-400"
-                              >
-                                Clear
-                              </button>
-                            )}
                           </div>
-
-
-                          {/* October AI Image Studio Integration */}
-                          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-4 space-y-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5">
-                                <Sparkles className="w-4 h-4 text-[var(--ink-warm)]" />
-                                <span className="text-xs font-semibold text-[var(--text-primary)]">
-                                  Generate Card Illustration with October AI
-                                </span>
-                              </div>
-                              <span className="text-[10px] font-mono-nums text-[var(--text-muted)]">
-                                Uses your personal Gemini credits
-                              </span>
-                            </div>
-
-                            <div className="flex flex-wrap gap-1.5">
-                              {AI_STYLE_OPTIONS.map((st) => (
-                                <button
-                                  key={st.id}
-                                  type="button"
-                                  onClick={() => setAiImageStyle(st.id)}
-                                  className={`px-2.5 py-1 rounded-md border text-[11px] transition-colors ${
-                                    aiImageStyle === st.id
-                                      ? 'border-[var(--ink-warm)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
-                                  }`}
-                                >
-                                  {st.label}
-                                </button>
-                              ))}
-                            </div>
-
-                            <div className="flex gap-2">
-                              <input
-                                type="text"
-                                value={aiImagePrompt}
-                                onChange={(e) => setAiImagePrompt(e.target.value)}
-                                placeholder={
-                                  title
-                                    ? `Describe artwork for "${title}" (or leave blank to use card details)...`
-                                    : 'e.g., Tired elf bard with blue cloak and golden lute on ochre background...'
-                                }
-                                className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
-                              />
-                              <button
-                                type="button"
-                                disabled={aiImageLoading}
-                                onClick={() => void handleGenerateAiCardArt()}
-                                className="px-3.5 py-2 rounded-lg bg-[var(--ink-warm)] text-[#141416] text-xs font-semibold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5 shrink-0 whitespace-nowrap"
-                              >
-                                {aiImageLoading ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <Sparkles className="w-3.5 h-3.5" />
-                                )}
-                                {aiImageLoading ? 'Painting...' : 'Generate Art'}
-                              </button>
-                            </div>
-
-                            {aiImageError && (
-                              <p className="text-[11px] text-amber-300 leading-snug">
-                                {aiImageError}
-                              </p>
-                            )}
-                          </div>
+                          <label className="block space-y-1 text-xs">
+                            <span className="text-[var(--text-muted)]">Or Paste Image URL</span>
+                            <input
+                              type="url"
+                              value={
+                                editingCard.imageUrl?.startsWith('data:')
+                                  ? ''
+                                  : editingCard.imageUrl || ''
+                              }
+                              onChange={(e) =>
+                                setEditingCard({ ...editingCard, imageUrl: e.target.value })
+                              }
+                              placeholder="https://..."
+                              className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                            />
+                          </label>
                         </div>
+                      ) : (
+                        <CardSketchCanvas
+                          value={editingCard.drawingDataUrl}
+                          backdropImageUrl={editingCard.imageUrl}
+                          accentHex={editingCard.accentHex || '#C25224'}
+                          onChange={(dataUrl) =>
+                            setEditingCard({
+                              ...editingCard,
+                              drawingDataUrl: dataUrl,
+                              artMode: 'drawing',
+                            })
+                          }
+                        />
                       )}
                     </div>
                   )}
 
-                  {studioTab === 'stats' && (
-                    <div className="space-y-5">
-                      <div className="space-y-2.5">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div>
-                            <label className="text-xs font-medium text-[var(--text-primary)]">
-                              Card Stats & Abilities
-                            </label>
-                            <p className="text-[11px] text-[var(--text-muted)]">
-                              Powers Trading HP/Moves and the RPG & Full-Bleed Radar Chart.
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={showRadarChart}
-                                onChange={(e) => setShowRadarChart(e.target.checked)}
-                              />
-                              Radar Chart
-                            </label>
+                  {editorTab === 'details' && (
+                    <div className="space-y-4">
+                      {/* Traits */}
+                      <div className="space-y-2">
+                        <span className="text-xs font-medium text-[var(--text-muted)]">
+                          Traits &amp; Keywords
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(editingCard.traits || []).map((t, idx) => (
+                            <span
+                              key={`${t}-${idx}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs bg-[var(--bg-canvas)] border border-[var(--border-hairline)]"
+                            >
+                              {t}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingCard({
+                                    ...editingCard,
+                                    traits: editingCard.traits.filter((_, i) => i !== idx),
+                                  })
+                                }
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={traitDraft}
+                            onChange={(e) => setTraitDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                const val = traitDraft.trim();
+                                if (!val) return;
+                                setEditingCard({
+                                  ...editingCard,
+                                  traits: [...editingCard.traits, val],
+                                });
+                                setTraitDraft('');
+                              }
+                            }}
+                            placeholder="Add trait + Enter..."
+                            className="flex-1 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Stats */}
+                      <div className="space-y-2 pt-2 border-t border-[var(--border-hairline)]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-[var(--text-muted)]">
+                            Stats &amp; Meters
+                          </span>
+                          <label className="inline-flex items-center gap-1.5 text-xs">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(editingCard.showRadarChart)}
+                              onChange={(e) =>
+                                setEditingCard({
+                                  ...editingCard,
+                                  showRadarChart: e.target.checked,
+                                })
+                              }
+                            />
+                            <span>Radar chart</span>
+                          </label>
+                        </div>
+                        {(editingCard.stats || []).map((st, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={st.label}
+                              onChange={(e) =>
+                                setEditingCard({
+                                  ...editingCard,
+                                  stats: editingCard.stats.map((s, i) =>
+                                    i === idx ? { ...s, label: e.target.value } : s
+                                  ),
+                                })
+                              }
+                              className="w-28 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
+                            />
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={st.value}
+                              onChange={(e) =>
+                                setEditingCard({
+                                  ...editingCard,
+                                  stats: editingCard.stats.map((s, i) =>
+                                    i === idx ? { ...s, value: Number(e.target.value) } : s
+                                  ),
+                                })
+                              }
+                              className="flex-1"
+                            />
+                            <span className="text-xs font-mono-nums w-7 text-right">
+                              {st.value}
+                            </span>
                             <button
                               type="button"
                               onClick={() =>
-                                setStats((prev) =>
-                                  prev.length < 8 ? [...prev, { label: 'New Stat', value: 70 }] : prev
-                                )
+                                setEditingCard({
+                                  ...editingCard,
+                                  stats: editingCard.stats.filter((_, i) => i !== idx),
+                                })
                               }
-                              className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1"
                             >
-                              <Plus className="w-3 h-3" />
-                              Add Stat
+                              <X className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                             </button>
                           </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {stats.map((st, idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-center gap-2 p-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70"
-                            >
-                              <input
-                                type="text"
-                                value={st.label}
-                                onChange={(e) =>
-                                  setStats((prev) =>
-                                    prev.map((item, i) =>
-                                      i === idx ? { ...item, label: e.target.value } : item
-                                    )
-                                  )
-                                }
-                                placeholder={`Stat ${idx + 1}`}
-                                className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] focus:outline-none"
-                              />
-                              <input
-                                type="number"
-                                min={0}
-                                max={999}
-                                value={st.value}
-                                onChange={(e) =>
-                                  setStats((prev) =>
-                                    prev.map((item, i) =>
-                                      i === idx ? { ...item, value: Number(e.target.value) } : item
-                                    )
-                                  )
-                                }
-                                className="w-16 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-mono-nums text-right text-[var(--text-primary)]"
-                              />
-                              {stats.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setStats((prev) => prev.filter((_, i) => i !== idx))
-                                  }
-                                  aria-label="Remove stat"
-                                  className="p-1 text-[var(--text-muted)] hover:text-red-400"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Sensory Prompts */}
-                      <div className="space-y-2.5 pt-3 border-t border-[var(--border-hairline)]">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <label className="text-xs font-medium text-[var(--text-primary)]">
-                              Sensory & Atmosphere Prompts
-                            </label>
-                            <p className="text-[11px] text-[var(--text-muted)]">
-                              Used by Sensory Scene layout—rename any sense row freely.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSensoryPrompts((prev) =>
-                                prev.length < 8
-                                  ? [...prev, { sense: 'Atmosphere', detail: '' }]
-                                  : prev
-                              )
-                            }
-                            className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1"
-                          >
-                            <Plus className="w-3 h-3" />
-                            Add Cue
-                          </button>
-                        </div>
-
-                        <div className="space-y-2">
-                          {sensoryPrompts.map((item, idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-center gap-2 p-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70"
-                            >
-                              <input
-                                type="text"
-                                value={item.sense}
-                                onChange={(e) =>
-                                  setSensoryPrompts((prev) =>
-                                    prev.map((s, i) =>
-                                      i === idx ? { ...s, sense: e.target.value } : s
-                                    )
-                                  )
-                                }
-                                className="w-24 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)]"
-                              />
-                              <input
-                                type="text"
-                                value={item.detail}
-                                onChange={(e) =>
-                                  setSensoryPrompts((prev) =>
-                                    prev.map((s, i) =>
-                                      i === idx ? { ...s, detail: e.target.value } : s
-                                    )
-                                  )
-                                }
-                                placeholder={`What can you ${item.sense.toLowerCase()}...`}
-                                className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
-                              />
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSensoryPrompts((prev) => prev.filter((_, i) => i !== idx))
-                                }
-                                aria-label="Remove sensory cue"
-                                className="p-1 text-[var(--text-muted)] hover:text-red-400"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingCard({
+                              ...editingCard,
+                              stats: [...editingCard.stats, { label: 'Stat', value: 70 }],
+                            })
+                          }
+                          className="text-xs font-medium text-[var(--accent-primary)] inline-flex items-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Add Stat
+                        </button>
                       </div>
                     </div>
                   )}
 
-                  {studioTab === 'back' && (
-                    <div className="space-y-4">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                          Reverse Side Header
-                        </label>
+                  {editorTab === 'back' && (
+                    <div className="space-y-3.5">
+                      <label className="block space-y-1 text-xs">
+                        <span className="text-[var(--text-muted)]">Back Side Heading</span>
                         <input
                           type="text"
-                          value={backTitle}
-                          onChange={(e) => setBackTitle(e.target.value)}
-                          placeholder="e.g., Inventory, Backstory & Secrets"
-                          className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)]"
+                          value={editingCard.backTitle || ''}
+                          onChange={(e) =>
+                            setEditingCard({ ...editingCard, backTitle: e.target.value })
+                          }
+                          placeholder="Secrets, Backstory & Continuity"
+                          className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs"
                         />
-                      </div>
-
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-medium text-[var(--text-primary)]">
-                            Back Side Fields (Inventory, Allies, Timeline, Secrets)
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setBackFields((prev) => [
-                                ...prev,
-                                { id: `bf-${Date.now()}`, label: 'Detail', value: '' },
-                              ])
-                            }
-                            className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1"
-                          >
-                            <Plus className="w-3 h-3" />
-                            Add Back Field
-                          </button>
-                        </div>
-
-                        <div className="space-y-2">
-                          {backFields.map((field, idx) => (
-                            <div
-                              key={field.id}
-                              className="flex items-center gap-2 p-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70"
-                            >
-                              <input
-                                type="text"
-                                value={field.label}
-                                onChange={(e) =>
-                                  setBackFields((prev) =>
-                                    prev.map((f) =>
-                                      f.id === field.id ? { ...f, label: e.target.value } : f
-                                    )
-                                  )
-                                }
-                                className="w-32 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)]"
-                              />
-                              <input
-                                type="text"
-                                value={field.value}
-                                onChange={(e) =>
-                                  setBackFields((prev) =>
-                                    prev.map((f) =>
-                                      f.id === field.id ? { ...f, value: e.target.value } : f
-                                    )
-                                  )
-                                }
-                                placeholder="Details..."
-                                className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)]"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => moveItem(setBackFields, idx, -1)}
-                                disabled={idx === 0}
-                                aria-label="Move back field up"
-                                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                              >
-                                <ArrowUp className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => moveItem(setBackFields, idx, 1)}
-                                disabled={idx === backFields.length - 1}
-                                aria-label="Move back field down"
-                                className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-30"
-                              >
-                                <ArrowDown className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setBackFields((prev) => prev.filter((f) => f.id !== field.id))
-                                }
-                                aria-label="Remove back field"
-                                className="p-1 text-[var(--text-muted)] hover:text-red-400"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                          Full Backstory / Archive Notes
-                        </label>
+                      </label>
+                      <label className="block space-y-1 text-xs">
+                        <span className="text-[var(--text-muted)]">Back Side Notes</span>
                         <textarea
-                          rows={5}
-                          value={backNotes}
-                          onChange={(e) => setBackNotes(e.target.value)}
-                          placeholder="Write extended character backstory, hidden scene beats, or item provenance..."
-                          className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
+                          rows={6}
+                          value={editingCard.backNotes || ''}
+                          onChange={(e) =>
+                            setEditingCard({ ...editingCard, backNotes: e.target.value })
+                          }
+                          placeholder="Hidden motives, plot secrets, or archival details..."
+                          className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs resize-y"
                         />
-                      </div>
+                      </label>
                     </div>
                   )}
-                </div>
-
-                {/* Footer */}
-                <div className="px-6 py-3.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] flex items-center justify-between gap-3 shrink-0">
-                  {editingCardId ? (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onDeleteCard(editingCardId);
-                          setShowStudio(false);
-                          setEditingCardId(null);
-                        }}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-red-400 hover:bg-red-500/10 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Delete
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const target = cards.find((c) => c.id === editingCardId);
-                          if (target) handleDuplicateCard(target);
-                          setShowStudio(false);
-                          setEditingCardId(null);
-                        }}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        Duplicate
-                      </button>
-                    </div>
-                  ) : (
-                    <span />
-                  )}
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowStudio(false);
-                        setEditingCardId(null);
-                      }}
-                      className="px-4 py-2 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-5 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90"
-                    >
-                      {editingCardId ? 'Save Changes' : 'Add to Deck'}
-                    </button>
-                  </div>
                 </div>
               </div>
-            </motion.form>
-          </motion.div>
-        )}
-      </AnimatePresence>
+
+              {/* Right Live Preview */}
+              <div className="bg-[var(--bg-canvas)] p-5 overflow-y-auto flex flex-col items-center justify-start gap-3">
+                <div className="w-full flex items-center justify-between text-xs text-[var(--text-muted)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Palette className="w-3.5 h-3.5" />
+                    Live Card Preview
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFlipped((v) => !v)}
+                    className="text-[var(--accent-primary)] font-medium hover:underline"
+                  >
+                    {previewFlipped ? 'Show Front' : 'Flip to Back'}
+                  </button>
+                </div>
+                <div className="w-full max-w-sm">
+                  <StoryCardRenderer
+                    card={{
+                      ...editingCard,
+                      title: editingCard.title || 'Untitled Card',
+                    }}
+                    cardNo="01"
+                    totalNo={String(Math.max(1, cards.length)).padStart(2, '0')}
+                    flipped={previewFlipped}
+                    onToggleFlip={() => setPreviewFlipped((v) => !v)}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-5 py-3 border-t border-[var(--border-hairline)] flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCard(null);
+                  setIsCreatingNew(false);
+                }}
+                className="px-4 py-2 rounded-lg border border-[var(--border-hairline)] text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEditor}
+                className="px-5 py-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90"
+              >
+                {isCreatingNew ? 'Create Card' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
