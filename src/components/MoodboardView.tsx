@@ -537,7 +537,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {boardViewMode === 'canvas' && (
             <>
           <button
@@ -546,10 +546,10 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               setShowColors(false);
               setShowStickers(false);
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--ink-warm)]/45 bg-[var(--ink-warm)]/10 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--ink-warm)] transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap shrink-0"
           >
-            <BookOpen className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
-            <span>+ Pin Story Node</span>
+            <BookOpen className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+            <span>Pin Story Node</span>
           </button>
 
           <button
@@ -562,10 +562,10 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               setShowColors(false);
               setShowStickers(false);
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap shrink-0"
           >
             <PenTool className="w-3.5 h-3.5" />
-            <span>+ Sketch Note</span>
+            <span>Sketch</span>
           </button>
 
           <button
@@ -573,19 +573,19 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               setShowColors((v) => !v);
               setShowStickers(false);
             }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               showColors
-                ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
             <Palette className="w-3.5 h-3.5" />
-            <span>Colors</span>
+            <span>Palette</span>
           </button>
 
-          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--text-muted)] cursor-pointer transition-colors whitespace-nowrap shrink-0">
+          <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors whitespace-nowrap shrink-0">
             <ImageIcon className="w-3.5 h-3.5" />
-            <span>+ Image</span>
+            <span>Image</span>
             <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
           </label>
 
@@ -594,10 +594,10 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               setPinError('');
               setShowAddModal('pinterest');
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap shrink-0"
           >
-            <Link2 className="w-3.5 h-3.5 text-[#E60023]" />
-            <span>+ Pinterest</span>
+            <Link2 className="w-3.5 h-3.5" />
+            <span>Pinterest</span>
           </button>
 
           <div className="relative">
@@ -606,10 +606,10 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                 setShowStickers((v) => !v);
                 setShowColors(false);
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 showStickers
-                  ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                  : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
               }`}
             >
               <Sticker className="w-3.5 h-3.5" />
@@ -619,10 +619,10 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             <AnimatePresence>
               {showStickers && (
                 <motion.div
-                  initial={{ opacity: 0, y: 6 }}
+                  initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 6 }}
-                  className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-2xl"
+                  exit={{ opacity: 0, y: 4 }}
+                  className="absolute right-0 top-10 z-50 w-64 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-xl"
                 >
                   <p className="text-[11px] font-medium text-[var(--text-muted)] mb-2">
                     Drop a sticker onto the board
@@ -633,7 +633,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                         key={s.id}
                         onClick={() => handlePinSticker(s)}
                         title={s.name}
-                        className="p-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent-primary)] transition-colors flex items-center justify-center"
+                        className="p-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent-primary)] transition-colors flex items-center justify-center"
                       >
                         <div
                           className="w-9 h-9"
@@ -652,10 +652,10 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               setConnectMode((v) => !v);
               setConnectFromId(null);
             }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               connectMode
-                ? 'border-[var(--ink-warm)] bg-[var(--ink-warm)]/15 text-[var(--text-primary)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
             }`}
           >
             <GitBranch className="w-3.5 h-3.5" />
@@ -671,10 +671,10 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                 setShowColors((v) => !v);
                 setShowStickers(false);
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 showColors
-                  ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                  : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
               }`}
             >
               <Palette className="w-3.5 h-3.5" />
@@ -688,7 +688,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               setCopiedShare(true);
               setTimeout(() => setCopiedShare(false), 1800);
             }}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>{copiedShare ? 'Copied' : 'Share'}</span>
@@ -715,7 +715,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                     <button
                       onClick={() => handlePinSwatch(hex)}
                       title={`Pin ${hex} swatch onto board`}
-                      className="w-6 h-6 rounded-md border border-[var(--border-hairline)] hover:scale-110 transition-transform"
+                      className="w-6 h-6 rounded-[2px] border border-[var(--border-hairline)] hover:scale-105 transition-transform"
                       style={{ backgroundColor: hex }}
                     />
                     <span className="font-mono-nums text-[11px] text-[var(--text-secondary)]">{hex}</span>
@@ -734,14 +734,14 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                   type="color"
                   value={newSwatch}
                   onChange={(e) => setNewSwatch(e.target.value)}
-                  className="w-6 h-6 rounded cursor-pointer bg-transparent border-0"
+                  className="w-6 h-6 rounded-[2px] cursor-pointer bg-transparent border-0"
                 />
                 <button
                   onClick={() => {
                     const upper = newSwatch.toUpperCase();
                     if (!palette.includes(upper)) onUpdatePalette([...palette, upper]);
                   }}
-                  className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] hover:border-[var(--text-muted)]"
+                  className="px-2.5 py-1 rounded-[4px] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] hover:border-[var(--text-muted)]"
                 >
                   + Swatch
                 </button>
@@ -787,9 +787,9 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
         {connectMode && (
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="absolute top-4 left-4 z-20 flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--ink-warm)]/45 bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-xl text-xs"
+            className="absolute top-4 left-4 z-20 flex items-center gap-2 px-3 py-2 rounded-[6px] border border-[var(--accent-primary)]/45 bg-[var(--bg-surface)] shadow-lg text-xs"
           >
-            <GitBranch className="w-3.5 h-3.5 text-[var(--ink-warm)] shrink-0" />
+            <GitBranch className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
             <span className="text-[var(--text-secondary)] whitespace-nowrap">
               {connectFromId ? 'Now click destination card' : 'Click first card to link'}
             </span>
@@ -798,7 +798,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               value={connectLabelDraft}
               onChange={(e) => setConnectLabelDraft(e.target.value)}
               placeholder="Optional thread label (e.g., foreshadows)"
-              className="w-52 px-2 py-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
+              className="w-52 px-2 py-1 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
             />
           </div>
         )}
@@ -814,7 +814,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
         )}
 
         {/* Zoom & Pan Reset Controls (Top Right) */}
-        <div className="absolute top-4 right-4 z-20 flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]/90 backdrop-blur-md text-xs text-[var(--text-secondary)]">
+        <div className="absolute top-4 right-4 z-20 flex items-center gap-1 px-2 py-1 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)]">
           <button
             onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.1).toFixed(2))))}
             title="Zoom out"
@@ -954,12 +954,12 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                     transform: `rotate(${item.rotation || 0}deg)`,
                     zIndex: isDragging || activeZId === item.id ? 40 : 12,
                   }}
-                  className={`pointer-events-auto group absolute cursor-move transition-shadow ${
-                    isConnectingSource ? 'ring-2 ring-[var(--ink-warm)] rounded-xl' : ''
+                  className={`pointer-events-auto group absolute cursor-move ${
+                    isConnectingSource ? 'ring-2 ring-[var(--accent-primary)] rounded-[4px]' : ''
                   }`}
                 >
                   <div
-                    className="w-full aspect-square drop-shadow-lg"
+                    className="w-full aspect-square"
                     dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(item.svgMarkup) }}
                   />
                   <button
@@ -983,27 +983,28 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                     left: x,
                     top: y,
                     width,
-                    transform: `rotate(${item.rotation || 0}deg)`,
                     zIndex: isDragging || activeZId === item.id ? 40 : 10,
                   }}
-                  className={`pointer-events-auto group absolute rounded-xl border bg-[var(--bg-surface)] p-2 shadow-xl cursor-move ${
+                  className={`pointer-events-auto group absolute rounded-[2px] border bg-[var(--bg-surface)] p-2 cursor-move ${
+                    isDragging ? 'shadow-lg' : ''
+                  } ${
                     isConnectingSource
-                      ? 'border-[var(--ink-warm)] ring-2 ring-[var(--ink-warm)]/40'
+                      ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/40'
                       : 'border-[var(--border-hairline)]'
                   }`}
                 >
                   <div
-                    className="w-full h-20 rounded-lg border border-[var(--border-hairline)]"
+                    className="w-full h-20 rounded-[2px] border border-[var(--border-hairline)]"
                     style={{ backgroundColor: item.title }}
                   />
-                  <div className="pt-2 px-1 flex items-center justify-between">
+                  <div className="pt-2 px-0.5 flex items-center justify-between">
                     <span className="font-mono-nums text-xs text-[var(--text-primary)]">
                       {item.title}
                     </span>
                     <button
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => onDeleteItem(item.id)}
-                      className="opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:text-red-400"
+                      className="opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:text-[#B9382C]"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -1022,30 +1023,26 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                   left: x,
                   top: y,
                   width,
-                  transform: `rotate(${item.rotation || 0}deg)`,
                   zIndex: isDragging || activeZId === item.id ? 40 : 10,
                 }}
-                className={`pointer-events-auto group absolute rounded-xl border bg-[var(--bg-surface)] overflow-hidden transition-shadow ${
-                  isDragging ? 'shadow-2xl cursor-grabbing' : 'shadow-xl cursor-grab'
+                className={`pointer-events-auto group absolute rounded-[2px] border bg-[var(--bg-surface)] overflow-hidden transition-shadow ${
+                  isDragging ? 'shadow-lg cursor-grabbing' : 'cursor-grab'
                 } ${
                   isConnectingSource
-                    ? 'border-[var(--ink-warm)] ring-2 ring-[var(--ink-warm)]/40'
+                    ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/40'
                     : connectMode
-                    ? 'border-[var(--border-hairline)] hover:border-[var(--ink-warm)]'
+                    ? 'border-[var(--border-hairline)] hover:border-[var(--accent-primary)]'
                     : 'border-[var(--border-hairline)] hover:border-[var(--text-muted)]/60'
                 }`}
               >
-                {/* Masking Tape Accent */}
-                <div className="mx-auto w-10 h-2 bg-[var(--ink-warm)]/30 rounded-b-sm" />
-
                 {(item.drawingDataUrl || item.imageUrl) && (
-                  <div className="px-2.5 pt-1.5">
+                  <div>
                     <img
                       src={item.drawingDataUrl || item.imageUrl}
                       alt={item.title}
                       draggable={false}
                       referrerPolicy="no-referrer"
-                      className="w-full rounded-lg object-cover max-h-56 pointer-events-none border border-[var(--border-hairline)]/40"
+                      className="w-full object-cover max-h-56 pointer-events-none border-b border-[var(--border-hairline)]/60"
                     />
                   </div>
                 )}
@@ -1162,18 +1159,18 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
           })}
         </div>
 
-        {/* Bottom Floating "Text box" Quick-Add Dock (Sketch 7: "Text box full") */}
+        {/* Bottom Floating Quick-Add Dock */}
         <form
           onSubmit={handleQuickAdd}
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 w-[min(640px,92%)] flex items-center gap-2 p-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-2xl"
+          className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 w-[min(640px,92%)] flex items-center gap-2 p-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl"
         >
-          <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] shrink-0">
+          <div className="flex items-center gap-1 p-0.5 rounded-[4px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)] shrink-0">
             <button
               type="button"
               onClick={() => setQuickType('note')}
               title="Note"
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
+              className={`px-2.5 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1 transition-colors ${
                 quickType === 'note'
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                   : 'text-[var(--text-muted)]'
@@ -1186,7 +1183,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               type="button"
               onClick={() => setQuickType('quote')}
               title="Quote"
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
+              className={`px-2.5 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1 transition-colors ${
                 quickType === 'quote'
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                   : 'text-[var(--text-muted)]'
@@ -1203,8 +1200,8 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             onChange={(e) => setQuickNote(e.target.value)}
             placeholder={
               quickType === 'quote'
-                ? 'Drop a resonant quote or paste a Pinterest URL...'
-                : 'Text box: jot a note or paste any Pinterest pin or board URL directly...'
+                ? 'Drop a quote or paste a Pinterest URL...'
+                : 'Add a note or paste a Pinterest URL...'
             }
             className="flex-1 bg-transparent px-2 py-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none min-w-0"
           />
@@ -1212,7 +1209,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
           <button
             type="submit"
             disabled={!quickNote.trim() || resolvingPin}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] disabled:opacity-40 hover:opacity-90 transition-opacity shrink-0"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] disabled:opacity-40 hover:opacity-90 transition-opacity shrink-0"
           >
             {resolvingPin ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
             <span>{resolvingPin ? 'Pinning...' : 'Drop'}</span>
@@ -1228,18 +1225,18 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
           >
             <motion.form
-              initial={{ scale: 0.96, opacity: 0 }}
+              initial={{ scale: 0.98, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
+              exit={{ scale: 0.98, opacity: 0 }}
               onSubmit={handleCreateItem}
-              className="w-full max-w-md rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
+              className="w-full max-w-md rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)] capitalize">
-                  {showAddModal === 'pinterest' ? 'Integrate Pinterest Pin or Board' : `Add ${showAddModal}`}
+                  {showAddModal === 'pinterest' ? 'Add Pinterest Pin or Board' : `Add ${showAddModal}`}
                 </h2>
                 <button type="button" onClick={() => setShowAddModal(null)}>
                   <X className="w-4 h-4 text-[var(--text-muted)]" />
@@ -1247,9 +1244,9 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               </div>
 
               {showAddModal === 'pinterest' && (
-                <div className="space-y-2.5 p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
+                <div className="space-y-2.5 p-3 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
                   <label className="text-[11px] font-medium text-[var(--text-secondary)] block">
-                    Direct Pinterest Link (pin, pin.it shortlink, board, or i.pinimg.com image)
+                    Pinterest Link (pin, pin.it shortlink, board, or image URL)
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -1257,29 +1254,29 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                       value={pinterestUrl}
                       onChange={(e) => setPinterestUrl(e.target.value)}
                       placeholder="https://www.pinterest.com/pin/..."
-                      className="flex-1 px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+                      className="flex-1 px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
                     />
                     <button
                       type="button"
                       onClick={() => void handleFetchPinPreview()}
                       disabled={!pinterestUrl.trim() || resolvingPin}
-                      className="px-3 py-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium disabled:opacity-40 whitespace-nowrap flex items-center gap-1.5"
+                      className="px-3 py-2 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium disabled:opacity-40 whitespace-nowrap flex items-center gap-1.5"
                     >
                       {resolvingPin && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>{resolvingPin ? 'Fetching...' : 'Fetch Pin'}</span>
+                      <span>{resolvingPin ? 'Fetching...' : 'Fetch'}</span>
                     </button>
                   </div>
-                  {pinError && <p className="text-[11px] text-amber-400">{pinError}</p>}
+                  {pinError && <p className="text-[11px] text-amber-500">{pinError}</p>}
                   {imageUrl && (
                     <div className="flex items-center gap-3 pt-1">
                       <img
                         src={imageUrl}
                         alt="Pin preview"
                         referrerPolicy="no-referrer"
-                        className="w-14 h-14 rounded-md object-cover border border-[var(--border-hairline)]"
+                        className="w-14 h-14 rounded-[2px] object-cover border border-[var(--border-hairline)]"
                       />
                       <span className="text-[11px] text-[var(--text-secondary)] truncate">
-                        Preview loaded from Pinterest
+                        Preview loaded
                       </span>
                     </div>
                   )}
@@ -1290,8 +1287,8 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Title or label (auto-filled when fetching a pin)"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+                placeholder="Title or label"
+                className="w-full px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
               />
 
               {showAddModal === 'pinterest' && (
@@ -1300,8 +1297,8 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                     type="url"
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="Direct image preview URL (auto-fetched or paste custom)"
-                    className="w-full px-3.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
+                    placeholder="Direct image preview URL"
+                    className="w-full px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
                   />
                 </div>
               )}
@@ -1310,16 +1307,16 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                 rows={2}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                placeholder="Notes or aesthetic description (optional)..."
-                className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
+                placeholder="Notes (optional)..."
+                className="w-full px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
               />
 
               <button
                 type="submit"
                 disabled={resolvingPin}
-                className="w-full py-2.5 rounded-lg text-sm font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 disabled:opacity-40"
+                className="w-full py-2 rounded-[4px] text-sm font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 disabled:opacity-40"
               >
-                Pin to Story Canvas
+                Pin to Board
               </button>
             </motion.form>
           </motion.div>
@@ -1333,22 +1330,22 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
           >
-            <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-2xl">
+            <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-2xl">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
-                    Handwritten Note or Map Sketch
+                    Sketch Note
                   </h2>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Sketch diagrams, room layouts, or handwritten beat ideas and link them to any chapter.
+                    Draw diagrams or layouts and link them to any chapter.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowSketchModal(false)}
-                  className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  className="p-1.5 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1359,8 +1356,8 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                   type="text"
                   value={sketchTitle}
                   onChange={(e) => setSketchTitle(e.target.value)}
-                  placeholder="Sketch title (e.g., Lighthouse Floorplan)"
-                  className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
+                  placeholder="Sketch title"
+                  className="px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
                 />
                 <select
                   value={`${sketchLinkDocId}::${sketchLinkSectionId}`}
@@ -1369,12 +1366,12 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                     setSketchLinkDocId(dId || '');
                     setSketchLinkSectionId(sId || '');
                   }}
-                  className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
+                  className="px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
                 >
-                  <option value="::">Link to manuscript chapter (optional)</option>
+                  <option value="::">Link to chapter (optional)</option>
                   {manuscriptIndex.map(({ doc, sections }) => (
                     <optgroup key={doc.id} label={doc.title}>
-                      <option value={`${doc.id}::`}>{doc.title} (Whole Manuscript)</option>
+                      <option value={`${doc.id}::`}>{doc.title} (Whole Book)</option>
                       {sections.map((sec) => (
                         <option key={sec.id} value={`${doc.id}::${sec.id}`}>
                           {sec.title}
@@ -1387,7 +1384,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
 
               <CardSketchCanvas
                 value={sketchDataUrl}
-                accentHex="#D4A359"
+                accentHex="#C25224"
                 onChange={(url) => setSketchDataUrl(url)}
               />
 
@@ -1395,7 +1392,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowSketchModal(false)}
-                  className="px-3.5 py-2 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]"
+                  className="px-3.5 py-2 rounded-[4px] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]"
                 >
                   Cancel
                 </button>
@@ -1408,7 +1405,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                       id: `mb-sk-${Date.now()}`,
                       ownerId,
                       itemType: 'sketch',
-                      title: sketchTitle.trim() || 'Handwritten Sketch',
+                      title: sketchTitle.trim() || 'Sketch',
                       content: '',
                       drawingDataUrl: sketchDataUrl,
                       linkedDocId: sketchLinkDocId || undefined,
@@ -1416,14 +1413,14 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                       x: pos.x,
                       y: pos.y,
                       width: 270,
-                      rotation: Number(((Math.random() - 0.5) * 2.5).toFixed(1)),
+                      rotation: 0,
                       createdAt: Date.now(),
                     });
                     setShowSketchModal(false);
                   }}
-                  className="px-4 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] disabled:opacity-40"
+                  className="px-4 py-2 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] disabled:opacity-40"
                 >
-                  Pin Sketch to Canvas
+                  Pin Sketch
                 </button>
               </div>
             </div>
@@ -1438,63 +1435,60 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
           >
-            <div className="w-full max-w-lg max-h-[84vh] flex flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden shadow-2xl">
+            <div className="w-full max-w-lg max-h-[84vh] flex flex-col rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden shadow-2xl">
               <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between">
                 <div>
                   <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
-                    Pin Story Node to Canvas
+                    Pin Story Node
                   </h2>
                   <p className="text-xs text-[var(--text-muted)]">
-                    Every pinned chapter or wiki card stays linked directly to your manuscript.
+                    Link a chapter or wiki entry directly onto the board.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowStoryLinkModal(false)}
-                  className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  className="p-1.5 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="px-5 pt-3 flex items-center gap-2 border-b border-[var(--border-hairline)] pb-2">
+              <div className="px-5 pt-3 flex items-center gap-4 border-b border-[var(--border-hairline)]">
                 <button
                   type="button"
                   onClick={() => setStoryLinkTab('manuscript')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  className={`pb-2.5 text-xs font-medium border-b-2 -mb-px transition-colors ${
                     storyLinkTab === 'manuscript'
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  Manuscript Chapters & Scenes
+                  Chapters &amp; Scenes
                 </button>
                 <button
                   type="button"
                   onClick={() => setStoryLinkTab('wiki')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  className={`pb-2.5 text-xs font-medium border-b-2 -mb-px transition-colors ${
                     storyLinkTab === 'wiki'
-                      ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  Characters & World Wiki
+                  World Wiki
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-5 space-y-3">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
                 {storyLinkTab === 'manuscript' ? (
                   manuscriptIndex.map(({ doc, sections }) => (
-                    <div
-                      key={doc.id}
-                      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/50 p-3 space-y-2"
-                    >
+                    <div key={doc.id} className="space-y-1.5">
                       <p className="font-editorial text-sm font-medium text-[var(--text-primary)]">
                         {doc.title}
                       </p>
-                      <div className="space-y-1.5">
+                      <div className="divide-y divide-[var(--border-hairline)]/60 border-y border-[var(--border-hairline)]">
                         {sections.map((sec) => (
                           <button
                             key={sec.id}
@@ -1514,12 +1508,12 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                                 x: pos.x,
                                 y: pos.y,
                                 width: 255,
-                                rotation: Number(((Math.random() - 0.5) * 2).toFixed(1)),
+                                rotation: 0,
                                 createdAt: Date.now(),
                               });
                               setShowStoryLinkModal(false);
                             }}
-                            className="w-full text-left px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--ink-warm)] transition-colors flex items-center justify-between gap-2"
+                            className="w-full text-left py-2 px-1 hover:bg-[var(--bg-elevated)]/60 transition-colors flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
                               <p className="text-xs font-medium text-[var(--text-primary)] truncate">
@@ -1529,14 +1523,14 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                                 {sec.kind} · {sec.wordCount} words
                               </p>
                             </div>
-                            <Plus className="w-3.5 h-3.5 text-[var(--ink-warm)] shrink-0" />
+                            <Plus className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
                           </button>
                         ))}
                       </div>
                     </div>
                   ))
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="divide-y divide-[var(--border-hairline)]/60 border-y border-[var(--border-hairline)]">
                     {cards.map((card) => (
                       <button
                         key={card.id}
@@ -1554,19 +1548,19 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                             x: pos.x,
                             y: pos.y,
                             width: 245,
-                            rotation: Number(((Math.random() - 0.5) * 2.5).toFixed(1)),
+                            rotation: 0,
                             createdAt: Date.now(),
                           });
                           setShowStoryLinkModal(false);
                         }}
-                        className="text-left p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/50 hover:border-[var(--ink-warm)] transition-colors flex items-center gap-2.5"
+                        className="w-full text-left py-2.5 px-1 hover:bg-[var(--bg-elevated)]/60 transition-colors flex items-center gap-2.5"
                       >
                         {card.imageUrl && (
                           <img
                             src={card.imageUrl}
                             alt={card.title}
                             referrerPolicy="no-referrer"
-                            className="w-10 h-10 rounded-lg object-cover shrink-0 border border-[var(--border-hairline)]"
+                            className="w-9 h-9 rounded-[2px] object-cover shrink-0 border border-[var(--border-hairline)]"
                           />
                         )}
                         <div className="min-w-0 flex-1">
@@ -1577,7 +1571,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                             {card.subtitle}
                           </p>
                         </div>
-                        <Plus className="w-3.5 h-3.5 text-[var(--ink-warm)] shrink-0" />
+                        <Plus className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
                       </button>
                     ))}
                   </div>
@@ -1595,9 +1589,9 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
           >
-            <div className="w-full max-w-md rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-2xl">
+            <div className="w-full max-w-md rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-2xl">
               <div className="flex items-center justify-between">
                 <h3 className="font-editorial text-lg font-medium text-[var(--text-primary)]">
                   Link "{linkingItem.title}"
@@ -1614,7 +1608,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               <div className="space-y-3">
                 <div className="space-y-1">
                   <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                    Linked Manuscript Chapter
+                    Linked Chapter
                   </label>
                   <select
                     value={`${linkingItem.linkedDocId || ''}::${linkingItem.linkedSectionId || ''}`}
@@ -1626,12 +1620,12 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                         linkedSectionId: sId || undefined,
                       });
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
+                    className="w-full px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
                   >
                     <option value="::">None</option>
                     {manuscriptIndex.map(({ doc, sections }) => (
                       <optgroup key={doc.id} label={doc.title}>
-                        <option value={`${doc.id}::`}>{doc.title} (Manuscript)</option>
+                        <option value={`${doc.id}::`}>{doc.title} (Whole Book)</option>
                         {sections.map((sec) => (
                           <option key={sec.id} value={`${doc.id}::${sec.id}`}>
                             {sec.title}
@@ -1644,7 +1638,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
 
                 <div className="space-y-1">
                   <label className="text-[11px] font-medium text-[var(--text-secondary)]">
-                    Linked Story Wiki Card
+                    Linked Wiki Entry
                   </label>
                   <select
                     value={linkingItem.linkedCardId || ''}
@@ -1654,7 +1648,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                         linkedCardId: e.target.value || undefined,
                       })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
+                    className="w-full px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]"
                   >
                     <option value="">None</option>
                     {cards.map((c) => (
@@ -1669,7 +1663,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => setLinkingItemId(null)}
-                className="w-full py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
+                className="w-full py-2 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
               >
                 Done
               </button>

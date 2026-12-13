@@ -107,7 +107,7 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
   return (
     <div className="flex-1 h-full min-w-0 flex flex-col overflow-hidden bg-[var(--bg-canvas)]">
       <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-        <div className="max-w-7xl mx-auto px-5 md:px-8 h-12 flex items-center justify-between gap-4">
+        <div className="px-5 md:px-6 h-11 flex items-center justify-between gap-4">
           <nav
             aria-label="Story Bible sections"
             role="tablist"

@@ -57,7 +57,7 @@ export const ActivityInboxModal: React.FC<ActivityInboxModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl bg-[var(--oct-surface)] border border-[var(--oct-border)] shadow-2xl overflow-hidden flex flex-col max-h-[82vh]"
+        className="w-full max-w-lg rounded-[6px] bg-[var(--oct-surface)] border border-[var(--oct-border)] shadow-2xl overflow-hidden flex flex-col max-h-[82vh]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-[var(--oct-border)] flex items-center justify-between gap-3">

@@ -3413,7 +3413,7 @@ function OctoberApp() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
             data-protected-shell="true"
-            className="fixed bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-[65] rounded-xl border border-white/15 bg-[#111113]/95 backdrop-blur-md px-4 py-2.5 shadow-2xl flex items-center gap-3 text-xs text-white"
+            className="fixed bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-[65] rounded-[6px] border border-white/15 bg-[#111113]/95 backdrop-blur-md px-4 py-2.5 shadow-2xl flex items-center gap-3 text-xs text-white"
           >
             <span className="text-white/80 whitespace-nowrap">
               Previewing <strong>{previewingSkin.title}</strong> by @{previewingSkin.authorHandle}
@@ -3493,7 +3493,7 @@ function OctoberApp() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             data-protected-shell="true"
-            className="fixed bottom-16 md:bottom-5 right-5 z-[76] px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] shadow-2xl"
+            className="fixed bottom-16 md:bottom-5 right-5 z-[76] px-4 py-2.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] shadow-2xl"
           >
             {toastBanner}
           </motion.div>
@@ -3507,7 +3507,7 @@ function OctoberApp() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             data-protected-shell="true"
-            className="fixed top-4 left-1/2 -translate-x-1/2 z-[75] w-[calc(100%-2rem)] max-w-xl shadow-2xl bg-[var(--bg-canvas)] rounded-xl"
+            className="fixed top-4 left-1/2 -translate-x-1/2 z-[75] w-[calc(100%-2rem)] max-w-xl shadow-2xl bg-[var(--bg-canvas)] rounded-[6px]"
           >
             <SafetyNoticeBanner
               verdict={globalSafetyAlert}
@@ -3544,7 +3544,7 @@ function OctoberApp() {
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              className="w-full max-w-lg rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4"
+              className="w-full max-w-lg rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4"
             >
               <div className="space-y-1">
                 <h2 className="font-editorial text-lg font-medium text-[var(--text-primary)]">
@@ -3605,7 +3605,7 @@ function OctoberApp() {
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              className="w-full max-w-md rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4"
+              className="w-full max-w-md rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4"
             >
               <div className="space-y-1">
                 <h2 className="font-editorial text-lg font-medium text-[var(--text-primary)]">

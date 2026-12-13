@@ -46,7 +46,7 @@ export const SkinMiniDeskPreview: React.FC<SkinMiniDeskPreviewProps> = ({
     cfg.cornerStyle === 'sharp'
       ? 'rounded-[3px]'
       : cfg.cornerStyle === 'pill'
-      ? 'rounded-xl'
+      ? 'rounded-[6px]'
       : 'rounded-md';
 
   const headingFontClass =
@@ -128,7 +128,7 @@ export const SkinMiniDeskPreview: React.FC<SkinMiniDeskPreviewProps> = ({
   return (
     <div
       style={{ backgroundColor: canvasBg, color: textHex }}
-      className={`relative ${compact ? 'h-36' : 'h-48'} w-full overflow-hidden rounded-xl border border-[var(--border-hairline)] flex ${
+      className={`relative ${compact ? 'h-36' : 'h-48'} w-full overflow-hidden rounded-[6px] border border-[var(--border-hairline)] flex ${
         cfg.sidebarPosition === 'right' ? 'flex-row-reverse' : 'flex-row'
       } ${className}`}
     >

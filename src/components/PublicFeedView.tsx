@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUpDown,
-  BookMarked,
   BookOpen,
   Check,
   Code2,
@@ -16,9 +15,7 @@ import {
   Search,
   Shuffle,
   SlidersHorizontal,
-  Sparkles,
   Trash2,
-  User,
   Users,
   X,
 } from 'lucide-react';
@@ -58,7 +55,12 @@ interface PublicFeedViewProps {
   onDeleteSkin: (skinId: string) => void;
   onOpenPublishModal: () => void;
   onOpenIndieStudio?: () => void;
-  onSignAuthorGuestbook?: (handle: string, authorName: string, message: string, stamp?: string) => Promise<boolean>;
+  onSignAuthorGuestbook?: (
+    handle: string,
+    authorName: string,
+    message: string,
+    stamp?: string
+  ) => Promise<boolean>;
   onOpenCornerUrl?: (handle: string) => void;
 }
 
@@ -76,8 +78,8 @@ type LibraryShelfTab =
 const FORMAT_LABELS: Record<PublicationFormat, string> = {
   novel: 'Novel',
   chapbook: 'Poetry & Essays',
-  zine: 'Indie Zine',
-  letter: 'Personal Letter',
+  zine: 'Zine',
+  letter: 'Letter',
 };
 
 const AUTHOR_CORNER_NOTES: Record<string, { tagline: string; reading: string; handle: string }> = {
@@ -105,9 +107,9 @@ function isLightSkin(skin: PublishedOctoberSkin): boolean {
 
 function getFormatLabel(doc: WritingDocument): string {
   if (doc.publication?.format) return FORMAT_LABELS[doc.publication.format];
-  if (doc.mood === 'zine') return 'Indie Zine';
-  if (doc.mood === 'letter') return 'Personal Letter';
-  if (doc.mood === 'diary') return 'Journal Edition';
+  if (doc.mood === 'zine') return 'Zine';
+  if (doc.mood === 'letter') return 'Letter';
+  if (doc.mood === 'diary') return 'Journal';
   return 'Novel';
 }
 
@@ -134,29 +136,27 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
   const [feedSection, setFeedSection] = useState<'library' | 'skins'>('library');
   const [shelfTab, setShelfTab] = useState<LibraryShelfTab>('all');
   const [query, setQuery] = useState('');
-  const [skinLayoutFilter, setSkinLayoutFilter] = useState<'all' | 'stream' | 'sheet' | 'folio'>('all');
+  const [skinLayoutFilter, setSkinLayoutFilter] = useState<'all' | 'stream' | 'sheet' | 'folio'>(
+    'all'
+  );
   const [skinToneFilter, setSkinToneFilter] = useState<SkinToneFilter>('all');
   const [skinSort, setSkinSort] = useState<SkinSortMode>('popular');
   const [activeTag, setActiveTag] = useState<string>('all');
   const [copiedSkinId, setCopiedSkinId] = useState<string | null>(null);
   const [inspectedSkin, setInspectedSkin] = useState<PublishedOctoberSkin | null>(null);
 
-  // Random Discovery ("Surprise Me")
   const [randomDiscoveryId, setRandomDiscoveryId] = useState<string | null>(null);
 
-  // Curated Bookshelf Creation Modal
   const [showCreateShelf, setShowCreateShelf] = useState(false);
   const [newShelfTitle, setNewShelfTitle] = useState('');
   const [newShelfDesc, setNewShelfDesc] = useState('');
   const [newShelfDocIds, setNewShelfDocIds] = useState<string[]>([]);
 
-  // Quick Author Corner Modal & Local Guestbook notes per author
   const [viewingAuthor, setViewingAuthor] = useState<string | null>(null);
   const [authorGuestbooks, setAuthorGuestbooks] = useState<Record<string, GuestbookEntry[]>>({});
   const [guestbookDraft, setGuestbookDraft] = useState('');
   const [guestbookSafetyAlert, setGuestbookSafetyAlert] = useState<SafetyVerdict | null>(null);
 
-  // Strictly enforce First Publication Rights: private & restricted-link manuscripts never enter the public Library
   const libraryCatalog = useMemo(() => {
     return documents.filter((d) => {
       if (!d.isPublic) return false;
@@ -189,7 +189,10 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
 
         if (shelfTab === 'all' || shelfTab === 'bookshelves') return true;
         if (shelfTab === 'newly-published') {
-          return d.publication?.shelfCategory === 'newly-published' || Date.now() - d.createdAt < 1000 * 60 * 60 * 48;
+          return (
+            d.publication?.shelfCategory === 'newly-published' ||
+            Date.now() - d.createdAt < 1000 * 60 * 60 * 48
+          );
         }
         if (shelfTab === 'undiscovered') {
           return d.publication?.shelfCategory === 'undiscovered' || d.ownerId !== currentUserId;
@@ -294,11 +297,11 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
     if (!newShelfTitle.trim() || !onCreateBookshelf) return;
     onCreateBookshelf({
       title: newShelfTitle.trim(),
-      description:
-        newShelfDesc.trim() || 'Handpicked books, poems, and zines from The October Library.',
+      description: newShelfDesc.trim() || 'Selected books and essays.',
       curatorName: currentUserName,
       curatorHandle: currentUserHandle,
-      docIds: newShelfDocIds.length > 0 ? newShelfDocIds : libraryCatalog.slice(0, 2).map((d) => d.id),
+      docIds:
+        newShelfDocIds.length > 0 ? newShelfDocIds : libraryCatalog.slice(0, 2).map((d) => d.id),
     });
     setNewShelfTitle('');
     setNewShelfDesc('');
@@ -317,8 +320,8 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
     }
     setGuestbookSafetyAlert(null);
     const meta = AUTHOR_CORNER_NOTES[viewingAuthor] || {
-      tagline: 'Independent writer sharing notebooks, chapbooks, and drafts on October.',
-      reading: 'The October Library',
+      tagline: 'Independent writer on October.',
+      reading: 'October Library',
       handle: viewingAuthor.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
     };
     const msg = guestbookDraft.trim();
@@ -327,7 +330,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
       authorName: currentUserName,
       authorHandle: currentUserHandle,
       message: msg,
-      stamp: 'Wax Seal',
+      stamp: 'Note',
       createdAt: Date.now(),
     };
     setAuthorGuestbooks((prev) => ({
@@ -336,7 +339,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
     }));
     setGuestbookDraft('');
     if (onSignAuthorGuestbook) {
-      await onSignAuthorGuestbook(meta.handle, viewingAuthor, msg, 'Wax Seal');
+      await onSignAuthorGuestbook(meta.handle, viewingAuthor, msg, 'Note');
     }
   };
 
@@ -346,116 +349,112 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
     { id: 'poetry-essays', label: 'Poems & Essays' },
     { id: 'ongoing-novels', label: 'Novels' },
     { id: 'zines-letters', label: 'Zines & Letters' },
-    { id: 'bookshelves', label: `Bookshelves (${curatedBookshelves.length})` },
+    { id: 'bookshelves', label: `Shelves (${curatedBookshelves.length})` },
   ];
 
   return (
-    <div className="flex-1 h-full overflow-y-auto px-6 md:px-12 py-10">
-      <div className="max-w-5xl mx-auto space-y-9">
-        {/* Serene Illustrative Library Masthead */}
+    <div className="flex-1 h-full overflow-y-auto px-6 md:px-12 py-10 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <div className="max-w-5xl mx-auto space-y-10">
+        {/* Editorial Press Masthead */}
         <header className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-            <div className="md:col-span-8 space-y-3">
-              <div>
-                <h1 className="font-editorial text-2xl md:text-3xl font-medium tracking-tight text-[var(--text-primary)]">
-                  {feedSection === 'library' ? 'Library' : 'Themes'}
-                </h1>
-                <p className="text-sm text-[var(--text-secondary)] mt-1.5 max-w-xl leading-relaxed">
-                  {feedSection === 'library'
-                    ? 'Public domain classics and books published by writers.'
-                    : 'Custom color and font presets. Preview or copy any theme.'}
-                </p>
-              </div>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <h1 className="font-editorial text-3xl md:text-4xl font-medium tracking-tight text-[var(--text-primary)]">
+                {feedSection === 'library' ? 'Library' : 'Themes'}
+              </h1>
+              <p className="text-sm text-[var(--text-muted)] max-w-xl leading-relaxed">
+                {feedSection === 'library'
+                  ? 'Public domain classics and editions published by writers.'
+                  : 'Paper and typography presets. Preview or copy any theme.'}
+              </p>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                {feedSection === 'library' ? (
-                  <>
+            <div className="flex flex-wrap items-center gap-2">
+              {feedSection === 'library' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleSurpriseMe}
+                    className="px-3.5 py-1.5 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" />
+                    Surprise Me
+                  </button>
+                  {onCreateBookshelf && (
                     <button
                       type="button"
-                      onClick={handleSurpriseMe}
-                      className="px-4 py-2 rounded-[6px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                    >
-                      <Shuffle className="w-3.5 h-3.5" />
-                      Surprise Me
-                    </button>
-                    {onCreateBookshelf && (
-                      <button
-                        type="button"
-                        onClick={() => setShowCreateShelf(true)}
-                        className="px-3.5 py-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        Curate Shelf
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={onOpenPublishModal}
-                      className="px-4 py-2 rounded-[6px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      onClick={() => setShowCreateShelf(true)}
+                      className="px-3 py-1.5 rounded-[4px] border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] inline-flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      Publish My Look
+                      Curate Shelf
                     </button>
-                    {onOpenIndieStudio && (
-                      <button
-                        type="button"
-                        onClick={onOpenIndieStudio}
-                        className="px-3.5 py-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
-                        Customize Room
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={onOpenPublishModal}
+                    className="px-3.5 py-1.5 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Publish Theme
+                  </button>
+                  {onOpenIndieStudio && (
+                    <button
+                      type="button"
+                      onClick={onOpenIndieStudio}
+                      className="px-3 py-1.5 rounded-[4px] border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      Customize Paper
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           </div>
 
-          {/* Crisp Underline Switch + Single Search Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-hairline)]/55">
+          {/* Underline Switch + Quiet Search */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-hairline)]">
             <div className="flex items-center gap-6">
               <button
                 type="button"
                 onClick={() => setFeedSection('library')}
-                className={`pb-3 text-xs font-medium inline-flex items-center gap-1.5 border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0 ${
+                className={`pb-3 text-xs font-medium inline-flex items-center gap-1.5 border-b-2 -mb-px transition-colors whitespace-nowrap ${
                   feedSection === 'library'
-                    ? 'border-[var(--ink-warm)] text-[var(--text-primary)]'
+                    ? 'border-[var(--accent-primary)] text-[var(--text-primary)]'
                     : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                Library
+                Catalogue
               </button>
               <button
                 type="button"
                 onClick={() => setFeedSection('skins')}
-                className={`pb-3 text-xs font-medium inline-flex items-center gap-1.5 border-b-2 -mb-px transition-colors whitespace-nowrap shrink-0 ${
+                className={`pb-3 text-xs font-medium inline-flex items-center gap-1.5 border-b-2 -mb-px transition-colors whitespace-nowrap ${
                   feedSection === 'skins'
-                    ? 'border-[var(--ink-warm)] text-[var(--text-primary)]'
+                    ? 'border-[var(--accent-primary)] text-[var(--text-primary)]'
                     : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
-                Writing Room Skins ({publishedSkins.length})
+                Paper Themes ({publishedSkins.length})
               </button>
             </div>
 
             <div className="relative pb-2.5">
-              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-[calc(50%-5px)] -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-[calc(50%-5px)] -translate-y-1/2" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={
-                  feedSection === 'library'
-                    ? 'Search books, poems, authors...'
-                    : 'Search skins, creators...'
+                  feedSection === 'library' ? 'Search titles, authors...' : 'Search themes...'
                 }
-                className="pl-8 pr-3.5 py-1.5 rounded-lg border border-[var(--border-hairline)]/65 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--ink-warm)] w-56"
+                className="pl-8 pr-3 py-1 rounded-[4px] border border-[var(--border-hairline)] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] w-52"
               />
             </div>
           </div>
@@ -466,29 +465,29 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
           onDismiss={() => setGuestbookSafetyAlert(null)}
         />
 
-        {/* LIBRARY VIEW */}
+        {/* LIBRARY CATALOGUE — Fitzcarraldo / NYRB Borderless Editorial */}
         {feedSection === 'library' && (
-          <div className="space-y-9">
-            {/* Random Discovery Banner (when Surprise Me is clicked) */}
+          <div className="space-y-10">
+            {/* Random Discovery — Single Hairline Band */}
             <AnimatePresence>
               {randomDiscoveryDoc && (
                 <motion.div
-                  initial={{ opacity: 0, y: -6 }}
+                  initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  className="rounded-xl border border-[var(--ink-warm)]/45 bg-[var(--bg-surface)] p-4 flex flex-wrap items-center justify-between gap-4"
+                  exit={{ opacity: 0, y: -4 }}
+                  className="pb-6 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-4"
                 >
                   <div className="space-y-1 min-w-0 flex-1">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-warm)]">
-                      Random Literary Discovery
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--accent-primary)]">
+                      Random Selection
                     </p>
-                    <h2 className="font-editorial text-lg font-medium text-[var(--text-primary)]">
+                    <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
                       {randomDiscoveryDoc.title}{' '}
                       <span className="text-sm font-normal text-[var(--text-muted)]">
                         by {randomDiscoveryDoc.ownerName}
                       </span>
                     </h2>
-                    <p className="text-xs text-[var(--text-secondary)] line-clamp-2">
+                    <p className="text-xs text-[var(--text-secondary)] line-clamp-2 max-w-2xl">
                       {randomDiscoveryDoc.synopsis}
                     </p>
                   </div>
@@ -496,21 +495,21 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenFlipbook(randomDiscoveryDoc.id)}
-                      className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 whitespace-nowrap"
+                      className="px-3.5 py-1.5 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 whitespace-nowrap"
                     >
-                      Open Edition
+                      Read
                     </button>
                     <button
                       type="button"
                       onClick={handleSurpriseMe}
-                      className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                      className="px-3 py-1.5 rounded-[4px] border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap"
                     >
-                      Roll Again
+                      Another
                     </button>
                     <button
                       type="button"
                       onClick={() => setRandomDiscoveryId(null)}
-                      aria-label="Dismiss discovery"
+                      aria-label="Dismiss selection"
                       className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -520,14 +519,14 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
               )}
             </AnimatePresence>
 
-            {/* Weekly Editorial Selection Spotlight (shown on All Works without search query) */}
+            {/* Borderless Featured Spread (Fitzcarraldo / NYRB style) */}
             {shelfTab === 'all' && !query.trim() && weeklyEditorialPick && (
-              <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 md:p-7">
-                <div className="grid grid-cols-1 md:grid-cols-[175px_1fr] gap-6 items-center">
+              <section className="pb-10 border-b border-[var(--border-hairline)]">
+                <div className="grid grid-cols-1 md:grid-cols-[190px_1fr] gap-8 items-start">
                   <button
                     type="button"
                     onClick={() => onOpenFlipbook(weeklyEditorialPick.id)}
-                    className="mx-auto md:mx-0 w-40 md:w-full bg-transparent border-0 p-0 focus:outline-none group transition-transform duration-200 hover:-translate-y-1"
+                    className="mx-auto md:mx-0 w-44 md:w-full bg-transparent border-0 p-0 focus:outline-none group transition-transform duration-200 hover:-translate-y-1"
                   >
                     <HardcoverBook
                       title={weeklyEditorialPick.title}
@@ -539,49 +538,50 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                     />
                   </button>
 
-                  <div className="space-y-3 min-w-0">
+                  <div className="space-y-4 min-w-0 pt-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">
+                      <span>Featured Edition</span>
+                      <span aria-hidden="true">·</span>
                       <span>{getFormatLabel(weeklyEditorialPick)}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-nums">{weeklyEditorialPick.wordCount} words</span>
                     </div>
 
                     <div>
-                      <h2 className="font-editorial text-2xl md:text-3xl font-medium text-[var(--text-primary)] tracking-tight">
+                      <h2 className="font-editorial text-3xl md:text-4xl font-medium text-[var(--text-primary)] tracking-tight leading-tight">
                         {weeklyEditorialPick.title}
                       </h2>
-                      <p className="text-sm text-[var(--text-secondary)] mt-1">
+                      <p className="text-sm text-[var(--text-muted)] mt-1.5">
                         by{' '}
                         <button
                           type="button"
                           onClick={() => setViewingAuthor(weeklyEditorialPick.ownerName)}
-                          className="underline decoration-[var(--border-hairline)] hover:text-[var(--ink-warm)] transition-colors"
+                          className="text-[var(--text-primary)] underline underline-offset-4 decoration-[var(--border-hairline)] hover:text-[var(--accent-primary)] transition-colors"
                         >
                           {weeklyEditorialPick.ownerName}
                         </button>
                       </p>
                     </div>
 
-                    <p className="text-sm text-[var(--text-secondary)] leading-relaxed max-w-2xl">
+                    <p className="font-editorial text-[16px] text-[var(--text-secondary)] leading-[1.7] max-w-[60ch]">
                       {weeklyEditorialPick.publication?.editorialNote || weeklyEditorialPick.synopsis}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <div className="flex flex-wrap items-center gap-4 pt-1">
                       <button
                         type="button"
                         onClick={() => onOpenFlipbook(weeklyEditorialPick.id)}
-                        className="px-4 py-2 rounded-[5px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap"
+                        className="px-4 py-2 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <BookOpen className="w-3.5 h-3.5" />
-                        Read
+                        Read Edition
                       </button>
                       <button
                         type="button"
                         onClick={() => setViewingAuthor(weeklyEditorialPick.ownerName)}
-                        className="px-3.5 py-2 rounded-[5px] border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1.5 whitespace-nowrap"
+                        className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] underline underline-offset-4 decoration-[var(--border-hairline)] whitespace-nowrap"
                       >
-                        <User className="w-3.5 h-3.5" />
-                        About author
+                        About the author
                       </button>
                     </div>
                   </div>
@@ -589,10 +589,10 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
               </section>
             )}
 
-            {/* Clean Underline Shelf Filter Strip */}
+            {/* Quiet Underline Shelf Filter Strip */}
             <nav
               aria-label="Library shelves"
-              className="flex items-center gap-5 overflow-x-auto border-b border-[var(--border-hairline)]/70"
+              className="flex items-center gap-6 overflow-x-auto border-b border-[var(--border-hairline)]"
             >
               {shelfTabs.map((tab) => {
                 const isActive = shelfTab === tab.id;
@@ -601,9 +601,9 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setShelfTab(tab.id)}
-                    className={`pb-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 -mb-px ${
+                    className={`pb-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 -mb-px ${
                       isActive
-                        ? 'border-[var(--ink-warm)] text-[var(--text-primary)]'
+                        ? 'border-[var(--accent-primary)] text-[var(--text-primary)]'
                         : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -613,17 +613,16 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
               })}
             </nav>
 
-            {/* Community-Curated Bookshelves View */}
+            {/* Curated Bookshelves — Borderless Horizontal Sections */}
             {shelfTab === 'bookshelves' ? (
-              <div className="space-y-6">
+              <div className="divide-y divide-[var(--border-hairline)]">
                 {curatedBookshelves.length === 0 ? (
-                  <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-10 text-center space-y-2">
-                    <BookMarked className="w-8 h-8 mx-auto text-[var(--text-muted)]" />
-                    <p className="font-editorial text-lg text-[var(--text-primary)]">
-                      No curated bookshelves yet
+                  <div className="py-12 space-y-1.5">
+                    <p className="font-editorial text-xl text-[var(--text-primary)]">
+                      No curated shelves yet
                     </p>
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      Gather your favorite poems, chapbooks, and indie novels into a shared reading shelf.
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Gather books and essays into a shared reading list.
                     </p>
                   </div>
                 ) : (
@@ -632,21 +631,18 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                       .map((id) => libraryCatalog.find((d) => d.id === id))
                       .filter((d): d is WritingDocument => Boolean(d));
                     return (
-                      <section
-                        key={shelf.id}
-                        className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 md:p-6 space-y-4"
-                      >
+                      <section key={shelf.id} className="py-8 first:pt-2 space-y-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="space-y-1">
-                            <h3 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
+                            <h3 className="font-editorial text-2xl font-medium text-[var(--text-primary)]">
                               {shelf.title}
                             </h3>
                             <p className="text-xs text-[var(--text-muted)]">
-                              Curated by {shelf.curatorName} · @{shelf.curatorHandle} ·{' '}
+                              Curated by {shelf.curatorName} ·{' '}
                               <span className="font-mono-nums">{shelfBooks.length} works</span>
                               {shelf.isDemoSample ? ' · Sample' : ''}
                             </p>
-                            <p className="text-xs text-[var(--text-secondary)] max-w-2xl">
+                            <p className="text-xs text-[var(--text-secondary)] max-w-2xl leading-relaxed">
                               {shelf.description}
                             </p>
                           </div>
@@ -660,7 +656,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                                 }
                               }}
                               aria-label={`Add or remove a book on ${shelf.title}`}
-                              className="px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-secondary)]"
+                              className="px-2.5 py-1 rounded-[4px] border border-[var(--border-hairline)] bg-transparent text-xs text-[var(--text-secondary)]"
                             >
                               <option value="">+ Add / Remove Work...</option>
                               {libraryCatalog.map((d) => (
@@ -675,16 +671,16 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
 
                         {shelfBooks.length === 0 ? (
                           <p className="text-xs text-[var(--text-muted)] italic">
-                            Use the menu above to add published works to this shelf.
+                            Use the selector above to add works to this shelf.
                           </p>
                         ) : (
-                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-8">
                             {shelfBooks.map((book) => (
                               <button
                                 key={book.id}
                                 type="button"
                                 onClick={() => onOpenFlipbook(book.id)}
-                                className="w-full text-left bg-transparent border-0 p-0 flex flex-col gap-2 focus:outline-none transition-transform duration-200 hover:-translate-y-1"
+                                className="w-full text-left bg-transparent border-0 p-0 flex flex-col gap-2.5 focus:outline-none transition-transform duration-200 hover:-translate-y-1"
                               >
                                 <HardcoverBook
                                   title={book.title}
@@ -707,26 +703,32 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                 )}
               </div>
             ) : filteredLibraryDocs.length === 0 ? (
-              <div className="indie-surface rounded-[6px] border border-[var(--border-hairline)] p-12 text-center space-y-2">
+              <div className="py-12 space-y-1.5">
                 <h3 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
                   No books here yet
                 </h3>
-                <p className="text-sm text-[var(--text-secondary)]">
+                <p className="text-sm text-[var(--text-muted)]">
                   Publish a draft from your Desk to list it in the Library.
                 </p>
               </div>
             ) : (
-              /* Library Hardcover Grid */
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-7 gap-y-9">
-                {filteredLibraryDocs.map((book) => {
+              /* Borderless Hardcover Catalogue */
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-8 gap-y-11">
+                {(shelfTab === 'all' &&
+                !query.trim() &&
+                weeklyEditorialPick &&
+                filteredLibraryDocs.length > 1
+                  ? filteredLibraryDocs.filter((b) => b.id !== weeklyEditorialPick.id)
+                  : filteredLibraryDocs
+                ).map((book) => {
                   const coverSrc = book.coverUrl || '';
                   const formatLabel = getFormatLabel(book);
                   return (
-                    <div key={book.id} className="flex flex-col gap-2.5">
+                    <div key={book.id} className="flex flex-col gap-3">
                       <button
                         type="button"
                         onClick={() => onOpenFlipbook(book.id)}
-                        className="group w-full text-left bg-transparent border-0 p-0 focus:outline-none transition-transform duration-200 hover:-translate-y-1.5"
+                        className="group w-full text-left bg-transparent border-0 p-0 focus:outline-none transition-transform duration-200 hover:-translate-y-1"
                       >
                         <HardcoverBook
                           title={book.title}
@@ -738,15 +740,14 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                         />
                       </button>
 
-                      <div className="px-0.5 space-y-1">
+                      <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
                           <span className="truncate">
                             {formatLabel}
                             {book.publication?.isOngoing ? ' · Ongoing' : ''}
-                            {book.isDemoSample ? ' · Sample' : ''}
                           </span>
                           {book.readingCircleEnabled && (
-                            <span className="flex items-center gap-1 text-[var(--ink-warm)] shrink-0">
+                            <span className="flex items-center gap-1 text-[var(--accent-primary)] shrink-0">
                               <Users className="w-3 h-3" />
                               Circle
                             </span>
@@ -754,15 +755,15 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                         </div>
 
                         <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
-                          {book.publication?.chapterUpdateNote || book.synopsis || 'Open in Creative Reader'}
+                          {book.publication?.chapterUpdateNote || book.synopsis || 'Read edition'}
                         </p>
 
                         <button
                           type="button"
                           onClick={() => setViewingAuthor(book.ownerName)}
-                          className="text-[11px] text-[var(--text-muted)] hover:text-[var(--ink-warm)] transition-colors"
+                          className="text-[11px] text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors"
                         >
-                          Author corner: {book.ownerName}
+                          {book.ownerName}
                         </button>
                       </div>
                     </div>
@@ -771,123 +772,119 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
               </div>
             )}
 
-            <p className="pt-4 text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
+            <p className="pt-6 border-t border-[var(--border-hairline)] text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
               <Lock className="w-3 h-3 shrink-0" />
-              Private manuscripts and restricted beta links remain hidden from The October Library to protect first-publication rights.
+              Private manuscripts and restricted links remain hidden from the public Library.
             </p>
           </div>
         )}
 
-        {/* OCTOBER SKINS VIEW (Preserved Intact) */}
+        {/* PAPER THEMES CATALOG — Borderless Editorial Entries */}
         {feedSection === 'skins' && (
-          <>
-            <div className="space-y-2.5 pt-1 border-t border-[var(--border-hairline)]/60">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    {(['all', 'stream', 'sheet', 'folio'] as const).map((layout) => (
-                      <button
-                        key={layout}
-                        type="button"
-                        onClick={() => setSkinLayoutFilter(layout)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium capitalize transition-colors whitespace-nowrap shrink-0 ${
-                          skinLayoutFilter === layout
-                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {layout}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    {(['all', 'dark', 'light'] as SkinToneFilter[]).map((tone) => (
-                      <button
-                        key={tone}
-                        type="button"
-                        onClick={() => setSkinToneFilter(tone)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium capitalize transition-colors whitespace-nowrap shrink-0 ${
-                          skinToneFilter === tone
-                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {tone === 'all' ? 'All Tones' : tone}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <ArrowUpDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                  <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    {(
-                      [
-                        { id: 'popular', label: 'Popular' },
-                        { id: 'clones', label: 'Most Remixed' },
-                        { id: 'newest', label: 'Newest' },
-                      ] as { id: SkinSortMode; label: string }[]
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setSkinSort(opt.id)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                          skinSort === opt.id
-                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {popularTags.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTag('all')}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                      activeTag === 'all'
-                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    All Tags
-                  </button>
-                  {popularTags.map((tag) => (
+          <div className="space-y-8">
+            <div className="flex flex-wrap items-center justify-between gap-4 text-xs">
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="flex items-center gap-2">
+                  {(['all', 'stream', 'sheet', 'folio'] as const).map((layout) => (
                     <button
-                      key={tag}
+                      key={layout}
                       type="button"
-                      onClick={() => setActiveTag(activeTag === tag ? 'all' : tag)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                        activeTag === tag
-                          ? 'bg-[var(--ink-warm)] text-[#141416]'
-                          : 'border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                      onClick={() => setSkinLayoutFilter(layout)}
+                      className={`capitalize transition-colors ${
+                        skinLayoutFilter === layout
+                          ? 'text-[var(--text-primary)] font-medium underline underline-offset-4'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {tag}
+                      {layout}
                     </button>
                   ))}
                 </div>
-              )}
+                <span className="text-[var(--border-hairline)]">|</span>
+                <div className="flex items-center gap-2">
+                  {(['all', 'dark', 'light'] as SkinToneFilter[]).map((tone) => (
+                    <button
+                      key={tone}
+                      type="button"
+                      onClick={() => setSkinToneFilter(tone)}
+                      className={`capitalize transition-colors ${
+                        skinToneFilter === tone
+                          ? 'text-[var(--text-primary)] font-medium underline underline-offset-4'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {tone === 'all' ? 'All tones' : tone}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                <ArrowUpDown className="w-3.5 h-3.5" />
+                {(
+                  [
+                    { id: 'popular', label: 'Popular' },
+                    { id: 'clones', label: 'Remixed' },
+                    { id: 'newest', label: 'Newest' },
+                  ] as { id: SkinSortMode; label: string }[]
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSkinSort(opt.id)}
+                    className={`transition-colors ${
+                      skinSort === opt.id
+                        ? 'text-[var(--text-primary)] font-medium underline underline-offset-4'
+                        : 'hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
+            {popularTags.length > 0 && (
+              <div className="flex items-center gap-3 flex-wrap text-xs">
+                <button
+                  type="button"
+                  onClick={() => setActiveTag('all')}
+                  className={
+                    activeTag === 'all'
+                      ? 'text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }
+                >
+                  All tags
+                </button>
+                {popularTags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setActiveTag(activeTag === tag ? 'all' : tag)}
+                    className={
+                      activeTag === tag
+                        ? 'text-[var(--accent-primary)] font-medium underline underline-offset-4'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {filteredSkins.length === 0 ? (
-              <div className="indie-surface rounded-[6px] border border-[var(--border-hairline)] p-12 text-center space-y-2">
+              <div className="py-12 space-y-1.5">
                 <h3 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
                   No matching themes
                 </h3>
-                <p className="text-sm text-[var(--text-secondary)]">
+                <p className="text-sm text-[var(--text-muted)]">
                   Clear a filter to view all available themes.
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10">
                 {filteredSkins.map((skin) => {
                   const isActivePreview = previewingSkinId === skin.id;
                   const isOwner = !skin.isBuiltinShowcase && skin.authorId === currentUserId;
@@ -895,20 +892,20 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                   return (
                     <article
                       key={skin.id}
-                      className={`indie-surface rounded-2xl border p-4 flex flex-col justify-between gap-4 transition-colors ${
-                        isActivePreview
-                          ? 'border-[var(--ink-warm)]'
-                          : 'border-[var(--border-hairline)]'
-                      }`}
+                      className="pb-6 border-b border-[var(--border-hairline)] flex flex-col justify-between gap-4"
                     >
                       <div className="space-y-3">
                         <button
                           type="button"
                           onClick={() => setInspectedSkin(skin)}
                           className="w-full text-left group relative block focus:outline-none"
-                          title="Click to inspect full skin specs & CSS"
+                          title="Inspect theme specs"
                         >
-                          <SkinMiniDeskPreview customization={cfg} title={skin.title} showTelemetry />
+                          <SkinMiniDeskPreview
+                            customization={cfg}
+                            title={skin.title}
+                            showTelemetry
+                          />
                           <span className="sr-only">Inspect {skin.title}</span>
                         </button>
 
@@ -918,7 +915,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setInspectedSkin(skin)}
-                                className="font-editorial text-lg font-medium text-[var(--text-primary)] hover:text-[var(--ink-warm)] transition-colors truncate block max-w-full text-left"
+                                className="font-editorial text-lg font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors truncate block max-w-full text-left"
                               >
                                 {skin.title}
                               </button>
@@ -932,7 +929,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                                 type="button"
                                 onClick={() => onLikeSkin(skin.id)}
                                 aria-label={`Like ${skin.title}`}
-                                className="inline-flex items-center gap-1 hover:text-[var(--ink-warm)] transition-colors"
+                                className="inline-flex items-center gap-1 hover:text-[var(--accent-primary)] transition-colors"
                               >
                                 <Heart className="w-3.5 h-3.5" />
                                 {skin.likes}
@@ -942,7 +939,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                                   type="button"
                                   onClick={() => onDeleteSkin(skin.id)}
                                   aria-label={`Delete ${skin.title}`}
-                                  className="p-1 text-[var(--text-muted)] hover:text-red-400 transition-colors"
+                                  className="p-1 text-[var(--text-muted)] hover:text-[#B9382C] transition-colors"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -951,7 +948,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                           </div>
 
                           <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-2">
-                            {skin.description || 'Custom indie notebook layout shared with the community.'}
+                            {skin.description || 'Custom notebook layout.'}
                           </p>
                         </div>
 
@@ -960,38 +957,28 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                           <span aria-hidden="true">·</span>
                           <span className="capitalize">{cfg.typography}</span>
                           <span aria-hidden="true">·</span>
-                          <span className="capitalize">
-                            {cfg.surfacePattern === 'none' ? cfg.surfaceChrome : cfg.surfacePattern}
-                          </span>
-                          {skin.tags.slice(0, 2).map((tag) => (
-                            <React.Fragment key={tag}>
-                              <span aria-hidden="true">·</span>
-                              <span>{tag}</span>
-                            </React.Fragment>
-                          ))}
-                          <span aria-hidden="true">·</span>
                           <span>{skin.clones} remixes</span>
                         </div>
                       </div>
 
-                      <div className="pt-2 border-t border-[var(--border-hairline)]/60 flex items-center gap-2">
+                      <div className="flex items-center gap-2 pt-1">
                         <button
                           type="button"
                           onClick={() => onTrySkinLive(skin)}
-                          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                          className={`flex-1 py-1.5 px-2.5 rounded-[4px] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                             isActivePreview
-                              ? 'bg-[var(--ink-warm)] text-[#141416]'
+                              ? 'bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
                               : 'border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
                           }`}
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          {isActivePreview ? 'Previewing Live' : 'Try Live'}
+                          {isActivePreview ? 'Previewing' : 'Try Live'}
                         </button>
 
                         <button
                           type="button"
                           onClick={() => onRemixSkin(skin)}
-                          className="flex-1 py-1.5 px-3 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 flex items-center justify-center gap-1.5 whitespace-nowrap"
+                          className="flex-1 py-1.5 px-2.5 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                         >
                           <SlidersHorizontal className="w-3.5 h-3.5" />
                           Remix
@@ -1002,10 +989,10 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                           onClick={() => void handleCopyJson(skin)}
                           title="Copy JSON skin code"
                           aria-label={`Copy JSON code for ${skin.title}`}
-                          className="p-2 rounded-lg border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] shrink-0"
+                          className="p-1.5 rounded-[4px] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] shrink-0"
                         >
                           {copiedSkinId === skin.id ? (
-                            <Check className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
+                            <Check className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
                           ) : (
                             <Copy className="w-3.5 h-3.5" />
                           )}
@@ -1016,7 +1003,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                 })}
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
 
@@ -1025,25 +1012,25 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
         {showCreateShelf && (
           <div
             data-protected-shell="true"
-            className="fixed inset-0 z-[72] flex items-center justify-center bg-black/75 p-4"
+            className="fixed inset-0 z-[72] flex items-center justify-center bg-black/65 p-4"
             onClick={() => setShowCreateShelf(false)}
           >
             <motion.form
-              initial={{ scale: 0.96, opacity: 0 }}
+              initial={{ scale: 0.98, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
+              exit={{ scale: 0.98, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
               onSubmit={handleSubmitNewShelf}
-              className="w-full max-w-lg rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
+              className="w-full max-w-lg rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
-                  Curate a Community Bookshelf
+                  Curate a Bookshelf
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowCreateShelf(false)}
-                  className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  className="p-1.5 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1051,41 +1038,41 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Bookshelf Name
+                  Shelf Name
                 </label>
                 <input
                   required
                   value={newShelfTitle}
                   onChange={(e) => setNewShelfTitle(e.target.value)}
-                  placeholder="e.g., Quiet Midnight Chapbooks"
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--ink-warm)]"
+                  placeholder="e.g., Short Fiction & Letters"
+                  className="w-full px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Curator Note
+                  Description
                 </label>
                 <textarea
                   rows={2}
                   value={newShelfDesc}
                   onChange={(e) => setNewShelfDesc(e.target.value)}
-                  placeholder="What mood or kind of stories belong on this shelf?"
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--ink-warm)]"
+                  placeholder="What connects these books?"
+                  className="w-full px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  Select Works from The October Library
+                  Select Works
                 </label>
-                <div className="max-h-44 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2 space-y-1">
+                <div className="max-h-44 overflow-y-auto rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2 space-y-1">
                   {libraryCatalog.map((d) => {
                     const checked = newShelfDocIds.includes(d.id);
                     return (
                       <label
                         key={d.id}
-                        className="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-[var(--bg-elevated)]/60 cursor-pointer text-xs text-[var(--text-primary)]"
+                        className="flex items-center gap-2.5 px-2 py-1.5 rounded-[4px] hover:bg-[var(--bg-elevated)]/60 cursor-pointer text-xs text-[var(--text-primary)]"
                       >
                         <input
                           type="checkbox"
@@ -1095,7 +1082,7 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                               checked ? prev.filter((id) => id !== d.id) : [...prev, d.id]
                             )
                           }
-                          className="accent-[var(--ink-warm)]"
+                          className="accent-[var(--accent-primary)]"
                         />
                         <span className="truncate flex-1">{d.title}</span>
                         <span className="text-[11px] text-[var(--text-muted)] shrink-0">
@@ -1111,15 +1098,15 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowCreateShelf(false)}
-                  className="px-3.5 py-2 rounded-lg text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+                  className="px-3.5 py-2 rounded-[4px] text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90"
+                  className="px-4 py-2 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90"
                 >
-                  Publish Bookshelf
+                  Publish Shelf
                 </button>
               </div>
             </motion.form>
@@ -1129,328 +1116,326 @@ export const PublicFeedView: React.FC<PublicFeedViewProps> = ({
 
       {/* Author Corner & Visitor Guestbook Modal */}
       <AnimatePresence>
-        {viewingAuthor && (() => {
-          const meta = AUTHOR_CORNER_NOTES[viewingAuthor] || {
-            tagline: 'Independent writer sharing notebooks, chapbooks, and drafts on October.',
-            reading: 'The October Library',
-            handle: viewingAuthor.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
-          };
-          const authorBooks = libraryCatalog.filter((d) => d.ownerName === viewingAuthor);
-          const notes = authorGuestbooks[viewingAuthor] || [];
+        {viewingAuthor &&
+          (() => {
+            const meta = AUTHOR_CORNER_NOTES[viewingAuthor] || {
+              tagline: 'Independent writer on October.',
+              reading: 'October Library',
+              handle: viewingAuthor.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+            };
+            const authorBooks = libraryCatalog.filter((d) => d.ownerName === viewingAuthor);
+            const notes = authorGuestbooks[viewingAuthor] || [];
 
-          return (
-            <div
-              data-protected-shell="true"
-              className="fixed inset-0 z-[72] flex items-center justify-center bg-black/75 p-4"
-              onClick={() => setViewingAuthor(null)}
-            >
-              <motion.div
-                initial={{ scale: 0.96, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.96, opacity: 0 }}
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5 shadow-2xl"
+            return (
+              <div
+                data-protected-shell="true"
+                className="fixed inset-0 z-[72] flex items-center justify-center bg-black/65 p-4"
+                onClick={() => setViewingAuthor(null)}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wider text-[var(--ink-warm)] font-semibold">
-                      Indie Writer Corner
+                <motion.div
+                  initial={{ scale: 0.98, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.98, opacity: 0 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5 shadow-2xl"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">
+                        Author
+                      </p>
+                      <h2 className="font-editorial text-2xl font-medium text-[var(--text-primary)] mt-0.5">
+                        {viewingAuthor}
+                      </h2>
+                      <div className="flex items-center gap-3 mt-0.5">
+                        <p className="text-xs text-[var(--text-muted)]">@{meta.handle}</p>
+                        {onOpenCornerUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewingAuthor(null);
+                              onOpenCornerUrl(meta.handle);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs text-[var(--accent-primary)] hover:underline"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            Visit /@{meta.handle}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setViewingAuthor(null)}
+                      className="p-1.5 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                    {meta.tagline}
+                  </p>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Edition: <span className="text-[var(--text-primary)]">{meta.reading}</span>
+                  </p>
+
+                  <div className="space-y-2 pt-3 border-t border-[var(--border-hairline)]">
+                    <p className="text-xs font-medium text-[var(--text-primary)]">
+                      Published ({authorBooks.length})
                     </p>
-                    <h2 className="font-editorial text-2xl font-medium text-[var(--text-primary)] mt-0.5">
-                      {viewingAuthor}
-                    </h2>
-                    <div className="flex items-center gap-3 mt-0.5">
-                      <p className="text-xs text-[var(--text-muted)]">@{meta.handle}</p>
-                      {onOpenCornerUrl && (
+                    <div className="divide-y divide-[var(--border-hairline)]/60">
+                      {authorBooks.map((b) => (
                         <button
+                          key={b.id}
                           type="button"
                           onClick={() => {
                             setViewingAuthor(null);
-                            onOpenCornerUrl(meta.handle);
+                            onOpenFlipbook(b.id);
                           }}
-                          className="inline-flex items-center gap-1 text-xs text-[var(--ink-warm)] hover:underline"
+                          className="w-full text-left py-2.5 hover:text-[var(--accent-primary)] transition-colors flex items-center justify-between gap-3"
                         >
-                          <ExternalLink className="w-3 h-3" />
-                          Visit /@{meta.handle}
+                          <div className="min-w-0">
+                            <p className="font-editorial text-base text-[var(--text-primary)] truncate">
+                              {b.title}
+                            </p>
+                            <p className="text-xs text-[var(--text-muted)] truncate">
+                              {getFormatLabel(b)} · {b.wordCount} words
+                            </p>
+                          </div>
+                          <span className="text-xs text-[var(--accent-primary)] shrink-0">Read</span>
                         </button>
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setViewingAuthor(null)}
-                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{meta.tagline}</p>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Currently reading: <span className="text-[var(--text-primary)]">{meta.reading}</span>
-                </p>
-
-                <div className="space-y-2.5 pt-2 border-t border-[var(--border-hairline)]">
-                  <p className="text-xs font-medium text-[var(--text-primary)]">
-                    Published Shelf ({authorBooks.length})
-                  </p>
-                  <div className="space-y-2">
-                    {authorBooks.map((b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => {
-                          setViewingAuthor(null);
-                          onOpenFlipbook(b.id);
-                        }}
-                        className="w-full text-left p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--ink-warm)] transition-colors flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-editorial text-base text-[var(--text-primary)] truncate">
-                            {b.title}
-                          </p>
-                          <p className="text-xs text-[var(--text-muted)] truncate">
-                            {getFormatLabel(b)} · {b.wordCount} words
-                          </p>
-                        </div>
-                        <span className="text-xs text-[var(--ink-warm)] shrink-0">Read</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Mini Visitor Guestbook */}
-                <div className="space-y-3 pt-2 border-t border-[var(--border-hairline)]">
-                  <p className="text-xs font-medium text-[var(--text-primary)]">
-                    Visitor Guestbook
-                  </p>
-                  <form onSubmit={handleSignAuthorGuestbook} className="flex gap-2">
-                    <input
-                      value={guestbookDraft}
-                      onChange={(e) => setGuestbookDraft(e.target.value)}
-                      placeholder={`Leave a warm note for ${viewingAuthor}...`}
-                      className="flex-1 px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--ink-warm)]"
-                    />
-                    <button
-                      type="submit"
-                      className="px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 whitespace-nowrap"
-                    >
-                      Sign Guestbook
-                    </button>
-                  </form>
-                  {notes.length > 0 ? (
-                    <div className="space-y-2">
-                      {notes.map((n) => (
-                        <div
-                          key={n.id}
-                          className="p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 text-xs"
-                        >
-                          <p className="text-[var(--text-primary)]">{n.message}</p>
-                          <p className="text-[11px] text-[var(--text-muted)] mt-1">
-                            — {n.authorName} · {n.stamp || 'Note'}
-                          </p>
-                        </div>
                       ))}
                     </div>
-                  ) : (
-                    <p className="text-xs text-[var(--text-muted)]">
-                      Be the first reader to sign {viewingAuthor}&apos;s guestbook today.
-                    </p>
-                  )}
-                </div>
-              </motion.div>
-            </div>
-          );
-        })()}
+                  </div>
+
+                  <div className="space-y-3 pt-3 border-t border-[var(--border-hairline)]">
+                    <p className="text-xs font-medium text-[var(--text-primary)]">Guestbook</p>
+                    <form onSubmit={handleSignAuthorGuestbook} className="flex gap-2">
+                      <input
+                        value={guestbookDraft}
+                        onChange={(e) => setGuestbookDraft(e.target.value)}
+                        placeholder={`Leave a note for ${viewingAuthor}...`}
+                        className="flex-1 px-3 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3.5 py-1.5 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 whitespace-nowrap"
+                      >
+                        Sign
+                      </button>
+                    </form>
+                    {notes.length > 0 ? (
+                      <div className="divide-y divide-[var(--border-hairline)]/60">
+                        {notes.map((n) => (
+                          <div key={n.id} className="py-2 text-xs">
+                            <p className="text-[var(--text-primary)]">{n.message}</p>
+                            <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                              — {n.authorName}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[var(--text-muted)]">No notes yet.</p>
+                    )}
+                  </div>
+                </motion.div>
+              </div>
+            );
+          })()}
       </AnimatePresence>
 
-      {/* Skin Deep-Inspector Modal */}
+      {/* Theme Inspector Modal */}
       <AnimatePresence>
-        {inspectedSkin && (() => {
-          const cfg = inspectedSkin.customization;
-          const paperBg =
-            cfg.layoutMode === 'stream'
-              ? cfg.customColors.canvasHex
-              : cfg.customColors.paperHex || cfg.customColors.surfaceHex;
-          const contrast = getContrastRatio(cfg.customColors.textHex, paperBg);
-          const grade = getContrastGrade(contrast);
-          const cssStats = sanitizeAndScopeCss(cfg.customCss);
-          const isActivePreview = previewingSkinId === inspectedSkin.id;
+        {inspectedSkin &&
+          (() => {
+            const cfg = inspectedSkin.customization;
+            const paperBg =
+              cfg.layoutMode === 'stream'
+                ? cfg.customColors.canvasHex
+                : cfg.customColors.paperHex || cfg.customColors.surfaceHex;
+            const contrast = getContrastRatio(cfg.customColors.textHex, paperBg);
+            const grade = getContrastGrade(contrast);
+            const cssStats = sanitizeAndScopeCss(cfg.customCss);
+            const isActivePreview = previewingSkinId === inspectedSkin.id;
 
-          return (
-            <div
-              data-protected-shell="true"
-              className="fixed inset-0 z-[72] flex items-center justify-center bg-black/75 p-4"
-              onClick={() => setInspectedSkin(null)}
-            >
-              <motion.div
-                initial={{ scale: 0.96, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.96, opacity: 0 }}
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
+            return (
+              <div
+                data-protected-shell="true"
+                className="fixed inset-0 z-[72] flex items-center justify-center bg-black/65 p-4"
+                onClick={() => setInspectedSkin(null)}
               >
-                <div className="px-6 py-4 border-b border-[var(--border-hairline)] flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-editorial text-2xl font-medium text-[var(--text-primary)]">
-                      {inspectedSkin.title}
-                    </h2>
-                    <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                      Crafted by {inspectedSkin.authorName} · @{inspectedSkin.authorHandle} ·{' '}
-                      <span className="font-mono-nums">{inspectedSkin.likes} likes</span> ·{' '}
-                      <span className="font-mono-nums">{inspectedSkin.clones} remixes</span>
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setInspectedSkin(null)}
-                    aria-label="Close skin inspector"
-                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="p-6 space-y-5">
-                  <SkinMiniDeskPreview
-                    customization={cfg}
-                    title={inspectedSkin.title}
-                    showTelemetry
-                    className="h-56"
-                  />
-
-                  <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                    {inspectedSkin.description}
-                  </p>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold uppercase tracking-wider text-[11px] text-[var(--text-muted)]">
-                        Color System
-                      </span>
-                      <span className="font-mono-nums text-[var(--text-secondary)]">
-                        Contrast {contrast.toFixed(1)}:1 · WCAG {grade.label}
-                      </span>
+                <motion.div
+                  initial={{ scale: 0.98, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.98, opacity: 0 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
+                >
+                  <div className="px-6 py-4 border-b border-[var(--border-hairline)] flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="font-editorial text-2xl font-medium text-[var(--text-primary)]">
+                        {inspectedSkin.title}
+                      </h2>
+                      <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                        by {inspectedSkin.authorName} · @{inspectedSkin.authorHandle} ·{' '}
+                        <span className="font-mono-nums">{inspectedSkin.likes} likes</span> ·{' '}
+                        <span className="font-mono-nums">{inspectedSkin.clones} remixes</span>
+                      </p>
                     </div>
-                    <div className="grid grid-cols-5 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setInspectedSkin(null)}
+                      aria-label="Close theme inspector"
+                      className="p-1.5 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="p-6 space-y-5">
+                    <SkinMiniDeskPreview
+                      customization={cfg}
+                      title={inspectedSkin.title}
+                      showTelemetry
+                      className="h-56"
+                    />
+
+                    <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                      {inspectedSkin.description}
+                    </p>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium uppercase tracking-wider text-[11px] text-[var(--text-muted)]">
+                          Palette
+                        </span>
+                        <span className="font-mono-nums text-[var(--text-secondary)]">
+                          Contrast {contrast.toFixed(1)}:1 · WCAG {grade.label}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-2">
+                        {[
+                          { label: 'Canvas', hex: cfg.customColors.canvasHex },
+                          { label: 'Surface', hex: cfg.customColors.surfaceHex },
+                          {
+                            label: 'Paper',
+                            hex: cfg.customColors.paperHex || cfg.customColors.surfaceHex,
+                          },
+                          { label: 'Ink', hex: cfg.customColors.textHex },
+                          { label: 'Accent', hex: cfg.customColors.accentHex },
+                        ].map((sw) => (
+                          <div key={sw.label} className="space-y-1">
+                            <div
+                              style={{ backgroundColor: sw.hex }}
+                              className="h-7 w-full rounded-[2px] border border-black/20"
+                            />
+                            <div className="text-[10px] text-[var(--text-secondary)]">
+                              {sw.label}
+                            </div>
+                            <div className="text-[10px] font-mono-nums text-[var(--text-muted)]">
+                              {sw.hex.toUpperCase()}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-[var(--border-hairline)] text-xs">
                       {[
-                        { label: 'Canvas', hex: cfg.customColors.canvasHex },
-                        { label: 'Surface', hex: cfg.customColors.surfaceHex },
-                        { label: 'Paper', hex: cfg.customColors.paperHex || cfg.customColors.surfaceHex },
-                        { label: 'Ink', hex: cfg.customColors.textHex },
-                        { label: 'Accent', hex: cfg.customColors.accentHex },
-                      ].map((sw) => (
-                        <div
-                          key={sw.label}
-                          className="rounded-lg border border-[var(--border-hairline)] p-2 space-y-1.5 bg-[var(--bg-canvas)]/60"
-                        >
-                          <div
-                            style={{ backgroundColor: sw.hex }}
-                            className="h-7 w-full rounded border border-black/20"
-                          />
-                          <div className="text-[10px] text-[var(--text-secondary)]">{sw.label}</div>
-                          <div className="text-[10px] font-mono-nums text-[var(--text-muted)]">
-                            {sw.hex.toUpperCase()}
+                        { k: 'Layout', v: `${cfg.layoutMode} · ${cfg.surfaceChrome}` },
+                        {
+                          k: 'Typography',
+                          v: `${cfg.headingFont || 'editorial'} / ${cfg.typography}`,
+                        },
+                        {
+                          k: 'Type Rhythm',
+                          v: `${cfg.fontSizePx || 16}px · ${(cfg.lineHeight || 1.78).toFixed(2)}`,
+                        },
+                        {
+                          k: 'Surface',
+                          v: `${cfg.surfacePattern} · ${cfg.backgroundGlow || 'none'}`,
+                        },
+                      ].map((spec) => (
+                        <div key={spec.k}>
+                          <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                            {spec.k}
+                          </div>
+                          <div className="text-xs text-[var(--text-primary)] font-medium capitalize mt-0.5 truncate">
+                            {spec.v}
                           </div>
                         </div>
                       ))}
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                    {[
-                      { k: 'Layout', v: `${cfg.layoutMode} · ${cfg.surfaceChrome}` },
-                      { k: 'Typography', v: `${cfg.headingFont || 'editorial'} / ${cfg.typography}` },
-                      {
-                        k: 'Type Rhythm',
-                        v: `${cfg.fontSizePx || 16}px · ${(cfg.lineHeight || 1.78).toFixed(2)}`,
-                      },
-                      {
-                        k: 'Atmosphere',
-                        v: `${cfg.surfacePattern} · ${cfg.backgroundGlow || 'none'}`,
-                      },
-                    ].map((spec) => (
-                      <div
-                        key={spec.k}
-                        className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 p-2.5"
-                      >
-                        <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                          {spec.k}
+                    {cfg.customCss.trim() && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                          <span className="font-medium uppercase tracking-wider flex items-center gap-1.5">
+                            <Code2 className="w-3.5 h-3.5" />
+                            Scoped CSS ({cssStats.ruleCount} rules)
+                          </span>
                         </div>
-                        <div className="text-xs text-[var(--text-primary)] font-medium capitalize mt-0.5 truncate">
-                          {spec.v}
-                        </div>
+                        <pre className="p-3 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-mono-nums text-[var(--text-secondary)] overflow-x-auto leading-relaxed">
+                          {cfg.customCss}
+                        </pre>
                       </div>
-                    ))}
-                  </div>
-
-                  {cfg.customCss.trim() && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                        <span className="font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                          <Code2 className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
-                          Scoped Custom CSS ({cssStats.ruleCount} rules)
-                        </span>
-                      </div>
-                      <pre className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-mono-nums text-[var(--text-secondary)] overflow-x-auto leading-relaxed">
-                        {cfg.customCss}
-                      </pre>
-                    </div>
-                  )}
-                </div>
-
-                <div className="px-6 py-4 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyJson(inspectedSkin)}
-                    className="px-3.5 py-2 rounded-lg border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] flex items-center gap-1.5"
-                  >
-                    {copiedSkinId === inspectedSkin.id ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
-                        JSON Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        Copy Skin JSON
-                      </>
                     )}
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onTrySkinLive(inspectedSkin);
-                        setInspectedSkin(null);
-                      }}
-                      className={`px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
-                        isActivePreview
-                          ? 'bg-[var(--ink-warm)] text-[#141416]'
-                          : 'border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
-                      }`}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      {isActivePreview ? 'Previewing Live' : 'Try Live'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onRemixSkin(inspectedSkin);
-                        setInspectedSkin(null);
-                      }}
-                      className="px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90 flex items-center gap-1.5"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                      Remix in Design Corner
-                    </button>
                   </div>
-                </div>
-              </motion.div>
-            </div>
-          );
-        })()}
+
+                  <div className="px-6 py-4 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyJson(inspectedSkin)}
+                      className="px-3 py-1.5 rounded-[4px] border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] inline-flex items-center gap-1.5"
+                    >
+                      {copiedSkinId === inspectedSkin.id ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                          JSON Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          Copy JSON
+                        </>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTrySkinLive(inspectedSkin);
+                          setInspectedSkin(null);
+                        }}
+                        className={`px-3.5 py-1.5 rounded-[4px] text-xs font-medium inline-flex items-center gap-1.5 ${
+                          isActivePreview
+                            ? 'bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
+                            : 'border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                        }`}
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        {isActivePreview ? 'Previewing' : 'Try Live'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRemixSkin(inspectedSkin);
+                          setInspectedSkin(null);
+                        }}
+                        className="px-3.5 py-1.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90 inline-flex items-center gap-1.5"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        Remix Theme
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              </div>
+            );
+          })()}
       </AnimatePresence>
     </div>
   );

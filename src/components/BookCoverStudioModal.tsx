@@ -237,7 +237,7 @@ export const BookCoverStudioModal: React.FC<BookCoverStudioModalProps> = ({
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.96, opacity: 0 }}
         onSubmit={handleSave}
-        className="w-full max-w-5xl max-h-[92vh] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl flex flex-col md:flex-row overflow-hidden"
+        className="w-full max-w-5xl max-h-[92vh] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl flex flex-col md:flex-row overflow-hidden"
       >
         {/* Left Stage: Live 3D Hardcover Preview */}
         <div className="md:w-[360px] shrink-0 bg-[var(--bg-canvas)] border-b md:border-b-0 md:border-r border-[var(--border-hairline)] p-6 flex flex-col items-center justify-between gap-4 overflow-y-auto">
@@ -484,7 +484,7 @@ export const BookCoverStudioModal: React.FC<BookCoverStudioModalProps> = ({
             {tab === 'palette' && (
               <div className="space-y-5">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <label className="p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 space-y-2 text-xs">
+                  <label className="p-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 space-y-2 text-xs">
                     <span className="block text-[var(--text-secondary)]">Cover Base</span>
                     <div className="flex items-center gap-2">
                       <input
@@ -497,7 +497,7 @@ export const BookCoverStudioModal: React.FC<BookCoverStudioModalProps> = ({
                     </div>
                   </label>
 
-                  <label className="p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 space-y-2 text-xs">
+                  <label className="p-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 space-y-2 text-xs">
                     <span className="block text-[var(--text-secondary)]">Title Ink</span>
                     <div className="flex items-center gap-2">
                       <input
@@ -510,7 +510,7 @@ export const BookCoverStudioModal: React.FC<BookCoverStudioModalProps> = ({
                     </div>
                   </label>
 
-                  <label className="p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 space-y-2 text-xs">
+                  <label className="p-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 space-y-2 text-xs">
                     <span className="block text-[var(--text-secondary)]">Torn Paper Strip</span>
                     <div className="flex items-center gap-2">
                       <input
@@ -523,7 +523,7 @@ export const BookCoverStudioModal: React.FC<BookCoverStudioModalProps> = ({
                     </div>
                   </label>
 
-                  <label className="p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 space-y-2 text-xs">
+                  <label className="p-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 space-y-2 text-xs">
                     <span className="block text-[var(--text-secondary)]">Foil Accent</span>
                     <div className="flex items-center gap-2">
                       <input
@@ -691,7 +691,7 @@ export const BookCoverStudioModal: React.FC<BookCoverStudioModalProps> = ({
 
             {tab === 'ai' && (
               <div className="space-y-4">
-                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-4 space-y-3">
+                <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
                       <Sparkles className="w-4 h-4 text-[var(--ink-warm)]" />

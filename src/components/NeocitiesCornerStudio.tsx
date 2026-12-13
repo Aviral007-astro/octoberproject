@@ -912,7 +912,7 @@ export const NeocitiesCornerStudio: React.FC<NeocitiesCornerStudioProps> = ({
 
   const renderVisualBlock = (blk: CornerWidgetBlock, isEditable: boolean) => {
     const isEditingThis = isEditable && editingBlockId === blk.id;
-    const cardRadiusClass = layoutPreset === 'zine-scrapbook' ? 'rounded-md' : 'rounded-xl';
+    const cardRadiusClass = layoutPreset === 'zine-scrapbook' ? 'rounded-md' : 'rounded-[6px]';
     const cardShadowStyle =
       layoutPreset === 'zine-scrapbook'
         ? { boxShadow: `4px 4px 0 ${palette.accent}55` }
@@ -1523,7 +1523,7 @@ export const NeocitiesCornerStudio: React.FC<NeocitiesCornerStudioProps> = ({
           borderColor: palette.border,
           ...getPatternStyle(corner.backgroundPattern, palette.accent),
         }}
-        className="rounded-2xl border overflow-hidden shadow-lg"
+        className="rounded-[6px] border overflow-hidden shadow-lg"
       >
         {/* Optional Corner Header Banner */}
         {corner.bannerImageUrl && sanitizeMediaUrl(corner.bannerImageUrl) && (
@@ -1825,7 +1825,7 @@ export const NeocitiesCornerStudio: React.FC<NeocitiesCornerStudioProps> = ({
                     </button>
                   </div>
                 </div>
-                <div className="rounded-2xl border border-[var(--border-hairline)] overflow-hidden bg-white shadow-lg">
+                <div className="rounded-[6px] border border-[var(--border-hairline)] overflow-hidden bg-white shadow-lg">
                   <iframe
                     title="My Corner Live Preview"
                     sandbox=""
@@ -1844,7 +1844,7 @@ export const NeocitiesCornerStudio: React.FC<NeocitiesCornerStudioProps> = ({
         {studioTab === 'visual' && (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-7 items-start">
             {/* Left Builder Palette */}
-            <aside className="xl:col-span-4 space-y-5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
+            <aside className="xl:col-span-4 space-y-5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5">
               {/* Identity Fields */}
               <div className="space-y-3 pb-4 border-b border-[var(--border-hairline)]/70">
                 <p className="text-xs font-medium text-[var(--text-primary)]">
@@ -2139,7 +2139,7 @@ export const NeocitiesCornerStudio: React.FC<NeocitiesCornerStudioProps> = ({
         {studioTab === 'code' && (
           <div className="space-y-4">
             {/* Code Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
                   <button
@@ -2226,7 +2226,7 @@ export const NeocitiesCornerStudio: React.FC<NeocitiesCornerStudioProps> = ({
 
             {/* Split Code Editor + Live Sandboxed Preview */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-              <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden flex flex-col min-h-[560px]">
+              <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden flex flex-col min-h-[560px]">
                 <div className="px-4 py-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between text-[11px] font-mono-nums text-[var(--text-muted)]">
                   <span>{codeFileTab === 'html' ? 'index.html' : 'style.css'}</span>
                   <span>Sandboxed HTML/CSS · Scripts disabled for safety</span>
@@ -2245,7 +2245,7 @@ export const NeocitiesCornerStudio: React.FC<NeocitiesCornerStudioProps> = ({
                 />
               </div>
 
-              <div className="rounded-xl border border-[var(--border-hairline)] bg-white overflow-hidden flex flex-col min-h-[560px]">
+              <div className="rounded-[6px] border border-[var(--border-hairline)] bg-white overflow-hidden flex flex-col min-h-[560px]">
                 <div className="px-4 py-2.5 border-b border-black/10 bg-[#F5F4F0] text-[#4A4741] flex items-center justify-between text-[11px] font-mono-nums">
                   <span>october.press/~{draft.handle || 'writer'}</span>
                   <span>Live Preview</span>

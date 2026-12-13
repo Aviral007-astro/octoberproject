@@ -346,7 +346,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
               type="button"
               onClick={tool.action}
               title={`Add ${tool.label} to active column`}
-              className="w-12 py-2 rounded-lg flex flex-col items-center justify-center gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+              className="w-12 py-2 rounded-[4px] flex flex-col items-center justify-center gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
             >
               <Icon className="w-4 h-4" />
               <span className="text-[10px] font-medium leading-none">{tool.label}</span>
@@ -367,7 +367,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
               <React.Fragment key={col.id}>
                 <section
                   onClick={() => setSelectedColId(col.id)}
-                  className={`w-[300px] shrink-0 rounded-xl border transition-colors ${
+                  className={`w-[300px] shrink-0 rounded-[6px] border transition-colors ${
                     isSelected
                       ? 'border-[var(--ink-warm)]/60 bg-[var(--bg-surface)]/95'
                       : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]/80 hover:border-[var(--text-muted)]/45'
@@ -452,7 +452,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
                   {/* Column Hero Reference Image */}
                   <div className="p-3 pb-0">
                     {col.coverImageUrl ? (
-                      <div className="group relative aspect-[16/10] w-full rounded-lg overflow-hidden border border-[var(--border-hairline)]/70 bg-[var(--bg-canvas)]">
+                      <div className="group relative aspect-[16/10] w-full rounded-[4px] overflow-hidden border border-[var(--border-hairline)]/70 bg-[var(--bg-canvas)]">
                         <img
                           src={col.coverImageUrl}
                           alt={col.title}
@@ -479,7 +479,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
                           setImageUploadTarget({ type: 'column-cover', colId: col.id });
                           fileInputRef.current?.click();
                         }}
-                        className="w-full py-4 rounded-lg border border-dashed border-[var(--border-hairline)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--ink-warm)]/60 transition-colors"
+                        className="w-full py-4 rounded-[4px] border border-dashed border-[var(--border-hairline)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--ink-warm)]/60 transition-colors"
                       >
                         + Add scene still
                       </button>
@@ -498,7 +498,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
                         return (
                           <div
                             key={card.id}
-                            className="group rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 hover:border-[var(--ink-warm)]/70 transition-colors"
+                            className="group rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 hover:border-[var(--ink-warm)]/70 transition-colors"
                           >
                             <div className="flex items-start justify-between gap-2">
                               <button
@@ -543,7 +543,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
                         return (
                           <div
                             key={card.id}
-                            className="group rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] overflow-hidden"
+                            className="group rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] overflow-hidden"
                           >
                             <img
                               src={card.imageUrl}
@@ -569,7 +569,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
 
                       return (
                         <div key={card.id} className="space-y-2">
-                          <div className="group rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5 space-y-2 hover:border-[var(--text-muted)]/50 transition-colors">
+                          <div className="group rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5 space-y-2 hover:border-[var(--text-muted)]/50 transition-colors">
                             {/* Card Header + Quick Actions */}
                             <div className="flex items-start justify-between gap-2">
                               {isEditing ? (
@@ -864,7 +864,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
                                     Hide
                                   </button>
                                 </div>
-                                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2.5 shadow-sm">
+                                <div className="rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2.5 shadow-sm">
                                   {(card.comments || []).map((cmt) => (
                                     <div key={cmt.id} className="flex items-start gap-2 text-xs">
                                       <div
@@ -946,14 +946,14 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
                       <button
                         type="button"
                         onClick={() => handleAddCard(col.id, 'note')}
-                        className="flex-1 py-1.5 rounded-lg border border-dashed border-[var(--border-hairline)] text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--ink-warm)]/60 transition-colors"
+                        className="flex-1 py-1.5 rounded-[4px] border border-dashed border-[var(--border-hairline)] text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--ink-warm)]/60 transition-colors"
                       >
                         + Note
                       </button>
                       <button
                         type="button"
                         onClick={() => handleAddCard(col.id, 'draft')}
-                        className="px-2.5 py-1.5 rounded-lg border border-dashed border-[var(--border-hairline)] text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--ink-warm)] hover:border-[var(--ink-warm)]/60 transition-colors"
+                        className="px-2.5 py-1.5 rounded-[4px] border border-dashed border-[var(--border-hairline)] text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--ink-warm)] hover:border-[var(--ink-warm)]/60 transition-colors"
                       >
                         + Draft
                       </button>
@@ -976,7 +976,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
           <button
             type="button"
             onClick={handleAddColumn}
-            className="w-[240px] shrink-0 rounded-xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface)]/40 hover:bg-[var(--bg-surface)]/80 hover:border-[var(--ink-warm)]/60 p-6 flex flex-col items-center justify-center gap-2 text-center transition-colors"
+            className="w-[240px] shrink-0 rounded-[6px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface)]/40 hover:bg-[var(--bg-surface)]/80 hover:border-[var(--ink-warm)]/60 p-6 flex flex-col items-center justify-center gap-2 text-center transition-colors"
           >
             <Plus className="w-5 h-5 text-[var(--ink-warm)]" />
             <span className="font-editorial text-sm font-medium text-[var(--text-primary)]">
@@ -997,7 +997,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-md rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-editorial text-lg font-medium text-[var(--text-primary)]">
@@ -1030,7 +1030,7 @@ export const StoryOutlineBoard: React.FC<StoryOutlineBoardProps> = ({
                           sec.wordCount
                         )
                       }
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--ink-warm)] text-left transition-colors"
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--ink-warm)] text-left transition-colors"
                     >
                       <span className="text-xs font-medium text-[var(--text-primary)] truncate">
                         {sec.title}

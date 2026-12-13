@@ -451,7 +451,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <button
                         key={t.id}
                         onClick={() => onSaveProfile({ ...profile, theme: t.id })}
-                        className={`p-4 rounded-xl border text-left flex items-center gap-3 transition-colors ${
+                        className={`p-4 rounded-[6px] border text-left flex items-center gap-3 transition-colors ${
                           profile.theme === t.id
                             ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)]'
                             : 'border-[var(--border-hairline)]/60 bg-transparent hover:bg-[var(--bg-surface)]'
@@ -590,7 +590,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       return (
                         <div
                           key={font.id}
-                          className={`indie-surface border rounded-xl p-4 space-y-3 ${
+                          className={`indie-surface border rounded-[6px] p-4 space-y-3 ${
                             isActive ? 'border-[var(--ink-warm)]' : ''
                           }`}
                         >

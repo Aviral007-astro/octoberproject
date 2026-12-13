@@ -18,7 +18,7 @@ export const SafetyNoticeBanner: React.FC<SafetyNoticeBannerProps> = ({
   return (
     <div
       role="alert"
-      className="rounded-xl border border-[#C85A53]/45 bg-[#C85A53]/[0.07] px-4 py-3.5 text-[13px] text-[var(--text-primary)] space-y-2"
+      className="rounded-[6px] border border-[#C85A53]/45 bg-[#C85A53]/[0.07] px-4 py-3.5 text-[13px] text-[var(--text-primary)] space-y-2"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0">

@@ -1357,7 +1357,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                   ? `'${activeCustomFont.familyName}', var(--font-editorial)`
                   : undefined,
               }}
-              className="max-w-2xl mx-auto rounded-2xl border border-black/15 shadow-2xl px-6 sm:px-12 py-10 space-y-6"
+              className="max-w-2xl mx-auto rounded-[6px] border border-black/15 shadow-2xl px-6 sm:px-12 py-10 space-y-6"
             >
               {/* Accessible Reader Controls */}
               <div
@@ -1420,7 +1420,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                         key={idx}
                         src={url}
                         alt={`Edition artwork ${idx + 1}`}
-                        className="w-full max-h-64 object-cover rounded-xl border border-black/15"
+                        className="w-full max-h-64 object-cover rounded-[6px] border border-black/15"
                       />
                     ))}
                   </div>
@@ -1508,9 +1508,9 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -36 }}
                     transition={{ duration: 0.24 }}
-                    className="w-full max-w-[920px] p-2.5 rounded-2xl bg-[var(--bg-sidebar)] border border-[var(--border-hairline)] shadow-[0_28px_78px_rgba(22,18,16,0.34)]"
+                    className="w-full max-w-[920px] p-2.5 rounded-[6px] bg-[var(--bg-sidebar)] border border-[var(--border-hairline)] shadow-[0_28px_78px_rgba(22,18,16,0.34)]"
                   >
-                    <div className="grid grid-cols-1 md:grid-cols-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] min-h-[460px] md:h-[540px] overflow-hidden">
+                    <div className="grid grid-cols-1 md:grid-cols-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] min-h-[460px] md:h-[540px] overflow-hidden">
                       <div className="relative h-full border-b md:border-b-0 md:border-r border-[var(--border-hairline)] overflow-hidden">
                         {renderPageContent(activePair[0], 'left')}
                       </div>
@@ -1526,7 +1526,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
               {effectMode === 'book' && spreadIndex > 0 && (
                 <div className="w-full max-w-[940px] relative">
                   {/* Outer Hardcover Shell + Stacked Page Thickness */}
-                  <div className="p-2 sm:p-2.5 rounded-2xl bg-[var(--bg-sidebar)] border border-[var(--border-hairline)] shadow-[0_30px_82px_rgba(22,18,16,0.36)] relative flex items-stretch">
+                  <div className="p-2 sm:p-2.5 rounded-[6px] bg-[var(--bg-sidebar)] border border-[var(--border-hairline)] shadow-[0_30px_82px_rgba(22,18,16,0.36)] relative flex items-stretch">
                     {/* Left Stacked Page Thickness Edges */}
                     <div
                       aria-hidden="true"
@@ -1546,7 +1546,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                     />
 
                     {/* Two-Page Spread Stage */}
-                    <div className="flipbook-stage flex-1 relative grid grid-cols-1 md:grid-cols-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--paper-surface)] min-h-[460px] md:h-[540px] overflow-hidden">
+                    <div className="flipbook-stage flex-1 relative grid grid-cols-1 md:grid-cols-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--paper-surface)] min-h-[460px] md:h-[540px] overflow-hidden">
                       {/* LEFT STATIC PAGE */}
                       <div className="relative h-full border-b md:border-b-0 md:border-r border-[var(--border-hairline)] overflow-hidden">
                         {renderPageContent(leftPage, 'left')}
@@ -1698,13 +1698,13 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
 
           {/* Signature Floating Bottom Control Bar */}
           <div className="px-4 pb-4 pt-1 flex justify-center shrink-0 z-30 relative">
-            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-xl text-[var(--text-primary)] shadow-2xl relative">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-xl text-[var(--text-primary)] shadow-2xl relative">
               {/* Left Cluster: Thumbnails, Contents, Flip Effect, Backdrop */}
               <button
                 type="button"
                 onClick={() => setShowThumbnails((v) => !v)}
                 title="Page Thumbnails"
-                className={`p-2 rounded-xl transition-colors ${
+                className={`p-2 rounded-[6px] transition-colors ${
                   showThumbnails
                     ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
                     : 'hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1722,7 +1722,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                     setShowBackdropMenu(false);
                   }}
                   title="Table of Contents"
-                  className={`p-2 rounded-xl transition-colors ${
+                  className={`p-2 rounded-[6px] transition-colors ${
                     showTocMenu
                       ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                       : 'hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1731,7 +1731,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                   <ListTree className="w-4 h-4" />
                 </button>
                 {showTocMenu && (
-                  <div className="absolute bottom-12 left-0 w-60 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] p-2 shadow-2xl text-xs space-y-1 max-h-64 overflow-y-auto">
+                  <div className="absolute bottom-12 left-0 w-60 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] p-2 shadow-2xl text-xs space-y-1 max-h-64 overflow-y-auto">
                     <p className="px-2 py-1 font-medium text-[var(--text-muted)]">Table of Contents</p>
                     <button
                       type="button"
@@ -1790,7 +1790,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                     setShowBackdropMenu(false);
                   }}
                   title="Page Flip Effect"
-                  className={`flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs transition-colors ${
+                  className={`flex items-center gap-1 px-2 py-1.5 rounded-[6px] text-xs transition-colors ${
                     showEffectMenu
                       ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                       : 'hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1800,7 +1800,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                   <span className="hidden sm:inline capitalize">{effectMode}</span>
                 </button>
                 {showEffectMenu && (
-                  <div className="absolute bottom-12 left-0 w-44 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] p-1.5 shadow-2xl text-xs space-y-1">
+                  <div className="absolute bottom-12 left-0 w-44 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] p-1.5 shadow-2xl text-xs space-y-1">
                     {(
                       [
                         { id: 'book', label: 'Magazine / 3D Book', icon: BookOpen },
@@ -1841,7 +1841,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                     setShowEffectMenu(false);
                   }}
                   title="Reading Studio Backdrop"
-                  className={`p-2 rounded-xl transition-colors ${
+                  className={`p-2 rounded-[6px] transition-colors ${
                     showBackdropMenu
                       ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                       : 'hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1850,7 +1850,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                   <Palette className="w-4 h-4" />
                 </button>
                 {showBackdropMenu && (
-                  <div className="absolute bottom-12 left-0 w-48 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] p-2 shadow-2xl text-xs space-y-1">
+                  <div className="absolute bottom-12 left-0 w-48 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] p-2 shadow-2xl text-xs space-y-1">
                     <p className="px-1.5 py-0.5 text-[var(--text-muted)] font-medium">Studio Backdrop</p>
                     {BACKDROPS.map((b) => (
                       <button
@@ -1885,7 +1885,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => navigateToStep(0)}
                 disabled={currentStep === 0 || Boolean(turning)}
                 title="First Page"
-                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                className="p-2 rounded-[6px] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ChevronsLeft className="w-4 h-4" />
               </button>
@@ -1894,7 +1894,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => navigateToStep(currentStep - 1)}
                 disabled={currentStep === 0 || Boolean(turning)}
                 title="Previous Page"
-                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                className="p-2 rounded-[6px] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -1908,7 +1908,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => navigateToStep(currentStep + 1)}
                 disabled={currentStep >= maxStep || Boolean(turning)}
                 title="Next Page"
-                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                className="p-2 rounded-[6px] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -1917,7 +1917,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => navigateToStep(maxStep)}
                 disabled={currentStep >= maxStep || Boolean(turning)}
                 title="Last Page"
-                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                className="p-2 rounded-[6px] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ChevronsRight className="w-4 h-4" />
               </button>
@@ -1929,7 +1929,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 type="button"
                 onClick={() => setSoundEnabled((s) => !s)}
                 title={soundEnabled ? 'Mute page-turn sound' : 'Enable page-turn sound'}
-                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="p-2 rounded-[6px] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[var(--text-muted)]" />}
               </button>
@@ -1939,7 +1939,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => setZoomScale((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))))}
                 disabled={zoomScale <= 0.8}
                 title="Zoom Out"
-                className="hidden sm:inline-flex p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                className="hidden sm:inline-flex p-2 rounded-[6px] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
@@ -1948,7 +1948,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 onClick={() => setZoomScale((z) => Math.min(1.45, Number((z + 0.15).toFixed(2))))}
                 disabled={zoomScale >= 1.45}
                 title="Zoom In"
-                className="hidden sm:inline-flex p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
+                className="hidden sm:inline-flex p-2 rounded-[6px] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30"
               >
                 <ZoomIn className="w-4 h-4" />
               </button>
@@ -1957,7 +1957,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 type="button"
                 onClick={handlePrintEdition}
                 title="Print / Save Printable PDF"
-                className="hidden md:inline-flex p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="hidden md:inline-flex p-2 rounded-[6px] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <Printer className="w-4 h-4" />
               </button>
@@ -1966,7 +1966,7 @@ export const FlipbookModal: React.FC<FlipbookModalProps> = ({
                 type="button"
                 onClick={() => void toggleFullscreen()}
                 title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-                className="p-2 rounded-xl hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="p-2 rounded-[6px] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>

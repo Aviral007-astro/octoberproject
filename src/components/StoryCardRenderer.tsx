@@ -1402,7 +1402,7 @@ export const StoryCardRenderer: React.FC<StoryCardRendererProps> = ({
               <div className="col-span-5 flex flex-col justify-between gap-2">
                 <div
                   style={{ borderColor: `${accentHex}75`, backgroundColor: palette.inset }}
-                  className="flex-1 rounded-xl border p-1.5 flex flex-col"
+                  className="flex-1 rounded-[6px] border p-1.5 flex flex-col"
                 >
                   <ArtworkBox className="flex-1 min-h-[250px]" />
                 </div>

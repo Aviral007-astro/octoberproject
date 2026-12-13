@@ -134,7 +134,7 @@ export const StickerStudioModal: React.FC<StickerStudioModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-xl rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5 shadow-2xl">
+      <div className="w-full max-w-xl rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5 shadow-2xl">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-editorial text-xl font-semibold text-[var(--text-primary)]">
@@ -162,7 +162,7 @@ export const StickerStudioModal: React.FC<StickerStudioModalProps> = ({
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerLeave={handlePointerUp}
-              className="w-full max-w-[280px] aspect-square rounded-xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-canvas)] touch-none cursor-crosshair"
+              className="w-full max-w-[280px] aspect-square rounded-[6px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-canvas)] touch-none cursor-crosshair"
             >
               {shapes.map((sh, i) => {
                 if (sh.kind === 'circle') {

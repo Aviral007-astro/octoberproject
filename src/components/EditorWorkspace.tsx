@@ -298,7 +298,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
   // Top popovers & More menu
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [showFormattingBar, setShowFormattingBar] = useState(true);
+  const [showFormattingBar, setShowFormattingBar] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [showGoalPopover, setShowGoalPopover] = useState(false);
   const [showTimerPopover, setShowTimerPopover] = useState(false);
@@ -795,6 +795,45 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     handleContentInput();
   };
 
+  const syncFocusedParagraph = useCallback(() => {
+    const root = editorRef.current;
+    if (!root) return;
+    const children = Array.from(root.children) as HTMLElement[];
+    if (!quietMode) {
+      children.forEach((el) => el.classList.remove('october-focus-active'));
+      return;
+    }
+    const sel = window.getSelection();
+    let activeBlock: HTMLElement | null = null;
+    if (sel && sel.rangeCount > 0 && root.contains(sel.anchorNode)) {
+      let node: Node | null = sel.anchorNode;
+      while (node && node.parentNode !== root) {
+        node = node.parentNode;
+      }
+      if (node && node instanceof HTMLElement && node.parentNode === root) {
+        activeBlock = node;
+      }
+    }
+    if (!activeBlock && children.length > 0) {
+      activeBlock = children[0];
+    }
+    children.forEach((el) => {
+      if (el === activeBlock) {
+        el.classList.add('october-focus-active');
+      } else {
+        el.classList.remove('october-focus-active');
+      }
+    });
+  }, [quietMode]);
+
+  useEffect(() => {
+    syncFocusedParagraph();
+    if (!quietMode) return;
+    const onSelectionChange = () => syncFocusedParagraph();
+    window.document.addEventListener('selectionchange', onSelectionChange);
+    return () => window.document.removeEventListener('selectionchange', onSelectionChange);
+  }, [quietMode, syncFocusedParagraph, activeSectionId, activeDraftId]);
+
   const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (mentionQuery !== null && mentionMatches.length > 0) {
       if (e.key === 'ArrowDown') {
@@ -819,9 +858,38 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         setMentionCaretPos(null);
       }
     }
+
+    // Markdown block shortcuts on Space (# , ## , ### , > , - , * )
+    if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const sel = window.getSelection();
+      if (sel && sel.isCollapsed && sel.anchorNode && sel.anchorNode.nodeType === Node.TEXT_NODE) {
+        const textBefore = (sel.anchorNode.textContent || '').slice(0, sel.anchorOffset);
+        const shortcutMap: Record<string, { cmd: string; val?: string }> = {
+          '#': { cmd: 'formatBlock', val: 'h1' },
+          '##': { cmd: 'formatBlock', val: 'h2' },
+          '###': { cmd: 'formatBlock', val: 'h3' },
+          '>': { cmd: 'formatBlock', val: 'blockquote' },
+          '-': { cmd: 'insertUnorderedList' },
+          '*': { cmd: 'insertUnorderedList' },
+        };
+        const match = shortcutMap[textBefore];
+        if (match) {
+          e.preventDefault();
+          const range = window.document.createRange();
+          range.setStart(sel.anchorNode, 0);
+          range.setEnd(sel.anchorNode, sel.anchorOffset);
+          sel.removeAllRanges();
+          sel.addRange(range);
+          window.document.execCommand('delete', false);
+          window.document.execCommand(match.cmd, false, match.val);
+          handleContentInput();
+        }
+      }
+    }
   };
 
   const handleEditorClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    syncFocusedParagraph();
     const target = e.target as HTMLElement | null;
     const mentionEl = target?.closest?.('.october-mention-token') as HTMLElement | null;
     if (mentionEl) {
@@ -842,6 +910,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   const handleContentInput = () => {
     if (!editorRef.current || betaPreviewMode) return;
     detectCaretMention();
+    syncFocusedParagraph();
     const html = sanitizeRichHtml(editorRef.current.innerHTML);
     const wc = countWordsFromHtml(html);
     if (activeDraft) {
@@ -1088,38 +1157,22 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       ? 'font-engraved'
       : 'font-editorial';
 
-  const elevationClass =
-    customization.paperElevation === 'lifted'
-      ? 'shadow-2xl'
-      : customization.paperElevation === 'flat'
-      ? 'shadow-none'
-      : 'shadow-sm';
-
-  const sheetSurfaceClass =
-    customization.layoutMode === 'sheet'
-      ? `bg-[var(--paper-surface)]/92 border border-[var(--border-hairline)]/55 p-8 sm:p-12 ${elevationClass}`
-      : customization.layoutMode === 'folio'
-      ? `bg-[var(--paper-surface)] border border-[var(--border-hairline)] p-8 sm:p-12 ${
-          customization.paperElevation === 'flat' ? 'shadow-none' : 'shadow-2xl'
-        }`
-      : docItem.mood === 'zine'
-      ? 'border border-[var(--ink-warm)]/35 p-6 sm:p-10'
-      : 'px-4 sm:px-8 py-6 sm:py-9';
+  const sheetSurfaceClass = 'px-4 sm:px-8 py-8 sm:py-12';
 
   const storySections = sections.filter((s) => s.kind === 'chapter' || s.kind === 'scene');
   const researchSections = sections.filter((s) => s.kind === 'research' || s.kind === 'note');
 
   return (
-    <div className="flex-1 h-full flex overflow-hidden relative">
-      {/* LEFT MANUSCRIPT BINDER (Scrivener-grade, Sketch-clean) */}
+    <div className="flex-1 h-full flex overflow-hidden relative bg-[var(--bg-canvas)]">
+      {/* LEFT MANUSCRIPT BINDER (Full-height tinted rail, zero boxed cards) */}
       {showLeft && (
-        <aside className="w-[248px] shrink-0 h-full border-r border-[var(--border-hairline)]/35 bg-[var(--bg-sidebar)]/85 flex flex-col justify-between">
-          <div className="p-3 space-y-3.5 overflow-y-auto flex-1">
+        <aside className="w-[248px] shrink-0 h-full border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col justify-between">
+          <div className="p-3.5 space-y-4 overflow-y-auto flex-1">
             {/* Top row: <- Notebook, Sync, Music, Cards/Moodboard */}
             <div className="flex items-center justify-between gap-1">
               <button
                 onClick={onBackToNotebook}
-                className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
+                className="flex items-center gap-1.5 px-2 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Notebook</span>
@@ -1135,7 +1188,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 <button
                   onClick={() => setShowMusicPopover((v) => !v)}
                   title={musicLabel}
-                  className={`p-1.5 rounded-lg transition-colors relative ${
+                  className={`p-1.5 rounded-[4px] transition-colors relative ${
                     musicActive || showMusicPopover
                       ? 'text-[var(--accent-primary)] bg-[var(--bg-elevated)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -1146,7 +1199,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 <button
                   onClick={() => setShowCardsDrawer((v) => !v)}
                   title="Quick reference strip"
-                  className={`p-1.5 rounded-lg transition-colors ${
+                  className={`p-1.5 rounded-[4px] transition-colors ${
                     showCardsDrawer
                       ? 'text-[var(--accent-primary)] bg-[var(--bg-elevated)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -1157,11 +1210,11 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               </div>
             </div>
 
-            {/* Project Header + Continuous Book Read Toggle */}
-            <div className="relative p-3 rounded-lg bg-[var(--bg-elevated)]/65 space-y-2">
+            {/* Project Header + Continuous Book Read Toggle (borderless) */}
+            <div className="relative pb-3.5 border-b border-[var(--border-hairline)] space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-editorial text-sm font-semibold text-[var(--text-primary)] truncate">
+                  <p className="font-editorial text-sm font-medium text-[var(--text-primary)] truncate">
                     {docItem.title}
                   </p>
                   <p className="text-[11px] text-[var(--text-muted)] mt-0.5 font-mono-nums">
@@ -1173,20 +1226,21 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     e.stopPropagation();
                     setShowDocMenu((v) => !v);
                   }}
-                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  aria-label="Manuscript actions"
+                  className="p-1 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   <MoreHorizontal className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-[var(--bg-canvas)]/70 text-[11px]">
+              <div className="flex items-center gap-3 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setContinuousReaderMode(false)}
-                  className={`py-1 rounded font-medium transition-colors ${
+                  className={`pb-0.5 border-b transition-colors ${
                     !continuousReaderMode
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)] font-medium'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Edit Section
@@ -1197,10 +1251,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     setActiveDraftId(null);
                     setContinuousReaderMode(true);
                   }}
-                  className={`py-1 rounded font-medium transition-colors ${
+                  className={`pb-0.5 border-b transition-colors ${
                     continuousReaderMode
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)] font-medium'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Full Read
@@ -1208,13 +1262,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               </div>
 
               {showDocMenu && (
-                <div className="absolute right-0 top-10 z-30 w-48 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-2xl text-xs">
+                <div className="absolute right-0 top-10 z-30 w-48 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-lg text-xs">
                   <button
                     onClick={() => {
                       setSplitMode('compare');
                       setShowDocMenu(false);
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                    className="w-full text-left px-2.5 py-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                   >
                     Compare Drafts & Cuttings
                   </button>
@@ -1223,7 +1277,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                       copyShareUrl();
                       setShowDocMenu(false);
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                    className="w-full text-left px-2.5 py-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                   >
                     Copy Circle URL
                   </button>
@@ -1232,7 +1286,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                       onOpenFlipbook();
                       setShowDocMenu(false);
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                    className="w-full text-left px-2.5 py-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                   >
                     Open Flipbook
                   </button>
@@ -1257,7 +1311,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 </button>
 
                 {showAddSectionMenu && (
-                  <div className="absolute right-0 top-7 z-30 w-44 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-xl text-xs">
+                  <div className="absolute right-0 top-7 z-30 w-44 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-xl text-xs">
                     {(
                       [
                         { kind: 'chapter', label: '+ New Chapter' },
@@ -1308,7 +1362,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         setContinuousReaderMode(false);
                         setActiveSectionId(sec.id);
                       }}
-                      className={`group flex items-center gap-1.5 px-2 py-2 rounded-lg cursor-pointer transition-colors ${
+                      className={`group flex items-center gap-1.5 px-2 py-2 rounded-[4px] cursor-pointer transition-colors ${
                         isActive
                           ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                           : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/45 hover:text-[var(--text-primary)]'
@@ -1372,7 +1426,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           setContinuousReaderMode(false);
                           setActiveSectionId(sec.id);
                         }}
-                        className={`group flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                        className={`group flex items-center gap-2 px-2 py-1.5 rounded-[4px] cursor-pointer transition-colors ${
                           isActive
                             ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/45'
@@ -1424,7 +1478,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               </div>
 
               {draftsExpanded && (
-                <div className="space-y-1.5">
+                <div className="space-y-0.5">
                   {drafts.map((dr) => (
                     <button
                       key={dr.id}
@@ -1432,28 +1486,26 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         setContinuousReaderMode(false);
                         setActiveDraftId(dr.id);
                       }}
-                      className={`w-full text-left px-2.5 py-2 rounded-lg border transition-colors ${
+                      className={`w-full text-left px-2 py-1.5 rounded-[4px] transition-colors flex items-center justify-between gap-2 ${
                         activeDraftId === dr.id
-                          ? 'border-[var(--accent-primary)]/70 bg-[var(--bg-elevated)]'
-                          : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--text-muted)]/40'
+                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/50 hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      <p className="text-xs font-medium text-[var(--text-primary)] truncate">
-                        {dr.title}
-                      </p>
-                      <p className="text-[10px] text-[var(--text-muted)] mt-0.5 font-mono-nums">
+                      <span className="text-xs truncate">{dr.title}</span>
+                      <span className="text-[10px] text-[var(--text-muted)] font-mono-nums shrink-0">
                         {dr.wordCount}w
-                      </p>
+                      </span>
                     </button>
                   ))}
 
                   <button
                     type="button"
                     onClick={() => setSplitMode((m) => (m === 'compare' ? 'none' : 'compare'))}
-                    className="w-full py-1.5 px-2.5 rounded-lg border border-dashed border-[var(--border-hairline)] text-[11px] text-[var(--ink-warm)] hover:bg-[var(--bg-elevated)]/60 flex items-center justify-center gap-1.5"
+                    className="w-full py-1.5 px-2 rounded-[4px] text-[11px] text-[var(--ink-warm)] hover:bg-[var(--bg-elevated)]/50 flex items-center gap-1.5"
                   >
                     <Scissors className="w-3 h-3" />
-                    Compare & Cuttings ({(docItem.cuttings || []).length})
+                    Compare &amp; Cuttings ({(docItem.cuttings || []).length})
                   </button>
                 </div>
               )}
@@ -1474,13 +1526,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
       {/* CENTER WRITING CANVAS */}
       <div className="flex-1 h-full flex flex-col min-w-0 relative">
-        {/* Top Editor Header — Quiet, direct access to October's writing tools */}
-        <header className="px-4 sm:px-6 py-2.5 border-b border-[var(--border-hairline)]/40 bg-[var(--bg-canvas)] flex items-center justify-between gap-3 shrink-0 opacity-90 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+        {/* Top Editor Header — Whisper-quiet editorial workspace bar */}
+        <header className="px-5 sm:px-7 py-2.5 border-b border-[var(--border-hairline)]/50 bg-[var(--bg-canvas)] flex items-center justify-between gap-4 shrink-0 opacity-75 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
           <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
               onClick={onBackToNotebook}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[5px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Desk</span>
@@ -1492,7 +1544,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 setLeftOpen((v) => !v);
               }}
               aria-expanded={showLeft}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[5px] text-xs transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs transition-colors whitespace-nowrap shrink-0 ${
                 showLeft
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
@@ -1501,36 +1553,25 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               <ListTree className="w-3.5 h-3.5" />
               <span>Chapters</span>
             </button>
-
-            <div className="hidden xl:block w-px h-4 bg-[var(--border-hairline)]/70 mx-1 shrink-0" />
-
-            {/* Page Format (Writing Mood) quick switcher */}
-            <div
-              role="group"
-              aria-label="Page format"
-              className="hidden xl:inline-flex items-center gap-0.5 p-0.5 rounded-[5px] border border-[var(--border-hairline)]/70 bg-[var(--bg-surface)] shrink-0"
-            >
-              {MOOD_OPTIONS.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() =>
-                    onUpdateDocument({ ...docItem, mood: m.id, updatedAt: Date.now() })
-                  }
-                  title={m.hint}
-                  className={`px-2 py-1 rounded-[4px] text-[11px] transition-colors whitespace-nowrap ${
-                    docItem.mood === m.id
-                      ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 relative" ref={moreMenuRef}>
+          <div className="flex items-center gap-1.5 shrink-0 relative" ref={moreMenuRef}>
+            {timerRunning && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  setShowGoalPopover(false);
+                  setShowTimerPopover((v) => !v);
+                }}
+                title="Active sprint timer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-mono-nums text-xs whitespace-nowrap"
+              >
+                <Hourglass className="w-3 h-3" />
+                <span>{formatTimer(timerSeconds)}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -1543,87 +1584,15 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               }}
               aria-expanded={showStoryBibleDrawer}
               title="Story Bible (Outline, Wiki, Cast, Moodboard, Timeline)"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[5px] text-xs transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs transition-colors whitespace-nowrap shrink-0 ${
                 showStoryBibleDrawer
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Story Bible</span>
+              <span className="hidden sm:inline">Story Bible</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setQuietMode(false);
-                setSplitMode((m) => (m === 'none' ? 'wiki' : 'none'));
-              }}
-              aria-pressed={showSplit}
-              title="Split view (Wiki, Compare Drafts, Timeline, Reference)"
-              className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-[5px] text-xs transition-colors whitespace-nowrap shrink-0 ${
-                showSplit
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
-              }`}
-            >
-              <Columns className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">Split</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowMoreMenu(false);
-                setShowWritingRoomModal(true);
-              }}
-              title="Writing Room lighting, paper texture & ambient sound"
-              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-[5px] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 transition-colors whitespace-nowrap shrink-0"
-            >
-              <LampDesk className="w-3.5 h-3.5" />
-              <span className="hidden lg:inline">Room</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowMoreMenu(false);
-                setShowGoalPopover(false);
-                setShowTimerPopover(false);
-                setShowMusicPopover((v) => !v);
-              }}
-              aria-label="Writing Music Player"
-              title={musicActive ? `Music: ${musicLabel}` : 'Writing Music Player'}
-              className={`p-1.5 rounded-[5px] transition-colors shrink-0 ${
-                showMusicPopover || musicActive
-                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
-              }`}
-            >
-              <Music className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowMoreMenu(false);
-                setShowGoalPopover(false);
-                setShowBellPopover(false);
-                setShowTimerPopover((v) => !v);
-              }}
-              aria-label="Writing Sprint Timer"
-              title="Writing Sprint Timer"
-              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-[5px] text-xs transition-colors whitespace-nowrap shrink-0 ${
-                timerRunning || showTimerPopover
-                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-mono-nums'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
-              }`}
-            >
-              <Hourglass className="w-3.5 h-3.5" />
-              {timerRunning && <span>{formatTimer(timerSeconds)}</span>}
-            </button>
-
-            <div className="hidden sm:block w-px h-4 bg-[var(--border-hairline)]/70 mx-0.5 shrink-0" />
 
             <button
               type="button"
@@ -1634,7 +1603,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 setShowGoalPopover((v) => !v);
               }}
               title="Word count & session goal"
-              className="font-mono-nums text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1.5 rounded-[5px] hover:bg-[var(--bg-elevated)]/60 transition-colors whitespace-nowrap"
+              className="font-mono-nums text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1.5 rounded-[4px] hover:bg-[var(--bg-elevated)]/60 transition-colors whitespace-nowrap"
             >
               {activeWordCount}w
             </button>
@@ -1644,43 +1613,15 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               onClick={() => setQuietMode((v) => !v)}
               aria-pressed={quietMode}
               aria-label="Focus Mode"
-              title={quietMode ? 'Exit Focus Mode' : 'Focus Mode'}
-              className={`p-1.5 rounded-[5px] transition-colors shrink-0 ${
+              title={quietMode ? 'Exit Focus Mode (paragraph dimming off)' : 'Focus Mode (dim inactive paragraphs)'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs transition-colors whitespace-nowrap shrink-0 ${
                 quietMode
-                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
               }`}
             >
               <Moon className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setQuietMode(false);
-                setShowMoreMenu(false);
-                if (showRight) {
-                  setRightOpen(false);
-                } else {
-                  setRightTool('menu');
-                  setRightOpen(true);
-                }
-              }}
-              aria-expanded={showRight}
-              aria-label="Inspector"
-              title="Inspector (Format, Outline, Find, Spell Check, Stickers, History)"
-              className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-[5px] text-xs transition-colors whitespace-nowrap shrink-0 ${
-                showRight && rightTool !== 'share'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
-              }`}
-            >
-              {showRight ? (
-                <PanelRightClose className="w-3.5 h-3.5" />
-              ) : (
-                <PanelRightOpen className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden md:inline">Inspector</span>
+              <span className="hidden md:inline">Focus</span>
             </button>
 
             <button
@@ -1697,10 +1638,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   setRightOpen(true);
                 }
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 showRight && rightTool === 'share'
                   ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 border border-[var(--border-hairline)]/70'
+                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 border border-[var(--border-hairline)]'
               }`}
             >
               <Share2 className="w-3.5 h-3.5" />
@@ -1718,7 +1659,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               aria-label="More studio tools"
               aria-expanded={showMoreMenu}
               title="More tools & page settings"
-              className={`p-1.5 rounded-[5px] transition-colors shrink-0 ${
+              className={`p-1.5 rounded-[4px] transition-colors shrink-0 ${
                 showMoreMenu
                   ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
@@ -1995,7 +1936,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
             {/* Popovers */}
             {showGoalPopover && (
-              <div className="absolute right-12 top-11 z-40 w-64 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-3">
+              <div className="absolute right-12 top-11 z-40 w-64 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-medium text-[var(--text-primary)]">Session Word Goal</span>
                   <span className="font-mono-nums text-[var(--accent-primary)]">{goalProgress}%</span>
@@ -2018,7 +1959,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         wordGoal: Math.max(50, Number(e.target.value) || 500),
                       })
                     }
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-mono-nums text-[var(--text-primary)]"
+                    className="w-full px-2.5 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-mono-nums text-[var(--text-primary)]"
                   />
                   <span className="text-xs text-[var(--text-muted)]">words</span>
                 </div>
@@ -2026,10 +1967,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             )}
 
             {showTimerPopover && (
-              <div className="absolute right-8 top-11 z-40 w-72 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-3">
+              <div className="absolute right-8 top-11 z-40 w-72 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-[var(--text-primary)]">Sprint Timer</p>
-                  <div className="flex items-center gap-1 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[10px]">
+                  <div className="flex items-center gap-1 p-0.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[10px]">
                     <button
                       type="button"
                       onClick={() => {
@@ -2114,7 +2055,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           onChange={(e) =>
                             applyCustomDuration(Number(e.target.value), configuredSeconds)
                           }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-mono-nums text-[var(--text-primary)]"
+                          className="w-full px-2.5 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-mono-nums text-[var(--text-primary)]"
                         />
                       </label>
                       <label className="space-y-1">
@@ -2129,7 +2070,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           onChange={(e) =>
                             applyCustomDuration(configuredMinutes, Number(e.target.value))
                           }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-mono-nums text-[var(--text-primary)]"
+                          className="w-full px-2.5 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-mono-nums text-[var(--text-primary)]"
                         />
                       </label>
                     </div>
@@ -2157,7 +2098,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                       setTimerCompleted(false);
                       setTimerRunning((v) => !v);
                     }}
-                    className="flex-1 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
+                    className="flex-1 py-1.5 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
                   >
                     {timerRunning ? 'Pause' : 'Start'}
                   </button>
@@ -2172,7 +2113,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           : 0
                       );
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    className="px-3 py-1.5 rounded-[4px] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     Reset
                   </button>
@@ -2181,7 +2122,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             )}
 
             {showBellPopover && (
-              <div className="absolute right-4 top-11 z-40 w-72 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-2.5">
+              <div className="absolute right-4 top-11 z-40 w-72 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-2xl space-y-2.5">
                 <p className="text-xs font-medium text-[var(--text-primary)]">
                   Recent Comments & Circle Notes
                 </p>
@@ -2196,7 +2137,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         setRightTool('comments');
                         setShowBellPopover(false);
                       }}
-                      className="w-full text-left p-2 rounded-lg bg-[var(--bg-elevated)] text-xs space-y-0.5 hover:opacity-90"
+                      className="w-full text-left p-2 rounded-[4px] bg-[var(--bg-elevated)] text-xs space-y-0.5 hover:opacity-90"
                     >
                       <p className="font-medium text-[var(--text-primary)]">{c.authorName}</p>
                       <p className="text-[var(--text-secondary)] line-clamp-1">{c.body}</p>
@@ -2217,7 +2158,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             {cards.slice(0, 4).map((card) => (
               <div
                 key={card.id}
-                className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-xs shrink-0 max-w-[200px]"
+                className="px-3 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-xs shrink-0 max-w-[200px]"
               >
                 <p className="font-medium text-[var(--text-primary)] truncate">{card.title}</p>
                 <p className="text-[11px] text-[var(--text-muted)] truncate">{card.subtitle}</p>
@@ -2226,7 +2167,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             {moodboardItems.slice(0, 3).map((mb) => (
               <div
                 key={mb.id}
-                className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs shrink-0 max-w-[200px]"
+                className="px-3 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs shrink-0 max-w-[200px]"
               >
                 <p className="font-medium text-[var(--accent-primary)] truncate">{mb.title}</p>
                 <p className="text-[11px] text-[var(--text-muted)] truncate">{mb.content}</p>
@@ -2253,7 +2194,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   color: roomLighting.paperInk || undefined,
                   ...roomTextureStyle,
                 }}
-                className={`${measureClass} mx-auto rounded-xl ${sheetSurfaceClass} space-y-10`}
+                className={`${measureClass} mx-auto ${sheetSurfaceClass} space-y-10`}
               >
                 <div className="pb-6 border-b border-[var(--border-hairline)] space-y-2">
                   <p className="text-xs text-[var(--text-muted)]">
@@ -2307,7 +2248,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   color: roomLighting.paperInk || undefined,
                   ...roomTextureStyle,
                 }}
-                className={`${measureClass} mx-auto relative rounded-xl transition-all ${sheetSurfaceClass}`}
+                className={`${measureClass} mx-auto relative transition-all ${sheetSurfaceClass}`}
               >
                 {/* Placed Stickers on Page */}
                 {(docItem.stickers || []).map((st) => (
@@ -2336,7 +2277,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
                 {/* Beta Reader Mode Notice */}
                 {betaPreviewMode && (
-                  <div className="mb-4 px-3.5 py-2 rounded-lg border border-[var(--ink-warm)]/40 bg-[var(--ink-warm)]/10 text-xs flex items-center justify-between gap-2">
+                  <div className="mb-4 px-3.5 py-2 rounded-[4px] border border-[var(--ink-warm)]/40 bg-[var(--ink-warm)]/10 text-xs flex items-center justify-between gap-2">
                     <span>
                       Beta Reader Preview — highlight any sentence to leave feedback or suggest edits without changing the original draft.
                     </span>
@@ -2517,7 +2458,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 <hr className="w-12 border-0 border-t border-[var(--border-hairline)] mb-5" />
 
                 {quickPeekCard && (
-                  <div className="mb-4 rounded-xl border border-[var(--accent-primary)]/35 bg-[var(--bg-surface)] p-4 shadow-md flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="mb-4 rounded-[6px] border border-[var(--accent-primary)]/35 bg-[var(--bg-surface)] p-4 shadow-md flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 text-[11px] font-medium text-[var(--accent-primary)]">
                         <span>Story Bible Quick-Peek</span>
@@ -2545,14 +2486,14 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           setShowStoryBibleDrawer(true);
                           setQuickPeekCard(null);
                         }}
-                        className="px-2.5 py-1.5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90"
+                        className="px-2.5 py-1.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90"
                       >
                         Open in Drawer
                       </button>
                       <button
                         type="button"
                         onClick={() => setQuickPeekCard(null)}
-                        className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                        className="p-1.5 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                         aria-label="Close quick-peek card"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -2573,7 +2514,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           ? { top: `${mentionCaretPos.top}px`, left: `${mentionCaretPos.left}px` }
                           : { top: '36px', left: '0px' }
                       }
-                      className="absolute z-40 w-72 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl p-1.5 backdrop-blur-md"
+                      className="absolute z-40 w-72 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl p-1.5 backdrop-blur-md"
                     >
                       <div className="px-2.5 py-1 flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
                         <span>Story Bible @mention</span>
@@ -2592,7 +2533,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                               e.preventDefault();
                               handleInsertMentionCard(card, true);
                             }}
-                            className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-colors flex items-center justify-between gap-2 ${
+                            className={`w-full text-left px-2.5 py-1.5 rounded-[4px] transition-colors flex items-center justify-between gap-2 ${
                               isSelected
                                 ? 'bg-[var(--accent-primary)]/14 text-[var(--text-primary)]'
                                 : 'hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]'
@@ -2619,6 +2560,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
                   <div
                     ref={editorRef}
+                    data-focus-mode={quietMode ? 'true' : 'false'}
                     contentEditable={!betaPreviewMode}
                     suppressContentEditableWarning
                     onInput={handleContentInput}
@@ -2988,6 +2930,18 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
+                execFormat('underline');
+              }}
+              aria-label="Underline"
+              title="Underline"
+              className="p-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+            >
+              <Underline className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
                 execFormat('formatBlock', 'h2');
               }}
               aria-label="Heading"
@@ -3007,6 +2961,18 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               className="p-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
             >
               <Quote className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                handleInsertLink();
+              }}
+              aria-label="Link"
+              title="Insert link"
+              className="p-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+            >
+              <Link2 className="w-3.5 h-3.5" />
             </button>
 
             <span className="w-px h-4 bg-[var(--border-hairline)] mx-1" aria-hidden="true" />
@@ -3088,7 +3054,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 <Type className="w-4 h-4" />
               </button>
               {showColorMenu && (
-                <div className="absolute bottom-10 left-0 flex gap-1.5 p-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl">
+                <div className="absolute bottom-10 left-0 flex gap-1.5 p-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl">
                   {['#F4F1EA', '#E5A93B', '#60A5FA', '#8FB996', '#F87171', '#18181B'].map((c) => (
                     <button
                       key={c}
@@ -3117,7 +3083,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 <Highlighter className="w-4 h-4" />
               </button>
               {showHighlightMenu && (
-                <div className="absolute bottom-10 left-0 flex gap-1.5 p-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl">
+                <div className="absolute bottom-10 left-0 flex gap-1.5 p-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl">
                   {['rgba(229,169,59,0.3)', 'rgba(96,165,250,0.3)', 'rgba(143,185,150,0.3)', 'transparent'].map(
                     (c, idx) => (
                       <button
@@ -3217,7 +3183,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     <button
                       key={item.id}
                       onClick={() => setRightTool(item.id)}
-                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-[4px] text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
                     >
                       <span className="flex items-center gap-3">
                         <Icon className="w-4 h-4" />
@@ -3230,7 +3196,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
                 <button
                   onClick={onOpenFlipbook}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-[var(--ink-warm)] hover:bg-[var(--bg-elevated)] transition-colors font-medium"
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-[4px] text-sm text-[var(--ink-warm)] hover:bg-[var(--bg-elevated)] transition-colors font-medium"
                 >
                   <span className="flex items-center gap-3">
                     <BookOpen className="w-4 h-4" />
@@ -3253,7 +3219,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     <button
                       key={item.id}
                       onClick={() => setRightTool(item.id)}
-                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-[4px] text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
                     >
                       <span className="flex items-center gap-3">
                         <Icon className="w-4 h-4" />
@@ -3268,7 +3234,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               <div className="p-3 border-t border-[var(--border-hairline)]">
                 <button
                   onClick={() => onCreateDraft(`Draft ${drafts.length + 1}`)}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-medium bg-[var(--text-primary)] text-[var(--bg-canvas)] hover:opacity-90 transition-opacity"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-[4px] text-xs font-medium bg-[var(--text-primary)] text-[var(--bg-canvas)] hover:opacity-90 transition-opacity"
                 >
                   <Plus className="w-4 h-4" />
                   New Draft
@@ -3336,7 +3302,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           <button
                             key={b.tag}
                             onClick={() => execFormat('formatBlock', b.tag)}
-                            className="px-2.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-primary)] text-left"
+                            className="px-2.5 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-primary)] text-left"
                           >
                             {b.label}
                           </button>
@@ -3349,25 +3315,25 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                       <div className="grid grid-cols-2 gap-1.5">
                         <button
                           onClick={() => execFormat('insertUnorderedList')}
-                          className="px-2.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                          className="px-2.5 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                         >
                           Bullet List
                         </button>
                         <button
                           onClick={() => execFormat('insertOrderedList')}
-                          className="px-2.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                          className="px-2.5 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                         >
                           Numbered List
                         </button>
                         <button
                           onClick={() => execFormat('justifyLeft')}
-                          className="px-2.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                          className="px-2.5 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                         >
                           Align Left
                         </button>
                         <button
                           onClick={() => execFormat('justifyCenter')}
-                          className="px-2.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                          className="px-2.5 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
                         >
                           Center
                         </button>
@@ -3406,7 +3372,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         type="text"
                         value={findQuery}
                         onChange={(e) => setFindQuery(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                        className="w-full px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                       />
                     </div>
                     <div className="space-y-1">
@@ -3415,7 +3381,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         type="text"
                         value={replaceQuery}
                         onChange={(e) => setReplaceQuery(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                        className="w-full px-3 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                       />
                     </div>
                     <label className="flex items-center gap-2 text-[var(--text-secondary)]">
@@ -3428,7 +3394,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     </label>
                     <button
                       onClick={handleReplaceAll}
-                      className="w-full py-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium"
+                      className="w-full py-2 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium"
                     >
                       Replace All
                     </button>
@@ -3438,7 +3404,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 {/* SPELL CHECK & CUSTOM DICTIONARY */}
                 {rightTool === 'spell' && (
                   <div className="space-y-4">
-                    <div className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-1.5">
+                    <div className="p-3 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-1.5">
                       <div className="flex justify-between">
                         <span className="text-[var(--text-muted)]">Sentences</span>
                         <span className="font-mono-nums text-[var(--text-primary)]">
@@ -3490,7 +3456,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           {spellInsights.unfamiliarWords.map((item) => (
                             <div
                               key={item.word}
-                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
                             >
                               <span className="text-[var(--text-primary)] truncate">
                                 {item.word}
@@ -3533,7 +3499,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   <div className="space-y-4">
                     <button
                       onClick={() => setShowStickerStudio(true)}
-                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium"
+                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium"
                     >
                       <Palette className="w-4 h-4" />
                       Make Custom Sticker
@@ -3547,7 +3513,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           key={stk.id}
                           onClick={() => handlePlaceSticker(stk)}
                           title={`Add ${stk.name}`}
-                          className="p-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--accent-primary)] transition-colors flex flex-col items-center gap-1"
+                          className="p-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--accent-primary)] transition-colors flex flex-col items-center gap-1"
                         >
                           <div
                             className="w-12 h-12"
@@ -3571,14 +3537,14 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         value={versionLabel}
                         onChange={(e) => setVersionLabel(e.target.value)}
                         placeholder="Snapshot label..."
-                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                        className="flex-1 px-2.5 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                       />
                       <button
                         onClick={() => {
                           onSaveVersion(versionLabel.trim() || `Snapshot ${versions.length + 1}`);
                           setVersionLabel('');
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium"
+                        className="px-3 py-1.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium"
                       >
                         Save
                       </button>
@@ -3594,7 +3560,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         versions.map((v) => (
                           <div
                             key={v.id}
-                            className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-1.5"
+                            className="p-3 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-1.5"
                           >
                             <div className="flex justify-between items-center">
                               <span className="font-medium text-[var(--text-primary)]">{v.label}</span>
@@ -3635,7 +3601,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         })
                       }
                       placeholder="Jot down scene cues, character motives, or research links..."
-                      className="w-full p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] leading-relaxed focus:outline-none focus:border-[var(--accent-primary)]"
+                      className="w-full p-3 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] leading-relaxed focus:outline-none focus:border-[var(--accent-primary)]"
                     />
                   </div>
                 )}
@@ -3654,12 +3620,12 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         value={commentInput}
                         onChange={(e) => setCommentInput(e.target.value)}
                         placeholder="Add a Google Docs–style comment..."
-                        className="w-full p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                        className="w-full p-2.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                       />
                       <button
                         type="submit"
                         disabled={!commentInput.trim()}
-                        className="w-full py-1.5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium disabled:opacity-40"
+                        className="w-full py-1.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium disabled:opacity-40"
                       >
                         Comment
                       </button>
@@ -3668,7 +3634,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     {comments.map((c) => (
                       <div
                         key={c.id}
-                        className={`p-3 rounded-lg border border-[var(--border-hairline)] space-y-2 ${
+                        className={`p-3 rounded-[4px] border border-[var(--border-hairline)] space-y-2 ${
                           c.resolved ? 'opacity-55 bg-[var(--bg-canvas)]' : 'bg-[var(--bg-surface)]'
                         }`}
                       >
@@ -3739,7 +3705,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-2.5">
+                    <div className="p-3 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-2.5">
                       <label className="flex items-center justify-between cursor-pointer">
                         <span className="text-[var(--text-primary)] font-medium">Publish to Public Feed</span>
                         <input
@@ -3780,7 +3746,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           <button
                             type="button"
                             onClick={() => void onPublishNewEdition(docItem.id)}
-                            className="w-full py-1.5 px-2.5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90 transition-opacity"
+                            className="w-full py-1.5 px-2.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90 transition-opacity"
                           >
                             Publish New Edition
                           </button>
@@ -3858,7 +3824,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
                     <button
                       onClick={copyShareUrl}
-                      className="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium"
+                      className="w-full flex items-center justify-center gap-2 py-2 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       {copiedLink ? 'Copied Share Link!' : 'Copy Reading Circle Link'}
@@ -3872,7 +3838,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           customFontFamily: activeCustomFont?.familyName,
                         })
                       }
-                      className="w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] font-medium hover:bg-[var(--accent-primary)]/15 transition-colors"
+                      className="w-full flex items-center justify-center gap-2 py-2 rounded-[4px] border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] font-medium hover:bg-[var(--accent-primary)]/15 transition-colors"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       Export Print-Ready PDF (6×9 Book)
@@ -3880,7 +3846,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
                     <button
                       onClick={handleExportMarkdown}
-                      className="w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                      className="w-full flex items-center justify-center gap-2 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Download Markdown (.md)
@@ -3890,7 +3856,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                       <button
                         type="button"
                         onClick={() => void exportDocumentAsDocx(docItem)}
-                        className="flex items-center justify-center gap-1.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                        className="flex items-center justify-center gap-1.5 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                       >
                         <Download className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
                         Word (.docx)
@@ -3898,7 +3864,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                       <button
                         type="button"
                         onClick={() => void exportDocumentAsEpub(docItem)}
-                        className="flex items-center justify-center gap-1.5 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                        className="flex items-center justify-center gap-1.5 py-2 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
                       >
                         <Download className="w-3.5 h-3.5 text-[var(--ink-warm)]" />
                         eBook (.epub)
@@ -3919,7 +3885,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         value={collabUidInput}
                         onChange={(e) => setCollabUidInput(e.target.value)}
                         placeholder="Collaborator UID..."
-                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                        className="flex-1 px-2.5 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                       />
                       <button
                         onClick={() => {
@@ -3932,20 +3898,20 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           });
                           setCollabUidInput('');
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium"
+                        className="px-3 py-1.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium"
                       >
                         Add
                       </button>
                     </div>
                     <div className="space-y-1.5">
-                      <div className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex justify-between">
+                      <div className="p-2.5 rounded-[4px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex justify-between">
                         <span className="text-[var(--text-primary)]">{docItem.ownerName}</span>
                         <span className="text-[var(--text-muted)]">Owner</span>
                       </div>
                       {(docItem.collaboratorIds || []).map((cid) => (
                         <div
                           key={cid}
-                          className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex justify-between items-center"
+                          className="p-2.5 rounded-[4px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex justify-between items-center"
                         >
                           <span className="text-[var(--text-primary)] truncate">{cid}</span>
                           <button
@@ -3975,7 +3941,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         </p>
                       ) : (
                         chatMessages.map((msg) => (
-                          <div key={msg.id} className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)]">
+                          <div key={msg.id} className="p-2.5 rounded-[4px] bg-[var(--bg-surface)] border border-[var(--border-hairline)]">
                             <p className="font-medium text-[var(--accent-primary)]">{msg.authorName}</p>
                             <p className="text-[var(--text-primary)] mt-0.5">{msg.text}</p>
                           </div>
@@ -3996,11 +3962,11 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         value={chatText}
                         onChange={(e) => setChatText(e.target.value)}
                         placeholder="Message collaborators..."
-                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                        className="flex-1 px-2.5 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                       />
                       <button
                         type="submit"
-                        className="p-2 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
+                        className="p-2 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)]"
                       >
                         <Send className="w-3.5 h-3.5" />
                       </button>

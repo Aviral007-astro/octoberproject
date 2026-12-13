@@ -38,7 +38,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact }) =
 
         {showIOSGuide && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-            <div className="w-full max-w-sm rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 shadow-xl">
+            <div className="w-full max-w-sm rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 shadow-xl">
               <h3 className="font-editorial text-lg font-semibold text-[var(--text-primary)]">
                 Install October on iOS
               </h3>

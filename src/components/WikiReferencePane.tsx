@@ -218,7 +218,7 @@ export const WikiReferencePane: React.FC<WikiReferencePaneProps> = ({
 
         {/* Focused Reference Card */}
         {focusedCard && (
-          <div className="p-4 rounded-xl border border-[var(--ink-warm)]/45 bg-[var(--bg-canvas)] space-y-3">
+          <div className="p-4 rounded-[6px] border border-[var(--ink-warm)]/45 bg-[var(--bg-canvas)] space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 {focusedCard.imageUrl ? (

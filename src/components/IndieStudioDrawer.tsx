@@ -574,7 +574,7 @@ export const IndieStudioDrawer: React.FC<IndieStudioDrawerProps> = ({
                   {/* AI Vibe-to-Skin Designer */}
                   <form
                     onSubmit={handleGenerateAiSkin}
-                    className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-3.5 space-y-2.5"
+                    className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-3.5 space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-[var(--text-primary)] flex items-center gap-1.5">
@@ -941,7 +941,7 @@ export const IndieStudioDrawer: React.FC<IndieStudioDrawerProps> = ({
                   </div>
 
                   {/* Type Scale & Leading Sliders */}
-                  <div className="grid grid-cols-2 gap-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 p-3.5">
+                  <div className="grid grid-cols-2 gap-4 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/55 p-3.5">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-[var(--text-secondary)]">Font Size</span>

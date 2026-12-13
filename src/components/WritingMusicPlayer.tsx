@@ -301,7 +301,7 @@ export const WritingMusicPlayer: React.FC<WritingMusicPlayerProps> = ({
       <div
         className={`${
           isOpen
-            ? 'fixed left-4 top-14 z-50 w-[330px] max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden'
+            ? 'fixed left-4 top-14 z-50 w-[330px] max-w-[calc(100vw-2rem)] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden'
             : 'hidden'
         }`}
       >
@@ -395,7 +395,7 @@ export const WritingMusicPlayer: React.FC<WritingMusicPlayerProps> = ({
               </form>
 
               {activeTrack ? (
-                <div className="p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] space-y-2.5">
+                <div className="p-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-medium text-[var(--text-primary)] truncate">
                       {activeTrack.title}

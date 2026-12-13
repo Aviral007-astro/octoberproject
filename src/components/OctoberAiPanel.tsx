@@ -393,7 +393,7 @@ export const OctoberAiPanel: React.FC<OctoberAiPanelProps> = ({
 
             {!consentGranted ? (
               <div className="flex-1 overflow-y-auto p-6 flex items-center justify-center">
-                <div className="max-w-md space-y-5 p-5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
+                <div className="max-w-md space-y-5 p-5 rounded-[6px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
                   <div className="flex items-center gap-2 text-[var(--ink-warm)]">
                     <Lock className="w-5 h-5 shrink-0" />
                     <h3 className="font-editorial text-lg font-medium text-[var(--text-primary)]">
@@ -575,7 +575,7 @@ export const OctoberAiPanel: React.FC<OctoberAiPanelProps> = ({
                       <div key={turn.id} className="space-y-2.5">
                         {turn.role === 'user' ? (
                           <div className="flex justify-end">
-                            <div className="max-w-[88%] rounded-2xl rounded-tr-sm bg-[var(--bg-elevated)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] leading-relaxed">
+                            <div className="max-w-[88%] rounded-[6px] rounded-tr-sm bg-[var(--bg-elevated)] border border-[var(--border-hairline)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] leading-relaxed">
                               <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-1 font-mono-nums">
                                 {turn.mode} · {turn.persona}
                               </div>
@@ -583,7 +583,7 @@ export const OctoberAiPanel: React.FC<OctoberAiPanelProps> = ({
                             </div>
                           </div>
                         ) : (
-                          <div className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/65 p-4">
+                          <div className="space-y-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/65 p-4">
                             {turn.response?.refusedProse && (
                               <div className="rounded-lg border border-[var(--ink-warm)]/40 bg-[var(--ink-warm)]/10 px-3 py-2 text-[11px] text-[var(--text-primary)] flex items-start gap-2">
                                 <ShieldCheck className="w-3.5 h-3.5 text-[var(--ink-warm)] shrink-0 mt-0.5" />
@@ -747,14 +747,14 @@ export const OctoberAiPanel: React.FC<OctoberAiPanelProps> = ({
                     ))}
 
                     {thinking && (
-                      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/50 px-4 py-3 flex items-center gap-2.5 text-xs text-[var(--text-secondary)]">
+                      <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/50 px-4 py-3 flex items-center gap-2.5 text-xs text-[var(--text-secondary)]">
                         <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--ink-warm)]" />
                         <span>Thinking through your notes as {persona}…</span>
                       </div>
                     )}
 
                     {thinkError && (
-                      <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-200 leading-relaxed">
+                      <div className="rounded-[6px] border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-200 leading-relaxed">
                         {thinkError}
                       </div>
                     )}

@@ -456,7 +456,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowNewPost(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[6px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Start Discussion
@@ -465,7 +465,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowSubmitCritique(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[6px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Share Excerpt
@@ -474,7 +474,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowNewGroup(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[6px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     New Writing Circle
@@ -779,7 +779,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
           /* Serene Evening Reading Salon — One Piece in Focus at a Time */
           <div className="space-y-6">
             {critiqueToast && (
-              <div className="px-4 py-2.5 rounded-xl border border-[var(--ink-warm)]/40 bg-[var(--ink-warm)]/10 text-xs text-[var(--text-primary)] flex items-center justify-between">
+              <div className="px-4 py-2.5 rounded-[6px] border border-[var(--ink-warm)]/40 bg-[var(--ink-warm)]/10 text-xs text-[var(--text-primary)] flex items-center justify-between">
                 <span>{critiqueToast}</span>
                 <button type="button" onClick={() => setCritiqueToast('')}>
                   <X className="w-3.5 h-3.5" />
@@ -788,7 +788,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
             )}
 
             {critiqueQueue.length === 0 ? (
-              <div className="py-16 text-center space-y-2 border border-dashed border-[var(--border-hairline)] rounded-2xl">
+              <div className="py-16 text-center space-y-2 border border-dashed border-[var(--border-hairline)] rounded-[6px]">
                 <p className="font-editorial text-xl text-[var(--text-primary)]">
                   The evening reading table is quiet
                 </p>
@@ -879,7 +879,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                               key={item.id}
                               type="button"
                               onClick={() => goToPiece(idx)}
-                              className={`w-full text-left px-4 py-3.5 rounded-xl border transition-all flex items-start gap-3 ${
+                              className={`w-full text-left px-4 py-3.5 rounded-[6px] border transition-all flex items-start gap-3 ${
                                 isCurrent
                                   ? 'border-[var(--ink-warm)]/60 bg-[var(--bg-surface)] shadow-sm'
                                   : 'border-transparent hover:bg-[var(--bg-surface)]/65'
@@ -949,7 +949,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                               }
                             : undefined
                         }
-                        className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--paper-surface)] p-6 sm:p-9 md:p-11 space-y-7 transition-colors"
+                        className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--paper-surface)] p-6 sm:p-9 md:p-11 space-y-7 transition-colors"
                       >
                         {/* Top Reading Comfort Bar */}
                         <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] opacity-75">
@@ -1058,7 +1058,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
 
                         {/* Active Line-Highlight Popover Strip */}
                         {selectedLine ? (
-                          <div className="rounded-xl border border-[var(--ink-warm)]/45 bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 space-y-3">
+                          <div className="rounded-[6px] border border-[var(--ink-warm)]/45 bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 space-y-3">
                             <div className="flex items-start justify-between gap-2">
                               <p className="font-editorial italic text-sm text-[var(--text-primary)]">
                                 “{selectedLine}”
@@ -1212,7 +1212,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                               'Your note was sent to the author. +1 Circle Karma earned.'
                             );
                           }}
-                          className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-3.5"
+                          className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 space-y-3.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="text-xs font-medium text-[var(--text-primary)]">
@@ -1326,7 +1326,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                                 {activeItem.critiques.map((c) => (
                                   <div
                                     key={c.id}
-                                    className="rounded-xl bg-[var(--bg-surface)]/75 border border-[var(--border-hairline)]/70 p-4 text-xs space-y-1.5"
+                                    className="rounded-[6px] bg-[var(--bg-surface)]/75 border border-[var(--border-hairline)]/70 p-4 text-xs space-y-1.5"
                                   >
                                     <p className="font-medium text-[var(--text-primary)]">
                                       {c.reviewerName}
@@ -1352,7 +1352,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                               {(activeItem.highlightedLines || []).map((hl) => (
                                 <div
                                   key={hl.id}
-                                  className="rounded-xl bg-amber-400/10 px-4 py-3 text-xs space-y-1"
+                                  className="rounded-[6px] bg-amber-400/10 px-4 py-3 text-xs space-y-1"
                                 >
                                   <p className="font-editorial italic text-sm text-[var(--text-primary)]">
                                     “{hl.lineText}”
@@ -1571,7 +1571,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                           return (
                             <div
                               key={member.id}
-                              className="p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 space-y-3"
+                              className="p-3.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 space-y-3"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex items-center gap-2.5 min-w-0">
@@ -1779,7 +1779,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                   {(activeFullScreenPost.replies || []).map((rep) => (
                     <div
                       key={rep.id}
-                      className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-1.5"
+                      className="p-4 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-1.5"
                     >
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-semibold text-[var(--text-primary)]">
@@ -1813,7 +1813,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                       }))
                     }
                     placeholder="Write a thoughtful reply or answer..."
-                    className="w-full px-4 py-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+                    className="w-full px-4 py-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
                   />
                   <div className="flex justify-end">
                     <button
@@ -1856,7 +1856,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
               onSubmit={handleSubmitPost}
-              className="w-full max-w-lg rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
+              className="w-full max-w-lg rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
@@ -1940,7 +1940,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
               onSubmit={handleSubmitCommunity}
-              className="w-full max-w-md rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
+              className="w-full max-w-md rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
@@ -1993,7 +1993,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
               onSubmit={handleCreateGroup}
-              className="w-full max-w-md rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
+              className="w-full max-w-md rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
@@ -2103,7 +2103,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                 setShowSubmitCritique(false);
                 setCritiqueToast('Your piece is now in the Evening Reading Circle (-2 Karma).');
               }}
-              className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
+              className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-4 shadow-2xl"
             >
               <div className="flex items-center justify-between">
                 <div>

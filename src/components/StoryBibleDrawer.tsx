@@ -415,7 +415,7 @@ export const StoryBibleDrawer: React.FC<StoryBibleDrawerProps> = ({
             )}
 
             {selectedCard && (
-              <div className="p-3.5 rounded-xl border border-[var(--accent-primary)]/45 bg-[var(--bg-canvas)] space-y-2.5">
+              <div className="p-3.5 rounded-[6px] border border-[var(--accent-primary)]/45 bg-[var(--bg-canvas)] space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">
@@ -543,7 +543,7 @@ export const StoryBibleDrawer: React.FC<StoryBibleDrawerProps> = ({
               characterCards.map((char) => (
                 <div
                   key={char.id}
-                  className="p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] space-y-2"
+                  className="p-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">

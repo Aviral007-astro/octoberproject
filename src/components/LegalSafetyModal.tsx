@@ -195,7 +195,7 @@ export const LegalSafetyModal: React.FC<LegalSafetyModalProps> = ({
         exit={{ opacity: 0, y: 8, scale: 0.99 }}
         transition={{ duration: 0.18 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[780px] max-h-[88vh] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-[780px] max-h-[88vh] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="px-6 pt-5 pb-0 border-b border-[var(--border-hairline)] shrink-0">
@@ -252,7 +252,7 @@ export const LegalSafetyModal: React.FC<LegalSafetyModalProps> = ({
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
           {activeTab === 'terms' && (
             <div className="space-y-6 max-w-[66ch]">
-              <div className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-1.5">
+              <div className="p-4 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-1.5">
                 <p className="text-[13px] font-medium text-[var(--text-primary)]">
                   Summary of Your Rights &amp; Responsibilities
                 </p>
@@ -337,7 +337,7 @@ export const LegalSafetyModal: React.FC<LegalSafetyModalProps> = ({
 
           {activeTab === 'child-safety' && (
             <div className="space-y-6 max-w-[66ch]">
-              <div className="p-4 rounded-xl border border-[var(--ink-warm)]/40 bg-[var(--bg-surface)] space-y-2">
+              <div className="p-4 rounded-[6px] border border-[var(--ink-warm)]/40 bg-[var(--bg-surface)] space-y-2">
                 <div className="flex items-center gap-2 text-[var(--text-primary)] font-medium">
                   <Shield className="w-4 h-4 text-[var(--ink-warm)]" />
                   <span>Zero-Tolerance Commitment Against Child Grooming &amp; Exploitation</span>
@@ -372,7 +372,7 @@ export const LegalSafetyModal: React.FC<LegalSafetyModalProps> = ({
                   ].map((item) => (
                     <div
                       key={item.title}
-                      className="p-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-1"
+                      className="p-3.5 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-1"
                     >
                       <p className="text-[13px] font-medium text-[var(--text-primary)] flex items-center gap-1.5">
                         <Lock className="w-3.5 h-3.5 text-[var(--ink-warm)] shrink-0" />
@@ -416,7 +416,7 @@ export const LegalSafetyModal: React.FC<LegalSafetyModalProps> = ({
                   {INDIAN_HELPLINES.map((help) => (
                     <div
                       key={help.name}
-                      className="p-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-1"
+                      className="p-3.5 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-1"
                     >
                       <p className="text-[12.5px] font-medium text-[var(--text-primary)]">
                         {help.name}
@@ -445,7 +445,7 @@ export const LegalSafetyModal: React.FC<LegalSafetyModalProps> = ({
           {activeTab === 'grievance' && (
             <div className="space-y-6 max-w-[66ch]">
               {/* Grievance Officer Statutory Disclosure */}
-              <div className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
+              <div className="p-4 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
                 <p className="text-[13px] font-medium text-[var(--text-primary)]">
                   Grievance Redressal Officer (Rule 3(2), Indian IT Rules, 2021)
                 </p>
@@ -470,7 +470,7 @@ export const LegalSafetyModal: React.FC<LegalSafetyModalProps> = ({
               </div>
 
               {submittedTicket ? (
-                <div className="p-5 rounded-xl border border-[var(--ink-warm)]/45 bg-[var(--bg-surface)] space-y-3">
+                <div className="p-5 rounded-[6px] border border-[var(--ink-warm)]/45 bg-[var(--bg-surface)] space-y-3">
                   <div className="flex items-center gap-2 text-[var(--text-primary)] font-medium">
                     <CheckCircle2 className="w-5 h-5 text-[var(--ink-warm)]" />
                     <span>Safety Report Logged</span>
@@ -544,7 +544,7 @@ export const LegalSafetyModal: React.FC<LegalSafetyModalProps> = ({
                       id="safety-report-reason"
                       value={reason}
                       onChange={(e) => setReason(e.target.value as SafetyReportReason)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[13px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--ink-warm)]"
+                      className="w-full px-3.5 py-2.5 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[13px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--ink-warm)]"
                     >
                       {REASON_OPTIONS.map((opt) => (
                         <option key={opt.id} value={opt.id}>
@@ -568,7 +568,7 @@ export const LegalSafetyModal: React.FC<LegalSafetyModalProps> = ({
                       value={details}
                       onChange={(e) => setDetails(e.target.value)}
                       placeholder="Include relevant details, quotes, or behavior so our safety team can review and act quickly."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--ink-warm)] resize-y"
+                      className="w-full px-3.5 py-2.5 rounded-[6px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--ink-warm)] resize-y"
                     />
                   </div>
 
@@ -583,7 +583,7 @@ export const LegalSafetyModal: React.FC<LegalSafetyModalProps> = ({
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--text-primary)] text-[var(--bg-canvas)] text-[13px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[6px] bg-[var(--text-primary)] text-[var(--bg-canvas)] text-[13px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
                     >
                       <Flag className="w-3.5 h-3.5" />
                       <span>{submitting ? 'Submitting...' : 'Submit Safety Report'}</span>

@@ -449,7 +449,7 @@ export const CardSketchCanvas: React.FC<CardSketchCanvasProps> = ({
 
       {/* Interactive Drawing Canvas */}
       <div
-        className={`relative rounded-xl border border-[var(--border-hairline)] overflow-hidden bg-[repeating-conic-gradient(rgba(128,128,128,0.08)_0%_25%,transparent_0%_50%)] bg-[length:16px_16px] ${
+        className={`relative rounded-[6px] border border-[var(--border-hairline)] overflow-hidden bg-[repeating-conic-gradient(rgba(128,128,128,0.08)_0%_25%,transparent_0%_50%)] bg-[length:16px_16px] ${
           aspect === 'portrait' ? 'max-w-[340px] mx-auto' : ''
         }`}
       >

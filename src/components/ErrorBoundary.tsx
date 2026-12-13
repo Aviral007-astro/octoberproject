@@ -26,7 +26,7 @@ export class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div className="min-h-screen flex items-center justify-center p-6 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-          <div className="max-w-md w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+          <div className="max-w-md w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
             <h2 className="font-editorial text-xl font-semibold">Something went off-script</h2>
             <p className="mt-2 text-sm text-[var(--text-secondary)]">
               Your local drafts are safely cached on this device. Reload to return to October.

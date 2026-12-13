@@ -1013,7 +1013,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
             </article>
           ) : integrityError ? (
             <div className="max-w-md mx-auto py-12 space-y-5">
-              <div className="p-6 rounded-xl bg-[var(--oct-surface)] border border-rose-500/40 space-y-3">
+              <div className="p-6 rounded-[6px] bg-[var(--oct-surface)] border border-rose-500/40 space-y-3">
                 <h1 className="text-lg font-serif text-[var(--oct-text)]">
                   Manuscript Integrity Check Failed
                 </h1>
@@ -1033,7 +1033,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
             </div>
           ) : (
             <div className="max-w-md mx-auto py-12 space-y-5">
-              <div className="p-6 rounded-xl bg-[var(--oct-surface)] border border-[var(--oct-border)] space-y-4">
+              <div className="p-6 rounded-[6px] bg-[var(--oct-surface)] border border-[var(--oct-border)] space-y-4">
                 <div className="flex items-center gap-2 text-[var(--oct-accent)]">
                   <KeyRound size={18} />
                   <h1 className="text-lg font-serif text-[var(--oct-text)]">
@@ -1067,7 +1067,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
         ) : route.kind === 'corner' ? (
           corner ? (
             <div className="space-y-8">
-              <div className="p-6 rounded-xl bg-[var(--oct-surface)] border border-[var(--oct-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="p-6 rounded-[6px] bg-[var(--oct-surface)] border border-[var(--oct-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2">
                     <span
@@ -1116,7 +1116,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
               {!route.showBooksOnly &&
                 corner.cornerConfig.cornerMode === 'code' &&
                 corner.cornerConfig.customHtml && (
-                  <div className="rounded-xl overflow-hidden border border-[var(--oct-border)] bg-white">
+                  <div className="rounded-[6px] overflow-hidden border border-[var(--oct-border)] bg-white">
                     <iframe
                       title={`${corner.displayName}'s Indie Corner`}
                       sandbox=""
@@ -1132,7 +1132,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
 
               {!route.showBooksOnly && corner.cornerConfig.cornerMode !== 'code' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="p-5 rounded-xl bg-[var(--oct-surface)] border border-[var(--oct-border)] space-y-2">
+                  <div className="p-5 rounded-[6px] bg-[var(--oct-surface)] border border-[var(--oct-border)] space-y-2">
                     <div className="text-xs uppercase tracking-wider text-[var(--oct-text-muted)]">
                       On My Desk Right Now
                     </div>
@@ -1151,7 +1151,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
                     )}
                   </div>
                   {(corner.cornerConfig.favoriteLinks || []).length > 0 && (
-                    <div className="p-5 rounded-xl bg-[var(--oct-surface)] border border-[var(--oct-border)] space-y-2">
+                    <div className="p-5 rounded-[6px] bg-[var(--oct-surface)] border border-[var(--oct-border)] space-y-2">
                       <div className="text-xs uppercase tracking-wider text-[var(--oct-text-muted)]">
                         Bookmarks &amp; Webring
                       </div>
@@ -1189,7 +1189,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
                       <a
                         key={b.id}
                         href={`/book/${encodeURIComponent(b.slug || b.id)}`}
-                        className="p-4 rounded-xl bg-[var(--oct-surface)] border border-[var(--oct-border)] hover:border-[var(--oct-accent)] transition-colors space-y-1.5"
+                        className="p-4 rounded-[6px] bg-[var(--oct-surface)] border border-[var(--oct-border)] hover:border-[var(--oct-accent)] transition-colors space-y-1.5"
                       >
                         <div className="text-base font-serif text-[var(--oct-text)]">{b.title}</div>
                         <p className="text-xs text-[var(--oct-text-muted)] line-clamp-2">
@@ -1211,7 +1211,7 @@ export const StandalonePublicView: React.FC<StandalonePublicViewProps> = ({
                   </h2>
                   <form
                     onSubmit={handleSignGuestbook}
-                    className="p-4 rounded-xl bg-[var(--oct-surface)] border border-[var(--oct-border)] space-y-3"
+                    className="p-4 rounded-[6px] bg-[var(--oct-surface)] border border-[var(--oct-border)] space-y-3"
                   >
                     <textarea
                       rows={2}
