@@ -58,7 +58,11 @@ const DROP_ENTIRELY_HTML_TAGS = new Set([
   'noscript',
 ]);
 
-const ALLOWED_HTML_CLASSES = new Set(['october-spoiler', 'october-mention-token']);
+const ALLOWED_HTML_CLASSES = new Set([
+  'october-spoiler',
+  'october-mention-token',
+  'october-page-break',
+]);
 
 const ALLOWED_INLINE_STYLE_PROPS = new Set([
   'text-align',
@@ -229,6 +233,19 @@ function sanitizeHtmlNode(node: Node, targetDoc: Document): Node | null {
     const titleAttr = el.getAttribute('title');
     if (titleAttr && titleAttr.length <= 120) {
       cleanEl.setAttribute('title', titleAttr);
+    }
+  }
+
+  if (tag === 'hr') {
+    const cls = el.getAttribute('class') || '';
+    const safeClasses = cls
+      .split(/\s+/)
+      .filter((c) => ALLOWED_HTML_CLASSES.has(c));
+    if (safeClasses.length > 0) {
+      cleanEl.setAttribute('class', safeClasses.join(' '));
+    }
+    if (el.getAttribute('data-page-break') === 'true') {
+      cleanEl.setAttribute('data-page-break', 'true');
     }
   }
 

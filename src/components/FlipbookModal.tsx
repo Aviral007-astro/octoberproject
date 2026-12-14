@@ -235,6 +235,14 @@ function splitHtmlIntoPages(html: string): string[] {
   let charCount = 0;
 
   for (const el of children) {
+    if (el.matches('hr.october-page-break, hr[data-page-break="true"]')) {
+      if (current.length > 0) {
+        pages.push(current);
+        current = '';
+        charCount = 0;
+      }
+      continue;
+    }
     const textLen = (el.textContent || '').length;
     if (charCount > 430 && current.length > 0) {
       pages.push(current);

@@ -46,7 +46,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          navigateFallbackDenylist: [/^\/october-island(?:\/|$)/, /^\/api(?:\/|$)/],
+          navigateFallbackDenylist: [/^\/october-island(?:\/|$)/, /^\/api(?:\/|$)/, /\.mp4$/i],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
           globIgnores: ['**/assets/aistudio/**', '**/october-island/**', 'src/assets/**'],

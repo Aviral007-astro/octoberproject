@@ -52,6 +52,7 @@ import {
   Scissors,
   Search,
   Send,
+  SeparatorHorizontal,
   Settings,
   Share2,
   SlidersHorizontal,
@@ -117,7 +118,18 @@ import { DraftCompareWorkbench, appendParagraphHtml } from './DraftCompareWorkbe
 import { HardcoverBook } from './HardcoverBook';
 import { extractMentionQuery, filterMentionCards } from '../utils/islandBridge';
 import {
+  DOC_PAGE_HEIGHT_PX,
+  DOC_PAGE_MARGIN_BOTTOM_PX,
+  DOC_PAGE_MARGIN_TOP_PX,
+  DOC_PAGE_STRIDE_PX,
+  getTotalPagesHeight,
+  getVisualPageForY,
+  getVisualPageTopY,
+} from '../utils/docPagination';
+import {
   addNoteToPage,
+  buildVisualPageKey,
+  countNotesByVisualPage,
   deleteNoteFromPage,
   getNotesForPage,
   updateNoteOnPage,
@@ -323,9 +335,16 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   const [betaPreviewMode, setBetaPreviewMode] = useState(false);
   const [showStoryBibleDrawer, setShowStoryBibleDrawer] = useState(false);
   const [showMarginRail, setShowMarginRail] = useState(true);
-  const [marginNoteInput, setMarginNoteInput] = useState('');
+  const [marginDraftsByPage, setMarginDraftsByPage] = useState<Record<number, string>>({});
   const [editingMarginNoteId, setEditingMarginNoteId] = useState<string | null>(null);
   const [editingMarginNoteText, setEditingMarginNoteText] = useState('');
+  const [editingMarginPageNum, setEditingMarginPageNum] = useState<number>(1);
+  const [visualPageCount, setVisualPageCount] = useState(1);
+  const [activeVisualPage, setActiveVisualPage] = useState(1);
+  const [expandedMarginPage, setExpandedMarginPage] = useState<number | null>(null);
+  const pageStackRef = useRef<HTMLDivElement | null>(null);
+  const paginationRafRef = useRef<number | null>(null);
+  const scrollSyncRafRef = useRef<number | null>(null);
   const [storyBibleTab, setStoryBibleTab] = useState<StoryBibleTab>('wiki');
   const [storyBibleCardId, setStoryBibleCardId] = useState<string | null>(null);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -485,6 +504,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     if (editorRef.current && editorRef.current.innerHTML !== safeActiveHtml) {
       editorRef.current.innerHTML = safeActiveHtml || '<p></p>';
     }
+    setActiveVisualPage(1);
+    setExpandedMarginPage(null);
+    setEditingMarginNoteId(null);
+    setEditingMarginNoteText('');
   }, [docItem.id, activeDraftId, activeSection?.id, continuousReaderMode]);
 
   const playSprintChime = useCallback(() => {
@@ -906,13 +929,344 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     }
   }, [quietMode]);
 
+  const recomputePagination = useCallback(() => {
+    const editor = editorRef.current;
+    const stack = pageStackRef.current;
+    if (!editor || !stack || continuousReaderMode) return;
+
+    const scale = Math.max(0.5, zoomPercent / 100);
+    const children = Array.from(editor.children) as HTMLElement[];
+
+    // Clear previous runtime page-push offsets (never persisted into saved HTML)
+    for (const el of children) {
+      if (el.dataset.pagePush) {
+        el.style.marginTop = '';
+        delete el.dataset.pagePush;
+      }
+    }
+
+    const stackTop = stack.getBoundingClientRect().top;
+    let maxPageIndex = 0;
+    let pendingForcedPage: number | null = null;
+
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i];
+      const rect = el.getBoundingClientRect();
+      const elTop = (rect.top - stackTop) / scale;
+      const elHeight = rect.height / scale;
+
+      if (el.matches('hr.october-page-break, hr[data-page-break="true"]')) {
+        const hrPage = Math.max(0, Math.floor(Math.max(0, elTop) / DOC_PAGE_STRIDE_PX));
+        pendingForcedPage = hrPage + 1;
+        maxPageIndex = Math.max(maxPageIndex, hrPage + 1);
+        continue;
+      }
+
+      const currentPage = Math.max(0, Math.floor(Math.max(0, elTop) / DOC_PAGE_STRIDE_PX));
+      const pageTopUsable = currentPage * DOC_PAGE_STRIDE_PX + DOC_PAGE_MARGIN_TOP_PX;
+      const pageBottomUsable =
+        currentPage * DOC_PAGE_STRIDE_PX + (DOC_PAGE_HEIGHT_PX - DOC_PAGE_MARGIN_BOTTOM_PX);
+
+      if (pendingForcedPage !== null) {
+        const targetPage = Math.max(pendingForcedPage, currentPage);
+        const targetTop = targetPage * DOC_PAGE_STRIDE_PX + DOC_PAGE_MARGIN_TOP_PX;
+        const push = Math.max(0, Math.round(targetTop - elTop));
+        if (push > 0) {
+          el.style.marginTop = `${push}px`;
+          el.dataset.pagePush = String(targetPage + 1);
+        }
+        pendingForcedPage = null;
+        const afterRect = el.getBoundingClientRect();
+        const afterBottom = (afterRect.bottom - stackTop) / scale;
+        const endPage = Math.max(
+          targetPage,
+          Math.floor(Math.max(0, afterBottom - 1) / DOC_PAGE_STRIDE_PX)
+        );
+        maxPageIndex = Math.max(maxPageIndex, endPage);
+        continue;
+      }
+
+      const inTopGap = elTop < pageTopUsable - 1;
+      const pastBottomUsable =
+        elTop >= pageBottomUsable - 1 ||
+        (elTop + elHeight > pageBottomUsable && elTop > pageTopUsable + 4);
+
+      if (inTopGap || pastBottomUsable) {
+        const targetPage = inTopGap ? currentPage : currentPage + 1;
+        const targetTop = targetPage * DOC_PAGE_STRIDE_PX + DOC_PAGE_MARGIN_TOP_PX;
+        const push = Math.max(0, Math.round(targetTop - elTop));
+        if (push > 0) {
+          el.style.marginTop = `${push}px`;
+          el.dataset.pagePush = String(targetPage + 1);
+        }
+        const afterRect = el.getBoundingClientRect();
+        const afterBottom = (afterRect.bottom - stackTop) / scale;
+        const endPage = Math.max(
+          targetPage,
+          Math.floor(Math.max(0, afterBottom - 1) / DOC_PAGE_STRIDE_PX)
+        );
+        maxPageIndex = Math.max(maxPageIndex, endPage);
+      } else {
+        const endPage = Math.max(
+          currentPage,
+          Math.floor(Math.max(0, elTop + elHeight - 1) / DOC_PAGE_STRIDE_PX)
+        );
+        maxPageIndex = Math.max(maxPageIndex, endPage);
+      }
+    }
+
+    // Fallback for bare text nodes or images extending below the last block
+    const editorRect = editor.getBoundingClientRect();
+    const editorBottom = (editorRect.bottom - stackTop) / scale;
+    if (editorBottom > DOC_PAGE_HEIGHT_PX - 12) {
+      maxPageIndex = Math.max(
+        maxPageIndex,
+        Math.floor(Math.max(0, editorBottom - 1) / DOC_PAGE_STRIDE_PX)
+      );
+    }
+
+    const nextPageCount = Math.max(1, maxPageIndex + 1);
+    setVisualPageCount((prev) => (prev === nextPageCount ? prev : nextPageCount));
+    setActiveVisualPage((prev) => (prev > nextPageCount ? nextPageCount : prev));
+  }, [continuousReaderMode, zoomPercent]);
+
+  const schedulePagination = useCallback(() => {
+    if (paginationRafRef.current !== null) {
+      window.cancelAnimationFrame(paginationRafRef.current);
+    }
+    paginationRafRef.current = window.requestAnimationFrame(() => {
+      paginationRafRef.current = null;
+      recomputePagination();
+    });
+  }, [recomputePagination]);
+
+  const syncActiveVisualPageFromCaret = useCallback(() => {
+    const editor = editorRef.current;
+    const stack = pageStackRef.current;
+    if (!editor || !stack || continuousReaderMode) return;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !sel.anchorNode || !editor.contains(sel.anchorNode)) {
+      return;
+    }
+    const range = sel.getRangeAt(0).cloneRange();
+    range.collapse(true);
+    let rect = range.getBoundingClientRect();
+    if (rect.height === 0 && rect.top === 0) {
+      const anchorEl =
+        sel.anchorNode.nodeType === Node.ELEMENT_NODE
+          ? (sel.anchorNode as HTMLElement)
+          : sel.anchorNode.parentElement;
+      if (anchorEl && editor.contains(anchorEl)) {
+        rect = anchorEl.getBoundingClientRect();
+      }
+    }
+    if (rect.top === 0 && rect.bottom === 0) return;
+    const scale = Math.max(0.5, zoomPercent / 100);
+    const yInStack = (rect.top - stack.getBoundingClientRect().top) / scale;
+    const pageNum = getVisualPageForY(yInStack, visualPageCount);
+    setActiveVisualPage((prev) => (prev === pageNum ? prev : pageNum));
+  }, [continuousReaderMode, zoomPercent, visualPageCount]);
+
+  const scrollToVisualPage = useCallback(
+    (pageNum: number) => {
+      const clamped = Math.max(1, Math.min(visualPageCount, Math.floor(pageNum)));
+      setActiveVisualPage(clamped);
+      const container = editorScrollRef.current;
+      if (!container) return;
+      const scale = Math.max(0.5, zoomPercent / 100);
+      const targetTop = Math.max(0, getVisualPageTopY(clamped) * scale);
+      const prefersReduced =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      container.scrollTo({
+        top: targetTop,
+        behavior: prefersReduced ? 'auto' : 'smooth',
+      });
+    },
+    [visualPageCount, zoomPercent]
+  );
+
+  const handleEditorScroll = useCallback(() => {
+    if (continuousReaderMode) return;
+    if (scrollSyncRafRef.current !== null) return;
+    scrollSyncRafRef.current = window.requestAnimationFrame(() => {
+      scrollSyncRafRef.current = null;
+      const container = editorScrollRef.current;
+      const stack = pageStackRef.current;
+      if (!container || !stack) return;
+      const scale = Math.max(0.5, zoomPercent / 100);
+      const containerRect = container.getBoundingClientRect();
+      const stackRect = stack.getBoundingClientRect();
+      const probeY = (containerRect.top + containerRect.height * 0.28 - stackRect.top) / scale;
+      const pageNum = getVisualPageForY(probeY, visualPageCount);
+      setActiveVisualPage((prev) => (prev === pageNum ? prev : pageNum));
+    });
+  }, [continuousReaderMode, zoomPercent, visualPageCount]);
+
   useEffect(() => {
-    syncFocusedParagraph(quietMode);
-    if (!quietMode) return;
-    const onSelectionChange = () => syncFocusedParagraph(true);
+    schedulePagination();
+    return () => {
+      if (paginationRafRef.current !== null) {
+        window.cancelAnimationFrame(paginationRafRef.current);
+        paginationRafRef.current = null;
+      }
+    };
+  }, [
+    schedulePagination,
+    docItem.id,
+    activeDraftId,
+    activeSection?.id,
+    continuousReaderMode,
+    writingRoom.fontSizePx,
+    writingRoom.lineHeight,
+    writingRoom.typography,
+    customization.measureWidth,
+    customization.typography,
+    docItem.mood,
+    leftOpen,
+    rightOpen,
+    showMarginRail,
+    splitMode,
+  ]);
+
+  useEffect(() => {
+    const stack = pageStackRef.current;
+    if (!stack || typeof ResizeObserver === 'undefined') return;
+    let lastWidth = stack.getBoundingClientRect().width;
+    const ro = new ResizeObserver((entries) => {
+      const nextWidth = entries[0]?.contentRect.width ?? lastWidth;
+      if (Math.abs(nextWidth - lastWidth) > 2) {
+        lastWidth = nextWidth;
+        schedulePagination();
+      }
+    });
+    ro.observe(stack);
+    return () => ro.disconnect();
+  }, [schedulePagination, continuousReaderMode]);
+
+  useEffect(() => {
+    const onSelectionChange = () => {
+      if (quietMode) syncFocusedParagraph(true);
+      syncActiveVisualPageFromCaret();
+    };
+    if (quietMode) syncFocusedParagraph(true);
     window.document.addEventListener('selectionchange', onSelectionChange);
     return () => window.document.removeEventListener('selectionchange', onSelectionChange);
-  }, [quietMode, syncFocusedParagraph, activeSectionId, activeDraftId]);
+  }, [quietMode, syncFocusedParagraph, syncActiveVisualPageFromCaret, activeSectionId, activeDraftId]);
+
+  const insertManualPageBreak = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor || betaPreviewMode) return;
+
+    const sel = window.getSelection();
+    const hadSelectionInEditor = Boolean(
+      sel && sel.rangeCount > 0 && sel.anchorNode && editor.contains(sel.anchorNode)
+    );
+    if (!hadSelectionInEditor) {
+      editor.focus();
+    }
+
+    const hr = window.document.createElement('hr');
+    hr.className = 'october-page-break';
+    hr.setAttribute('data-page-break', 'true');
+
+    const nextP = window.document.createElement('p');
+    nextP.appendChild(window.document.createElement('br'));
+
+    let inserted = false;
+
+    if (hadSelectionInEditor && sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
+      const range = sel.getRangeAt(0);
+      range.deleteContents();
+
+      let block: Node | null = range.startContainer;
+      while (block && block.parentNode !== editor) {
+        block = block.parentNode;
+      }
+
+      if (block && block.nodeType === Node.ELEMENT_NODE && block.parentNode === editor) {
+        const tailRange = window.document.createRange();
+        tailRange.selectNodeContents(block);
+        tailRange.setStart(range.endContainer, range.endOffset);
+        const tailFrag = tailRange.extractContents();
+        if (tailFrag.textContent && tailFrag.textContent.trim().length > 0) {
+          nextP.innerHTML = '';
+          nextP.appendChild(tailFrag);
+        }
+        if (block.textContent === '' && !(block as HTMLElement).querySelector('br, img')) {
+          (block as HTMLElement).appendChild(window.document.createElement('br'));
+        }
+        block.parentNode.insertBefore(hr, block.nextSibling);
+        block.parentNode.insertBefore(nextP, hr.nextSibling);
+        inserted = true;
+      }
+    }
+
+    if (!inserted) {
+      editor.appendChild(hr);
+      editor.appendChild(nextP);
+    }
+
+    if (sel) {
+      const caretRange = window.document.createRange();
+      caretRange.setStart(nextP, 0);
+      caretRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(caretRange);
+    }
+
+    const html = sanitizeRichHtml(editor.innerHTML);
+    const wc = countWordsFromHtml(html);
+    if (activeDraft) {
+      onUpdateDraft({
+        ...activeDraft,
+        contentHtml: html,
+        wordCount: wc,
+        updatedAt: Date.now(),
+      });
+    } else if (activeSection) {
+      const nextSections = sections.map((s) =>
+        s.id === activeSection.id
+          ? { ...s, contentHtml: html, wordCount: wc, updatedAt: Date.now() }
+          : s
+      );
+      commitSections(nextSections);
+    } else {
+      onUpdateDocument({
+        ...docItem,
+        contentHtml: html,
+        wordCount: wc,
+        updatedAt: Date.now(),
+      });
+    }
+
+    window.requestAnimationFrame(() => {
+      recomputePagination();
+      const stack = pageStackRef.current;
+      if (stack) {
+        const scale = Math.max(0.5, zoomPercent / 100);
+        const newY = (nextP.getBoundingClientRect().top - stack.getBoundingClientRect().top) / scale;
+        const targetPage = Math.max(1, Math.floor(Math.max(0, newY) / DOC_PAGE_STRIDE_PX) + 1);
+        setActiveVisualPage(targetPage);
+        if (editorScrollRef.current) {
+          editorScrollRef.current.scrollTo({
+            top: Math.max(0, getVisualPageTopY(targetPage) * scale),
+            behavior: 'smooth',
+          });
+        }
+      }
+    });
+  }, [
+    betaPreviewMode,
+    activeDraft,
+    activeSection,
+    sections,
+    docItem,
+    onUpdateDraft,
+    onUpdateDocument,
+    recomputePagination,
+    zoomPercent,
+  ]);
 
   const handleEditorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (mentionQuery !== null && mentionMatches.length > 0) {
@@ -936,6 +1290,48 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         e.preventDefault();
         setMentionQuery(null);
         setMentionCaretPos(null);
+      }
+    }
+
+    // Google Docs shortcut: Ctrl+Enter / Cmd+Enter inserts a clean page break without a new heading
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      insertManualPageBreak();
+      return;
+    }
+
+    // Backspace at the very start of a block following a manual page break removes the break cleanly
+    if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && editorRef.current) {
+      const sel = window.getSelection();
+      if (sel && sel.isCollapsed && sel.rangeCount > 0 && editorRef.current.contains(sel.anchorNode)) {
+        let block: Node | null = sel.anchorNode;
+        while (block && block.parentNode !== editorRef.current) {
+          block = block.parentNode;
+        }
+        if (block && block.nodeType === Node.ELEMENT_NODE) {
+          const blockEl = block as HTMLElement;
+          const prevEl = blockEl.previousElementSibling as HTMLElement | null;
+          if (prevEl && prevEl.matches('hr.october-page-break, hr[data-page-break="true"]')) {
+            const probeRange = window.document.createRange();
+            probeRange.setStart(blockEl, 0);
+            probeRange.setEnd(sel.anchorNode!, sel.anchorOffset);
+            if (probeRange.toString().length === 0) {
+              e.preventDefault();
+              const beforeBreak = prevEl.previousElementSibling as HTMLElement | null;
+              prevEl.remove();
+              if (blockEl.textContent?.trim() === '' && beforeBreak) {
+                blockEl.remove();
+                const endRange = window.document.createRange();
+                endRange.selectNodeContents(beforeBreak);
+                endRange.collapse(false);
+                sel.removeAllRanges();
+                sel.addRange(endRange);
+              }
+              handleContentInput();
+              return;
+            }
+          }
+        }
       }
     }
 
@@ -1039,6 +1435,8 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     onTypingActivity?.();
     detectCaretMention();
     syncFocusedParagraph(true);
+    schedulePagination();
+    window.requestAnimationFrame(() => syncActiveVisualPageFromCaret());
     const html = sanitizeRichHtml(editorRef.current.innerHTML);
     const wc = countWordsFromHtml(html);
     if (activeDraft) {
@@ -1269,12 +1667,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   const roomLighting = getWritingRoomLightingStyle(writingRoom.lighting);
   const roomTextureStyle = getWritingRoomTextureStyle(writingRoom.paperTexture);
 
+  // Standard Google Docs US Letter width at 96 DPI (8.5in = 816px)
   const measureClass =
     customization.measureWidth === 'narrow'
       ? 'max-w-[740px]'
       : customization.measureWidth === 'wide'
-      ? 'max-w-[940px]'
-      : 'max-w-[840px]';
+      ? 'max-w-[960px]'
+      : 'max-w-[816px]';
 
   const typoClass =
     writingRoom.typography === 'typewriter' || customization.typography === 'typewriter'
@@ -1285,46 +1684,65 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       ? 'font-engraved'
       : 'font-editorial';
 
+  // Standard Google Docs US Letter length (11in = 1056px) with 1-inch desktop margins (96px horizontal, 72px vertical)
   const sheetSurfaceClass =
-    'w-full rounded-2xl bg-[var(--bg-surface)] px-7 sm:px-14 py-9 sm:py-12 min-h-[78vh] shadow-[0_2px_22px_rgba(0,0,0,0.04)] dark:shadow-[0_6px_30px_rgba(0,0,0,0.34)] ring-1 ring-[var(--border-hairline)]';
+    'w-full rounded-2xl bg-[var(--bg-surface)] px-7 sm:px-14 md:px-[96px] py-10 sm:py-[72px] min-h-[1056px] shadow-[0_2px_22px_rgba(0,0,0,0.04)] dark:shadow-[0_6px_30px_rgba(0,0,0,0.34)] ring-1 ring-[var(--border-hairline)]';
 
   const storySections = sections.filter((s) => s.kind === 'chapter' || s.kind === 'scene');
   const researchSections = sections.filter((s) => s.kind === 'research' || s.kind === 'note');
 
   const fallbackPageId = sections[0]?.id || 'page-1';
-  const currentPageKey = activeDraft
+  const currentSectionKey = activeDraft
     ? `draft:${activeDraft.id}`
     : activeSection?.id || fallbackPageId;
   const activePageIndex = Math.max(
     0,
     storySections.findIndex((s) => s.id === activeSection?.id)
   );
+  const getVisualPageNotes = useCallback(
+    (pageNum: number) =>
+      getNotesForPage(
+        docItem.marginNotes,
+        buildVisualPageKey(currentSectionKey, pageNum),
+        fallbackPageId
+      ),
+    [docItem.marginNotes, currentSectionKey, fallbackPageId]
+  );
   const activePageMarginNotes = useMemo(
-    () => getNotesForPage(docItem.marginNotes, currentPageKey, fallbackPageId),
-    [docItem.marginNotes, currentPageKey, fallbackPageId]
+    () => getVisualPageNotes(activeVisualPage),
+    [getVisualPageNotes, activeVisualPage]
+  );
+  const sectionMarginSummary = useMemo(
+    () =>
+      countNotesByVisualPage(
+        docItem.marginNotes,
+        currentSectionKey,
+        fallbackPageId,
+        visualPageCount
+      ),
+    [docItem.marginNotes, currentSectionKey, fallbackPageId, visualPageCount]
   );
 
-  const handleAddPageMarginNote = (e?: React.FormEvent) => {
+  const handleAddPageMarginNote = (e?: React.FormEvent, targetPageNum: number = activeVisualPage) => {
     e?.preventDefault();
-    if (!marginNoteInput.trim()) return;
-    const nextRaw = addNoteToPage(
-      docItem.marginNotes,
-      currentPageKey,
-      fallbackPageId,
-      marginNoteInput
-    );
+    const draft = (marginDraftsByPage[targetPageNum] || '').trim();
+    if (!draft) return;
+    const pageKey = buildVisualPageKey(currentSectionKey, targetPageNum);
+    const nextRaw = addNoteToPage(docItem.marginNotes, pageKey, fallbackPageId, draft);
     onUpdateDocument({
       ...docItem,
       marginNotes: nextRaw,
       updatedAt: Date.now(),
     });
-    setMarginNoteInput('');
+    setMarginDraftsByPage((prev) => ({ ...prev, [targetPageNum]: '' }));
+    setExpandedMarginPage(targetPageNum);
   };
 
-  const handleSaveEditedMarginNote = (noteId: string) => {
+  const handleSaveEditedMarginNote = (noteId: string, targetPageNum: number = editingMarginPageNum) => {
+    const pageKey = buildVisualPageKey(currentSectionKey, targetPageNum);
     const nextRaw = updateNoteOnPage(
       docItem.marginNotes,
-      currentPageKey,
+      pageKey,
       fallbackPageId,
       noteId,
       editingMarginNoteText
@@ -1338,13 +1756,9 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     setEditingMarginNoteText('');
   };
 
-  const handleDeletePageMarginNote = (noteId: string) => {
-    const nextRaw = deleteNoteFromPage(
-      docItem.marginNotes,
-      currentPageKey,
-      fallbackPageId,
-      noteId
-    );
+  const handleDeletePageMarginNote = (noteId: string, targetPageNum: number = activeVisualPage) => {
+    const pageKey = buildVisualPageKey(currentSectionKey, targetPageNum);
+    const nextRaw = deleteNoteFromPage(docItem.marginNotes, pageKey, fallbackPageId, noteId);
     onUpdateDocument({
       ...docItem,
       marginNotes: nextRaw,
@@ -1429,18 +1843,18 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               </div>
             )}
 
-            {/* Pages / Chapters of Current Book */}
+            {/* Chapters & Live Paginated Pages */}
             <div className="space-y-2 pt-2">
               <div className="flex items-center justify-between px-1">
                 <span className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  Pages ({storySections.length})
+                  Chapters ({storySections.length})
                 </span>
                 <button
                   type="button"
                   onClick={() => handleAddSection('chapter')}
                   className="text-[11px] font-medium px-2 py-0.5 rounded-full text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/10 transition-colors"
                 >
-                  + Page
+                  + Chapter
                 </button>
               </div>
 
@@ -1449,52 +1863,82 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   const isActive = !continuousReaderMode && !activeDraftId && activeSection?.id === sec.id;
                   const isDropTarget = dragOverSectionId === sec.id && dragSectionId !== sec.id;
                   return (
-                    <div
-                      key={sec.id}
-                      draggable
-                      onDragStart={() => setDragSectionId(sec.id)}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        if (dragOverSectionId !== sec.id) setDragOverSectionId(sec.id);
-                      }}
-                      onDragLeave={() => setDragOverSectionId(null)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        if (dragSectionId) handleReorderSection(dragSectionId, sec.id);
-                        setDragSectionId(null);
-                        setDragOverSectionId(null);
-                      }}
-                      onDragEnd={() => {
-                        setDragSectionId(null);
-                        setDragOverSectionId(null);
-                      }}
-                      onClick={() => {
-                        setActiveDraftId(null);
-                        setContinuousReaderMode(false);
-                        setActiveSectionId(sec.id);
-                      }}
-                      className={`group flex items-center justify-between gap-2 px-3 py-2 rounded-xl cursor-pointer transition-colors ${
-                        isActive
-                          ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/55 hover:text-[var(--text-primary)]'
-                      } ${isDropTarget ? 'ring-1 ring-[var(--ink-warm)]' : ''}`}
-                    >
-                      <span className="text-xs truncate flex-1">{sec.title}</span>
-                      <span className="text-[10px] opacity-70 font-mono-nums shrink-0">
-                        {sec.wordCount}w
-                      </span>
-                      {sections.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteSection(sec.id);
-                          }}
-                          title="Delete page"
-                          className="opacity-0 group-hover:opacity-100 text-[11px] text-[var(--text-muted)] hover:text-red-500 pl-1"
-                        >
-                          ×
-                        </button>
+                    <div key={sec.id} className="space-y-0.5">
+                      <div
+                        draggable
+                        onDragStart={() => setDragSectionId(sec.id)}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (dragOverSectionId !== sec.id) setDragOverSectionId(sec.id);
+                        }}
+                        onDragLeave={() => setDragOverSectionId(null)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (dragSectionId) handleReorderSection(dragSectionId, sec.id);
+                          setDragSectionId(null);
+                          setDragOverSectionId(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragSectionId(null);
+                          setDragOverSectionId(null);
+                        }}
+                        onClick={() => {
+                          setActiveDraftId(null);
+                          setContinuousReaderMode(false);
+                          setActiveSectionId(sec.id);
+                        }}
+                        className={`group flex items-center justify-between gap-2 px-3 py-2 rounded-xl cursor-pointer transition-colors ${
+                          isActive
+                            ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/55 hover:text-[var(--text-primary)]'
+                        } ${isDropTarget ? 'ring-1 ring-[var(--ink-warm)]' : ''}`}
+                      >
+                        <span className="text-xs truncate flex-1">{sec.title}</span>
+                        <span className="text-[10px] opacity-70 font-mono-nums shrink-0">
+                          {sec.wordCount}w
+                        </span>
+                        {sections.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteSection(sec.id);
+                            }}
+                            title="Delete chapter"
+                            className="opacity-0 group-hover:opacity-100 text-[11px] text-[var(--text-muted)] hover:text-red-500 pl-1"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+
+                      {isActive && visualPageCount > 1 && (
+                        <div className="pl-4 pr-1 py-0.5 space-y-0.5">
+                          {Array.from({ length: visualPageCount }, (_, idx) => {
+                            const pageNum = idx + 1;
+                            const pageNoteCount = sectionMarginSummary.byPage[pageNum] || 0;
+                            const isCurrentPage = activeVisualPage === pageNum;
+                            return (
+                              <button
+                                key={pageNum}
+                                type="button"
+                                onClick={() => scrollToVisualPage(pageNum)}
+                                className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] transition-colors ${
+                                  isCurrentPage
+                                    ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] font-medium'
+                                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/45'
+                                }`}
+                              >
+                                <span className="font-mono-nums">Page {pageNum}</span>
+                                {pageNoteCount > 0 && (
+                                  <span className="text-[10px] opacity-80 font-mono-nums">
+                                    {pageNoteCount} {pageNoteCount === 1 ? 'note' : 'notes'}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
                       )}
                     </div>
                   );
@@ -2386,6 +2830,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           {/* Primary Manuscript Pane */}
           <div
             ref={editorScrollRef}
+            onScroll={handleEditorScroll}
             data-typewriter-scroll={quietMode ? 'true' : 'false'}
             style={{
               width: showSplit ? `${splitPercent}%` : '100%',
@@ -2448,62 +2893,135 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 ))}
               </div>
             ) : (
-              /* SINGLE PAGE SHEET + PER-PAGE MARGIN NOTES */
+              /* GOOGLE DOCS LIVE MULTI-PAGE STACK + ALIGNED PER-PAGE MARGIN NOTES */
               <div
                 className={`mx-auto flex flex-col @[1060px]:flex-row items-start justify-center gap-6 ${
-                  showSideMarginRail ? 'max-w-[1140px]' : measureClass
+                  showSideMarginRail
+                    ? customization.measureWidth === 'wide'
+                      ? 'max-w-[1240px]'
+                      : 'max-w-[1112px]'
+                    : measureClass
                 }`}
               >
-                <div
-                  data-writing-page="true"
-                  style={{
-                    transform: `scale(${zoomPercent / 100})`,
-                    transformOrigin: 'top center',
-                    backgroundColor: roomLighting.paperBg || undefined,
-                    color: roomLighting.paperInk || undefined,
-                    ...roomTextureStyle,
-                  }}
-                  className={`${measureClass} flex-1 min-w-0 relative transition-all flex flex-col ${sheetSurfaceClass}`}
-                >
-                  {/* Quiet Page Number & Margin Toggle Header */}
-                  <div className="flex items-center justify-between gap-3 mb-6 text-[11.5px] text-[var(--text-muted)] select-none">
-                    <span className="font-mono-nums">
-                      {activeDraft
-                        ? activeDraft.title
-                        : `Page ${activePageIndex + 1} of ${Math.max(1, storySections.length)}`}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {!quietMode && (
-                        <button
-                          type="button"
-                          onClick={() => setShowMarginRail((v) => !v)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full transition-colors ${
-                            showMarginRail
-                              ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] font-medium'
-                              : 'hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          <StickyNote className="w-3 h-3" />
-                          <span>
-                            Margin notes
-                            {activePageMarginNotes.length > 0
-                              ? ` (${activePageMarginNotes.length})`
-                              : ''}
-                          </span>
-                        </button>
-                      )}
-                      {!activeDraft && (
-                        <button
-                          type="button"
-                          onClick={() => handleAddSection('chapter')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] transition-colors"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>New page</span>
-                        </button>
-                      )}
+                <div className={`${measureClass} flex-1 min-w-0 w-full flex flex-col`}>
+                  <div
+                    ref={pageStackRef}
+                    data-writing-page="true"
+                    data-page-count={visualPageCount}
+                    style={{
+                      transform: `scale(${zoomPercent / 100})`,
+                      transformOrigin: 'top center',
+                      minHeight: `${getTotalPagesHeight(visualPageCount)}px`,
+                      marginBottom:
+                        zoomPercent === 100
+                          ? undefined
+                          : `${Math.round(
+                              getTotalPagesHeight(visualPageCount) * (zoomPercent / 100 - 1)
+                            )}px`,
+                    }}
+                    className="w-full relative"
+                  >
+                    {/* Stacked Individual US Letter Paper Sheets */}
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
+                      {Array.from({ length: visualPageCount }, (_, idx) => {
+                        const pageNum = idx + 1;
+                        return (
+                          <div
+                            key={pageNum}
+                            data-doc-sheet={pageNum}
+                            style={{
+                              top: `${idx * DOC_PAGE_STRIDE_PX}px`,
+                              height: `${DOC_PAGE_HEIGHT_PX}px`,
+                              backgroundColor: roomLighting.paperBg || undefined,
+                              ...roomTextureStyle,
+                            }}
+                            className="absolute inset-x-0 rounded-2xl bg-[var(--bg-surface)] shadow-[0_2px_22px_rgba(0,0,0,0.04)] dark:shadow-[0_6px_30px_rgba(0,0,0,0.34)] ring-1 ring-[var(--border-hairline)] flex flex-col justify-end"
+                          >
+                            <div className="px-7 sm:px-14 md:px-[96px] pb-6 flex items-center justify-between text-[11px] text-[var(--text-muted)]/75 font-mono-nums">
+                              <span className="truncate max-w-[60%]">
+                                {pageNum > 1
+                                  ? activeDraft?.title || activeSection?.title || docItem.title
+                                  : ''}
+                              </span>
+                              <span>
+                                Page {pageNum} of {visualPageCount}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  </div>
+
+                    {/* Seamless Continuous Writing Layer Flowing Across Sheets */}
+                    <div
+                      style={{ color: roomLighting.paperInk || undefined }}
+                      className="relative z-10 w-full px-7 sm:px-14 md:px-[96px] pt-[72px] pb-[76px]"
+                    >
+                      {/* Quiet Page Indicator & Page Break Utility Bar (Page 1 only) */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-6 text-[11.5px] text-[var(--text-muted)] select-none">
+                        <div className="flex items-center gap-1.5 font-mono-nums">
+                          <span>
+                            {activeDraft
+                              ? `${activeDraft.title} · Page ${activeVisualPage} of ${visualPageCount}`
+                              : `Page ${activeVisualPage} of ${visualPageCount}`}
+                          </span>
+                          {visualPageCount > 1 && (
+                            <span className="inline-flex items-center gap-0.5 ml-1">
+                              <button
+                                type="button"
+                                disabled={activeVisualPage <= 1}
+                                onClick={() => scrollToVisualPage(activeVisualPage - 1)}
+                                aria-label="Previous page"
+                                className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)]/70 disabled:opacity-30 transition-colors"
+                              >
+                                ←
+                              </button>
+                              <button
+                                type="button"
+                                disabled={activeVisualPage >= visualPageCount}
+                                onClick={() => scrollToVisualPage(activeVisualPage + 1)}
+                                aria-label="Next page"
+                                className="px-1.5 py-0.5 rounded-full hover:bg-[var(--bg-elevated)]/70 disabled:opacity-30 transition-colors"
+                              >
+                                →
+                              </button>
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {!quietMode && (
+                            <button
+                              type="button"
+                              onClick={() => setShowMarginRail((v) => !v)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full transition-colors ${
+                                showMarginRail
+                                  ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] font-medium'
+                                  : 'hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <StickyNote className="w-3 h-3" />
+                              <span>
+                                Margin notes
+                                {sectionMarginSummary.total > 0
+                                  ? ` (${sectionMarginSummary.total})`
+                                  : ''}
+                              </span>
+                            </button>
+                          )}
+                          {!betaPreviewMode && (
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={insertManualPageBreak}
+                              title="Insert a clean page break (Ctrl+Enter)"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] transition-colors"
+                            >
+                              <SeparatorHorizontal className="w-3 h-3" />
+                              <span>Page break</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
                 {/* Placed Stickers on Page */}
                 {(docItem.stickers || []).map((st) => (
                   <div
@@ -2865,6 +3383,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     data-focus-mode={quietMode ? 'true' : 'false'}
                     contentEditable={!betaPreviewMode}
                     suppressContentEditableWarning
+                    onFocus={() => {
+                      try {
+                        window.document.execCommand('defaultParagraphSeparator', false, 'p');
+                      } catch {
+                        // ignore unsupported browser execCommand
+                      }
+                    }}
                     onInput={handleContentInput}
                     onKeyDown={handleEditorKeyDown}
                     onClick={handleEditorClick}
@@ -2881,7 +3406,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           ? roomLighting.accent || '#E5A93B'
                           : undefined,
                     }}
-                    className={`october-editor min-h-[54vh] ${typoClass} ${
+                    className={`october-editor min-h-[720px] ${typoClass} ${
                       docItem.mood === 'diary'
                         ? 'mood-diary-paper'
                         : docItem.mood === 'novel'
@@ -2890,170 +3415,374 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     }`}
                   />
                 </div>
-
-                {/* Quiet Page Footer Navigation */}
-                {!activeDraft && (
-                  <div className="mt-auto pt-10 flex items-center justify-between gap-3 text-xs text-[var(--text-muted)] select-none">
-                    <button
-                      type="button"
-                      disabled={activePageIndex <= 0}
-                      onClick={() => {
-                        const prev = storySections[activePageIndex - 1];
-                        if (prev) setActiveSectionId(prev.id);
-                      }}
-                      className="px-3 py-1.5 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] disabled:opacity-30 transition-colors"
-                    >
-                      ← Previous page
-                    </button>
-                    <span className="font-mono-nums text-[11px]">
-                      {activePageIndex + 1} / {Math.max(1, storySections.length)}
-                    </span>
-                    {activePageIndex < storySections.length - 1 ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = storySections[activePageIndex + 1];
-                          if (next) setActiveSectionId(next.id);
-                        }}
-                        className="px-3 py-1.5 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] transition-colors"
-                      >
-                        Next page →
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleAddSection('chapter')}
-                        className="px-3 py-1.5 rounded-full bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/18 font-medium transition-colors"
-                      >
-                        + Next page
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* PER-PAGE MARGIN NOTES COLUMN */}
-              {showSideMarginRail && (
-                <aside
-                  data-page-margin-notes="true"
-                  aria-label="Page margin notes"
-                  className="w-full @[1060px]:w-[252px] shrink-0 @[1060px]:sticky @[1060px]:top-4 rounded-2xl bg-[var(--bg-surface)]/85 p-4 space-y-3 shadow-[0_2px_16px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.22)] ring-1 ring-[var(--border-hairline)]"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <StickyNote className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-                      <span className="text-xs font-medium text-[var(--text-primary)]">
-                        Page {activePageIndex + 1} notes
-                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowMarginRail(false)}
-                      aria-label="Hide margin notes"
-                      className="p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65 transition-colors"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
                   </div>
 
-                  {activePageMarginNotes.length === 0 ? (
-                    <p className="text-[11.5px] text-[var(--text-muted)] leading-relaxed">
-                      No margin notes on this page yet.
-                    </p>
-                  ) : (
-                    <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-0.5">
-                      {activePageMarginNotes.map((note) => {
-                        const isEditing = editingMarginNoteId === note.id;
+                  {/* Quiet Footer Navigation Below Paper Stack */}
+                  <div className="mt-5 px-2 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--text-muted)] select-none">
+                    <div className="flex items-center gap-1.5">
+                      {visualPageCount > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={activeVisualPage <= 1}
+                            onClick={() => scrollToVisualPage(activeVisualPage - 1)}
+                            className="px-3 py-1.5 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] disabled:opacity-30 transition-colors"
+                          >
+                            ← Page {Math.max(1, activeVisualPage - 1)}
+                          </button>
+                          <span className="font-mono-nums text-[11px] px-1">
+                            {activeVisualPage} / {visualPageCount}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={activeVisualPage >= visualPageCount}
+                            onClick={() => scrollToVisualPage(activeVisualPage + 1)}
+                            className="px-3 py-1.5 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] disabled:opacity-30 transition-colors"
+                          >
+                            Page {Math.min(visualPageCount, activeVisualPage + 1)} →
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {!betaPreviewMode && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={insertManualPageBreak}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/18 font-medium transition-colors"
+                        >
+                          <SeparatorHorizontal className="w-3.5 h-3.5" />
+                          <span>+ Page break</span>
+                        </button>
+                      )}
+                      {!activeDraft && storySections.length > 1 && activePageIndex < storySections.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = storySections[activePageIndex + 1];
+                            if (next) setActiveSectionId(next.id);
+                          }}
+                          className="px-3 py-1.5 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] transition-colors"
+                        >
+                          Next chapter →
+                        </button>
+                      )}
+                      {!activeDraft && (
+                        <button
+                          type="button"
+                          onClick={() => handleAddSection('chapter')}
+                          className="px-3 py-1.5 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] transition-colors"
+                        >
+                          + New chapter
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* SYNCED PER-PAGE MARGIN NOTES RAIL */}
+                {showSideMarginRail && (
+                  <aside
+                    data-page-margin-notes="true"
+                    aria-label="Page margin notes"
+                    className="w-full @[1060px]:w-[252px] shrink-0"
+                  >
+                    {/* Wide Viewport: Aligned Per-Sheet Margin Cards */}
+                    <div
+                      style={{
+                        minHeight: `${Math.round(
+                          getTotalPagesHeight(visualPageCount) * (zoomPercent / 100)
+                        )}px`,
+                      }}
+                      className="hidden @[1060px]:block relative w-full"
+                    >
+                      {Array.from({ length: visualPageCount }, (_, idx) => {
+                        const pageNum = idx + 1;
+                        const pageNotes = getVisualPageNotes(pageNum);
+                        const isActiveCard = activeVisualPage === pageNum;
+                        const isExpanded =
+                          isActiveCard || pageNotes.length > 0 || expandedMarginPage === pageNum;
+                        const draftVal = marginDraftsByPage[pageNum] || '';
+                        const topPx = Math.round(getVisualPageTopY(pageNum) * (zoomPercent / 100));
+
                         return (
                           <div
-                            key={note.id}
-                            className="group rounded-xl bg-[var(--bg-canvas)]/90 p-3 text-xs space-y-1.5"
+                            key={pageNum}
+                            data-margin-page-card={pageNum}
+                            style={{ top: `${topPx}px` }}
+                            onClick={() => {
+                              if (activeVisualPage !== pageNum) setActiveVisualPage(pageNum);
+                            }}
+                            className={`absolute inset-x-0 rounded-2xl transition-all ${
+                              isExpanded
+                                ? `bg-[var(--bg-surface)]/90 p-4 space-y-3 shadow-[0_2px_16px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.22)] ring-1 ${
+                                    isActiveCard
+                                      ? 'ring-[var(--accent-primary)]/30'
+                                      : 'ring-[var(--border-hairline)]'
+                                  }`
+                                : 'bg-[var(--bg-surface)]/55 px-3.5 py-2.5 ring-1 ring-[var(--border-hairline)]/70 hover:bg-[var(--bg-surface)]/85'
+                            }`}
                           >
-                            {isEditing ? (
-                              <div className="space-y-2">
-                                <textarea
-                                  rows={3}
-                                  value={editingMarginNoteText}
-                                  onChange={(e) => setEditingMarginNoteText(e.target.value)}
-                                  className="w-full rounded-lg bg-[var(--bg-surface)] p-2 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40"
-                                />
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSaveEditedMarginNote(note.id)}
-                                    className="px-2.5 py-1 rounded-full bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] text-[11px] font-medium"
-                                  >
-                                    Save
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingMarginNoteId(null);
-                                      setEditingMarginNoteText('');
-                                    }}
-                                    className="px-2 py-1 rounded-full text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                              </div>
+                            {!isExpanded ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveVisualPage(pageNum);
+                                  setExpandedMarginPage(pageNum);
+                                }}
+                                className="w-full flex items-center justify-between text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                              >
+                                <span className="flex items-center gap-1.5">
+                                  <StickyNote className="w-3.5 h-3.5 opacity-70" />
+                                  <span>Page {pageNum} notes</span>
+                                </span>
+                                <span className="text-[11px] text-[var(--accent-primary)] font-medium">
+                                  + Add
+                                </span>
+                              </button>
                             ) : (
                               <>
-                                <p className="text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap break-words">
-                                  {note.text}
-                                </p>
-                                <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity pt-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingMarginNoteId(note.id);
-                                      setEditingMarginNoteText(note.text);
-                                    }}
-                                    className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeletePageMarginNote(note.id)}
-                                    className="text-[11px] text-[var(--text-muted)] hover:text-rose-500"
-                                  >
-                                    Delete
-                                  </button>
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <StickyNote className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                                    <span className="text-xs font-medium text-[var(--text-primary)]">
+                                      Page {pageNum} notes
+                                    </span>
+                                    {pageNotes.length > 0 && (
+                                      <span className="text-[10px] font-mono-nums text-[var(--text-muted)]">
+                                        ({pageNotes.length})
+                                      </span>
+                                    )}
+                                  </div>
+                                  {pageNum === 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setShowMarginRail(false);
+                                      }}
+                                      aria-label="Hide margin notes"
+                                      className="p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65 transition-colors"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
                                 </div>
+
+                                {pageNotes.length === 0 ? (
+                                  <p className="text-[11.5px] text-[var(--text-muted)] leading-relaxed">
+                                    No margin notes on Page {pageNum} yet.
+                                  </p>
+                                ) : (
+                                  <div className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+                                    {pageNotes.map((note) => {
+                                      const isEditing =
+                                        editingMarginNoteId === note.id &&
+                                        editingMarginPageNum === pageNum;
+                                      return (
+                                        <div
+                                          key={note.id}
+                                          className="group rounded-xl bg-[var(--bg-canvas)]/90 p-3 text-xs space-y-1.5"
+                                        >
+                                          {isEditing ? (
+                                            <div className="space-y-2">
+                                              <textarea
+                                                rows={3}
+                                                value={editingMarginNoteText}
+                                                onChange={(e) => setEditingMarginNoteText(e.target.value)}
+                                                className="w-full rounded-lg bg-[var(--bg-surface)] p-2 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40"
+                                              />
+                                              <div className="flex items-center gap-1.5">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleSaveEditedMarginNote(note.id, pageNum)}
+                                                  className="px-2.5 py-1 rounded-full bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] text-[11px] font-medium"
+                                                >
+                                                  Save
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setEditingMarginNoteId(null);
+                                                    setEditingMarginNoteText('');
+                                                  }}
+                                                  className="px-2 py-1 rounded-full text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                                >
+                                                  Cancel
+                                                </button>
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            <>
+                                              <p className="text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap break-words">
+                                                {note.text}
+                                              </p>
+                                              <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity pt-0.5">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setEditingMarginPageNum(pageNum);
+                                                    setEditingMarginNoteId(note.id);
+                                                    setEditingMarginNoteText(note.text);
+                                                  }}
+                                                  className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                                >
+                                                  Edit
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleDeletePageMarginNote(note.id, pageNum)}
+                                                  className="text-[11px] text-[var(--text-muted)] hover:text-rose-500"
+                                                >
+                                                  Delete
+                                                </button>
+                                              </div>
+                                            </>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+
+                                <form
+                                  onSubmit={(e) => handleAddPageMarginNote(e, pageNum)}
+                                  className="space-y-2 pt-1"
+                                >
+                                  <textarea
+                                    rows={2}
+                                    value={draftVal}
+                                    onChange={(e) =>
+                                      setMarginDraftsByPage((prev) => ({
+                                        ...prev,
+                                        [pageNum]: e.target.value,
+                                      }))
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                                        e.preventDefault();
+                                        handleAddPageMarginNote(undefined, pageNum);
+                                      }
+                                    }}
+                                    placeholder={`Jot a margin note for Page ${pageNum}…`}
+                                    aria-label={`New margin note for Page ${pageNum}`}
+                                    className="w-full rounded-xl bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40 resize-none"
+                                  />
+                                  <button
+                                    type="submit"
+                                    disabled={!draftVal.trim()}
+                                    className="w-full py-1.5 rounded-full bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 text-xs font-medium disabled:opacity-40 transition-colors"
+                                  >
+                                    + Add note
+                                  </button>
+                                </form>
                               </>
                             )}
                           </div>
                         );
                       })}
                     </div>
-                  )}
 
-                  <form onSubmit={handleAddPageMarginNote} className="space-y-2 pt-1">
-                    <textarea
-                      rows={2}
-                      value={marginNoteInput}
-                      onChange={(e) => setMarginNoteInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                          e.preventDefault();
-                          handleAddPageMarginNote();
-                        }
-                      }}
-                      placeholder="Jot a margin note for this page…"
-                      aria-label="New margin note for this page"
-                      className="w-full rounded-xl bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40 resize-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!marginNoteInput.trim()}
-                      className="w-full py-1.5 rounded-full bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 text-xs font-medium disabled:opacity-40 transition-colors"
-                    >
-                      + Add note
-                    </button>
-                  </form>
-                </aside>
-              )}
+                    {/* Compact Viewport: Active Page Margin Card with Page Switcher */}
+                    <div className="@[1060px]:hidden rounded-2xl bg-[var(--bg-surface)]/85 p-4 space-y-3 shadow-[0_2px_16px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.22)] ring-1 ring-[var(--border-hairline)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <StickyNote className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                          <span className="text-xs font-medium text-[var(--text-primary)]">
+                            Page {activeVisualPage} notes
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowMarginRail(false)}
+                          aria-label="Hide margin notes"
+                          className="p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65 transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {visualPageCount > 1 && (
+                        <div className="flex flex-wrap gap-1">
+                          {Array.from({ length: visualPageCount }, (_, idx) => {
+                            const p = idx + 1;
+                            const count = sectionMarginSummary.byPage[p] || 0;
+                            return (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => scrollToVisualPage(p)}
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-mono-nums transition-colors ${
+                                  activeVisualPage === p
+                                    ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] font-medium'
+                                    : 'bg-[var(--bg-canvas)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                P{p}
+                                {count > 0 ? ` · ${count}` : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {activePageMarginNotes.length === 0 ? (
+                        <p className="text-[11.5px] text-[var(--text-muted)] leading-relaxed">
+                          No margin notes on Page {activeVisualPage} yet.
+                        </p>
+                      ) : (
+                        <div className="space-y-2 max-h-[36vh] overflow-y-auto pr-0.5">
+                          {activePageMarginNotes.map((note) => (
+                            <div
+                              key={note.id}
+                              className="rounded-xl bg-[var(--bg-canvas)]/90 p-3 text-xs space-y-1.5"
+                            >
+                              <p className="text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap break-words">
+                                {note.text}
+                              </p>
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeletePageMarginNote(note.id, activeVisualPage)}
+                                  className="text-[11px] text-[var(--text-muted)] hover:text-rose-500"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <form
+                        onSubmit={(e) => handleAddPageMarginNote(e, activeVisualPage)}
+                        className="space-y-2 pt-1"
+                      >
+                        <textarea
+                          rows={2}
+                          value={marginDraftsByPage[activeVisualPage] || ''}
+                          onChange={(e) =>
+                            setMarginDraftsByPage((prev) => ({
+                              ...prev,
+                              [activeVisualPage]: e.target.value,
+                            }))
+                          }
+                          placeholder={`Jot a margin note for Page ${activeVisualPage}…`}
+                          className="w-full rounded-xl bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40 resize-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!(marginDraftsByPage[activeVisualPage] || '').trim()}
+                          className="w-full py-1.5 rounded-full bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 text-xs font-medium disabled:opacity-40 transition-colors"
+                        >
+                          + Add note
+                        </button>
+                      </form>
+                    </div>
+                  </aside>
+                )}
               </div>
             )}
           </div>
@@ -3627,6 +4356,16 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             <button type="button" onClick={() => execFormat('insertHorizontalRule')} title="Divider" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               <Minus className="w-4 h-4" />
             </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={insertManualPageBreak}
+              title="Insert page break (Ctrl+Enter)"
+              aria-label="Insert page break"
+              className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+            >
+              <SeparatorHorizontal className="w-4 h-4" />
+            </button>
             <button type="button" onClick={() => execFormat('outdent')} title="Unindent" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               <Outdent className="w-4 h-4" />
             </button>
@@ -4093,29 +4832,62 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 {/* PER-PAGE MARGIN NOTES */}
                 {rightTool === 'margin' && (
                   <div className="space-y-3">
-                    <p className="text-[var(--text-muted)]">
-                      Margin notes for Page {activePageIndex + 1} ({activeSection?.title || docItem.title}):
-                    </p>
-                    <form onSubmit={handleAddPageMarginNote} className="space-y-2">
+                    <div className="space-y-2">
+                      <p className="text-[var(--text-muted)]">
+                        Margin notes for Page {activeVisualPage} of {visualPageCount} ({activeSection?.title || docItem.title}):
+                      </p>
+                      {visualPageCount > 1 && (
+                        <div className="flex flex-wrap gap-1">
+                          {Array.from({ length: visualPageCount }, (_, idx) => {
+                            const p = idx + 1;
+                            const count = sectionMarginSummary.byPage[p] || 0;
+                            return (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => scrollToVisualPage(p)}
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-mono-nums transition-colors ${
+                                  activeVisualPage === p
+                                    ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] font-medium'
+                                    : 'bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                P{p}
+                                {count > 0 ? ` · ${count}` : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    <form
+                      onSubmit={(e) => handleAddPageMarginNote(e, activeVisualPage)}
+                      className="space-y-2"
+                    >
                       <textarea
                         rows={3}
-                        value={marginNoteInput}
-                        onChange={(e) => setMarginNoteInput(e.target.value)}
-                        placeholder="Add a margin note for this page…"
+                        value={marginDraftsByPage[activeVisualPage] || ''}
+                        onChange={(e) =>
+                          setMarginDraftsByPage((prev) => ({
+                            ...prev,
+                            [activeVisualPage]: e.target.value,
+                          }))
+                        }
+                        placeholder={`Add a margin note for Page ${activeVisualPage}…`}
                         className="w-full p-3 rounded-xl bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] leading-relaxed focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40"
                       />
                       <button
                         type="submit"
-                        disabled={!marginNoteInput.trim()}
+                        disabled={!(marginDraftsByPage[activeVisualPage] || '').trim()}
                         className="w-full py-2 rounded-full bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/22 font-medium disabled:opacity-40 transition-colors"
                       >
-                        + Add margin note
+                        + Add note to Page {activeVisualPage}
                       </button>
                     </form>
 
                     {activePageMarginNotes.length === 0 ? (
                       <p className="text-[var(--text-muted)] text-center py-4">
-                        No notes on this page yet.
+                        No notes on Page {activeVisualPage} yet.
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -4130,7 +4902,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                             <div className="flex justify-end">
                               <button
                                 type="button"
-                                onClick={() => handleDeletePageMarginNote(note.id)}
+                                onClick={() => handleDeletePageMarginNote(note.id, activeVisualPage)}
                                 className="text-[11px] text-[var(--text-muted)] hover:text-rose-500"
                               >
                                 Delete

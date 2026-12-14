@@ -164,3 +164,48 @@ export function deleteNoteFromPage(
   map[pageId] = existing.filter((n) => n.id !== noteId);
   return serializePageMarginNotes(map);
 }
+
+/**
+ * Builds the storage key for a specific 1-based visual page inside a section/draft.
+ * Page 1 keeps the bare `sectionId` so all existing notes remain 100% backward-compatible.
+ */
+export function buildVisualPageKey(sectionId: string, pageNumber: number): string {
+  const safePage = Math.max(1, Math.floor(pageNumber || 1));
+  return safePage === 1 ? sectionId : `${sectionId}::p${safePage}`;
+}
+
+/**
+ * Summarizes margin note counts across all visual pages (1..totalPages) for a section.
+ */
+export function countNotesByVisualPage(
+  raw: string | undefined | null,
+  sectionId: string,
+  fallbackPageId: string,
+  totalPages: number
+): { total: number; byPage: Record<number, number> } {
+  const map = parsePageMarginNotes(raw, fallbackPageId);
+  const safePages = Math.max(1, totalPages);
+  const byPage: Record<number, number> = {};
+  let total = 0;
+
+  for (let p = 1; p <= safePages; p++) {
+    const key = buildVisualPageKey(sectionId, p);
+    const count = (map[key] || []).length;
+    byPage[p] = count;
+    total += count;
+  }
+
+  // Also include notes stored on higher page numbers if text was later shortened
+  const prefix = `${sectionId}::p`;
+  for (const [k, list] of Object.entries(map)) {
+    if (!k.startsWith(prefix)) continue;
+    const num = Number(k.slice(prefix.length));
+    if (Number.isInteger(num) && num > safePages && list.length > 0) {
+      byPage[num] = list.length;
+      total += list.length;
+    }
+  }
+
+  return { total, byPage };
+}
+

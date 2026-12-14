@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   addNoteToPage,
+  buildVisualPageKey,
+  countNotesByVisualPage,
   deleteNoteFromPage,
   getNotesForPage,
   parsePageMarginNotes,
@@ -32,4 +34,20 @@ test('adds, updates, and deletes margin notes independently per page', () => {
   raw = deleteNoteFromPage(raw, 'sec-1', 'sec-1', p1[0].id);
   assert.equal(getNotesForPage(raw, 'sec-1', 'sec-1').length, 0);
   assert.equal(getNotesForPage(raw, 'sec-2', 'sec-1').length, 1);
+});
+
+test('keys visual pages inside a chapter while preserving Page 1 compatibility', () => {
+  assert.equal(buildVisualPageKey('sec-1', 1), 'sec-1');
+  assert.equal(buildVisualPageKey('sec-1', 2), 'sec-1::p2');
+  assert.equal(buildVisualPageKey('sec-1', 3), 'sec-1::p3');
+
+  let raw = addNoteToPage('', buildVisualPageKey('sec-1', 1), 'sec-1', 'Opening beat');
+  raw = addNoteToPage(raw, buildVisualPageKey('sec-1', 2), 'sec-1', 'Mid-chapter turn');
+  raw = addNoteToPage(raw, buildVisualPageKey('sec-1', 2), 'sec-1', 'Check timeline');
+
+  const counts = countNotesByVisualPage(raw, 'sec-1', 'sec-1', 3);
+  assert.equal(counts.total, 3);
+  assert.equal(counts.byPage[1], 1);
+  assert.equal(counts.byPage[2], 2);
+  assert.equal(counts.byPage[3], 0);
 });

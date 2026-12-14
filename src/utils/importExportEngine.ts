@@ -789,6 +789,14 @@ export function buildPrintReadyBookHtml(
       break-before: page;
       page-break-before: always;
     }
+    hr.october-page-break,
+    hr[data-page-break="true"] {
+      border: 0;
+      height: 0;
+      margin: 0;
+      page-break-after: always;
+      break-after: page;
+    }
     .chapter-header {
       text-align: center;
       margin: 0 0 24pt;
