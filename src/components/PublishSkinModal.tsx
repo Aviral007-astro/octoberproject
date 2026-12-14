@@ -135,7 +135,7 @@ export const PublishSkinModal: React.FC<PublishSkinModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor={fieldId + '-description'} className="text-xs font-medium text-[var(--text-secondary)]">
               Designer Note
             </label>
             <textarea
@@ -150,7 +150,7 @@ export const PublishSkinModal: React.FC<PublishSkinModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor={fieldId + '-tags'} className="text-xs font-medium text-[var(--text-secondary)]">
               Showcase Tags (comma separated)
             </label>
             <input

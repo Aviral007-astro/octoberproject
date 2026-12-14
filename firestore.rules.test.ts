@@ -585,7 +585,8 @@ test('Audit #6: Legacy Firebase schema migration upgrades profiles, private manu
   const privSnap = await getDoc(doc(adb, 'users', ALICE_UID, 'private', 'info'));
   assert.equal(privSnap.exists(), true);
   assert.equal(privSnap.data()?.email, 'alice@example.com');
-  assert.equal(privSnap.data()?.theme, 'sepia');
+  // Legacy light palettes migrate to the current supported light theme.
+  assert.equal(privSnap.data()?.theme, 'autumn-folio');
 
   const cornerSnap = await getDoc(doc(adb, 'publicCorners', 'alice_legacy'));
   assert.equal(cornerSnap.exists(), true);

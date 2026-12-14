@@ -3697,7 +3697,6 @@ export async function syncWritingGroupToCloud(
         inviteCode: group.inviteCode.trim().toUpperCase().slice(0, 32),
         dailyGoalWords: Math.max(50, Math.min(50000, Math.floor(group.dailyGoalWords || 300))),
         memberIds: [uid],
-        revokedMemberIds: [],
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
