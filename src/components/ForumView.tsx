@@ -291,7 +291,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
     }
     setSafetyBlock(null);
     const now = Date.now();
-    const randomTag = Math.random().toString(36).slice(2, 6).toUpperCase();
+    const randomTag = crypto.randomUUID().replaceAll('-', '').slice(0, 28).toUpperCase();
     const newMember: WritingGroupMember = {
       id: currentUserId,
       name: profile.displayName || currentUserName,
