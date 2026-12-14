@@ -234,6 +234,14 @@ export class MultiplayerHub {
   private wss: WebSocketServer;
   private sessions = new Map<string, ClientSession>();
   private wsToSessionId = new Map<NodeWebSocket, string>();
+  private admissions: number[] = [];
+  private admitSession(): boolean {
+    const now = Date.now();
+    this.admissions = this.admissions.filter((time) => now - time < 60_000);
+    if (this.sessions.size >= 200 || this.admissions.length >= 60) return false;
+    this.admissions.push(now);
+    return true;
+  }
   private cleanupTimer: ReturnType<typeof setInterval>;
   private activeSprint: {
     id: string;
@@ -329,9 +337,10 @@ export class MultiplayerHub {
       return true;
     }
 
-    if (this.sessions.size >= 200) {
-      const oldest = this.sessions.keys().next().value;
-      if (oldest) this.destroySession(oldest, 1000, "Connection rotation");
+    if (!this.admitSession()) {
+      socket.write("HTTP/1.1 429 Too Many Requests\r\nRetry-After: 60\r\n\r\n");
+      socket.destroy();
+      return true;
     }
 
     this.wss.handleUpgrade(
@@ -346,7 +355,8 @@ export class MultiplayerHub {
   }
 
   public handleHttpSync(body: Record<string, unknown>): {
-    ok: true;
+    ok: boolean;
+    error?: string;
     sessionId: string;
     messages: unknown[];
   } {
@@ -363,9 +373,8 @@ export class MultiplayerHub {
 
     let session = requestedId ? this.sessions.get(requestedId) : undefined;
     if (!session || session.transport !== "http") {
-      if (this.sessions.size >= 200) {
-        const oldest = this.sessions.keys().next().value;
-        if (oldest) this.destroySession(oldest);
+      if (!this.admitSession()) {
+        return { ok: false, error: "New session limit reached. Try again in a minute.", sessionId: "", messages: [] };
       }
       session = this.createSession("http", null);
     }
