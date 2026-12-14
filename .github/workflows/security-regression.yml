@@ -1,0 +1,27 @@
+name: Security regression
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'october-island/**'
+      - '.github/workflows/security-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-regression
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --include=dev --legacy-peer-deps
+      - run: npx tsx --test src/server/*.test.ts src/utils/firestoreRulesContract.test.ts
+      - run: npm run build
