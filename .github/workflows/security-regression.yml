@@ -25,3 +25,25 @@ jobs:
       - run: npm install --include=dev --legacy-peer-deps
       - run: npx tsx --test src/server/*.test.ts src/utils/firestoreRulesContract.test.ts
       - run: npm run build
+      - name: Bounded live security probes
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const base = 'https://octoberproject.onrender.com';
+          const health = await fetch(base + '/api/health');
+          assert.equal((await health.json()).status, 'healthy');
+          for (const path of ['/.env', '/.git/HEAD']) {
+            const res = await fetch(base + path);
+            const body = await res.text();
+            assert.ok(res.status === 404 || body.trimStart().startsWith('<!DOCTYPE html>'), 'Unexpected sensitive-path response');
+            console.log(path + ': no exposed file detected');
+          }
+          const ai = await fetch(base + '/api/october-ai/status');
+          assert.equal(ai.status, 410);
+          const mp = await fetch(base + '/october-island/api/mp', {
+            method: 'POST', headers: {'Content-Type':'application/json', Origin:'https://untrusted.invalid'},
+            body: '{}'
+          });
+          assert.equal(mp.status, 403, 'Cross-origin mutation should be rejected');
+          console.log('Health, sensitive paths, disabled AI, and hostile-origin rejection passed');
+          JS
