@@ -1,0 +1,31 @@
+name: Render 3D October sample
+on:
+  push:
+    branches: [october-reels-render]
+    paths: ['marketing/render_3d_sample.py', '.github/workflows/render-3d-sample.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender xvfb ffmpeg espeak fonts-dejavu-core
+      - run: xvfb-run -a blender -b -t 2 -P marketing/render_3d_sample.py
+      - name: Voice and music
+        run: |
+          espeak -v en-us -s 175 -p 36 -w sample/voice.wav "While they were partying, I was writing. Huss. Huss. Huss. One word."
+          ffmpeg -y -framerate 18 -i sample/frames/%04d.png -i sample/voice.wav -f lavfi -i "sine=frequency=130.81:duration=8" -filter_complex "[2:a]volume=0.045,tremolo=f=4.4:d=0.95,afade=t=out:st=7:d=1[m];[1:a][m]amix=inputs=2:duration=longest[a]" -map 0:v -map "[a]" -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='oct.ber':fontsize=25:fontcolor=white:x=28:y=28,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='WHILE THEY WERE PARTYING':fontsize=22:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=10:x=(w-tw)/2:y=h-140:enable='lt(t,2)',drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='HUSS. HUSS. HUSS.':fontsize=32:fontcolor=yellow:box=1:boxcolor=black@0.55:boxborderw=10:x=(w-tw)/2:y=h-140:enable='between(t,2,5)',drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='THE LITERARY WORLD IS NOT READY.':fontsize=21:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=10:x=(w-tw)/2:y=h-140:enable='gte(t,5)'" -t 8 -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -movflags +faststart sample/October-3D-Sample.mp4
+          ffmpeg -y -i sample/October-3D-Sample.mp4 -vf "select='eq(n,20)+eq(n,65)+eq(n,115)',scale=270:480,tile=3x1" -frames:v 1 sample/preview.jpg
+          ffprobe -v error -show_entries format=duration -show_entries stream=codec_name,width,height -of json sample/October-3D-Sample.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: October-3D-Sample
+          path: |
+            sample/October-3D-Sample.mp4
+            sample/preview.jpg
+            sample/OctoberSample.blend
+          retention-days: 30
