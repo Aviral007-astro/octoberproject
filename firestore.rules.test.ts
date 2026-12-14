@@ -972,3 +972,37 @@ test('Security Hardening: Forum upvote replay prevention, inbox forgery rejectio
   await assertFails(getDocs(collection(bdb, 'documentInvites')));
 });
 
+
+test('removed group members cannot reuse the old invite or clear revocation', async () => {
+  const a = aliceDb(); const b = bobDb(); const guest = guestDb();
+  const id = 'grp-OCT-REVOCATIONTEST012345678901';
+  const ref = (db: Firestore) => doc(db, 'writingGroups', id);
+  await assertSucceeds(setDoc(ref(a), {
+    id, ownerId: ALICE_UID, name: 'Private circle', description: 'Accountability',
+    inviteCode: 'OCT-REVOCATIONTEST012345678901',
+    dailyGoalWords: 300, memberIds: [ALICE_UID], revokedMemberIds: [],
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(ref(guest)));
+  // Holding the invitation allows initial verified membership, not future re-entry after removal.
+  await assertSucceeds(updateDoc(ref(b), {memberIds: [ALICE_UID, BOB_UID], updatedAt: serverTimestamp()}));
+  await assertSucceeds(setDoc(doc(b, 'writingGroups', id, 'memberProfiles', BOB_UID), {
+    uid: BOB_UID, groupId: id, name: 'Bob', handle: 'bob_writes', wordsToday: 25, updatedAt: serverTimestamp(),
+  }));
+  // Owner removals must atomically record revocation.
+  await assertFails(updateDoc(ref(a), {memberIds: [ALICE_UID], updatedAt: serverTimestamp()}));
+  await assertSucceeds(updateDoc(ref(a), {
+    memberIds: [ALICE_UID], revokedMemberIds: [BOB_UID], updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(ref(b), {memberIds: [ALICE_UID, BOB_UID], updatedAt: serverTimestamp()}));
+  await assertFails(updateDoc(ref(b), {
+    memberIds: [ALICE_UID, BOB_UID], revokedMemberIds: [], updatedAt: serverTimestamp(),
+  }));
+  await assertFails(getDocs(collection(b, 'writingGroups', id, 'memberProfiles')));
+  await assertFails(updateDoc(doc(b, 'writingGroups', id, 'memberProfiles', BOB_UID), {
+    wordsToday: 999, updatedAt: serverTimestamp(),
+  }));
+  // A deliberate owner decision is required to restore access.
+  await assertSucceeds(updateDoc(ref(a), {revokedMemberIds: [], updatedAt: serverTimestamp()}));
+  await assertSucceeds(updateDoc(ref(b), {memberIds: [ALICE_UID, BOB_UID], updatedAt: serverTimestamp()}));
+});

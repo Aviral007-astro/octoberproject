@@ -33,7 +33,7 @@ import {
   WritingGroup,
   WritingGroupMember,
 } from '../types';
-import { writingGroupDocId } from '../services/storageService';
+import { removeWritingGroupMemberInCloud, writingGroupDocId } from '../services/storageService';
 import { SafetyVerdict, screenFieldsForSafety } from '../utils/safetyModeration';
 import { LegalModalTab, ReportTargetContext } from './LegalSafetyModal';
 import { SafetyNoticeBanner } from './SafetyNoticeBanner';
@@ -330,6 +330,17 @@ export const ForumView: React.FC<ForumViewProps> = ({
       (m) => m.id === currentUserId || m.id === 'local-writer' || m.handle === profile.handle
     );
     if (already) return;
+    if (group.revokedMemberIds?.includes(currentUserId)) {
+      setInviteError('Your access was revoked. Contact the group host.');
+      return;
+    }
+    if (onJoinGroupByCode && currentUserId !== 'local-writer' && !group.isDemoSample) {
+      void onJoinGroupByCode(group.inviteCode).then((joined) => {
+        if (joined) setActiveGroupId(joined.id);
+        else setInviteError('Could not join. The invite may be invalid or your access revoked.');
+      });
+      return;
+    }
     const me: WritingGroupMember = {
       id: currentUserId,
       name: profile.displayName || currentUserName,
@@ -371,7 +382,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
         return;
       }
     }
-    setInviteError('No group found with that invite code. Check the code with your group host.');
+    setInviteError('Could not join. Check the invite code and your access with the group host.');
   };
 
   const handleLogTodayConsistency = (wordsToAdd: number, replace = false) => {
@@ -1434,6 +1445,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                 <div className="flex gap-2">
                   <input
                     type="text"
+                    aria-label="Writing group invite code"
                     value={inviteInput}
                     onChange={(e) => setInviteInput(e.target.value)}
                     placeholder="e.g., OCT-INK"
@@ -1521,6 +1533,7 @@ export const ForumView: React.FC<ForumViewProps> = ({
                           type="number"
                           min={0}
                           max={50000}
+                          aria-label="Words written today"
                           value={todayWordsInput}
                           onChange={(e) => setTodayWordsInput(e.target.value)}
                           className="w-24 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-mono-nums text-[var(--text-primary)]"
@@ -1601,6 +1614,23 @@ export const ForumView: React.FC<ForumViewProps> = ({
                                 </div>
 
                                 <div className="flex items-center gap-4 text-xs font-mono-nums">
+                                  {(activeGroup.ownerId || activeGroup.creatorId) === currentUserId && member.id !== currentUserId && !activeGroup.isDemoSample && (
+                                    <button type="button"
+                                      aria-label={`Remove ${displayName} from group`}
+                                      onClick={async () => {
+                                        const removed = await removeWritingGroupMemberInCloud(activeGroup.id, member.id, currentUserId);
+                                        if (!removed) { setInviteError('Could not remove this member. Please try again.'); return; }
+                                        onUpdateWritingGroups(writingGroups.map((group) => group.id === activeGroup.id ? {
+                                          ...group,
+                                          memberIds: (group.memberIds || []).filter((id) => id !== member.id),
+                                          revokedMemberIds: Array.from(new Set([...(group.revokedMemberIds || []), member.id])),
+                                          members: group.members.filter((item) => item.id !== member.id),
+                                        } : group));
+                                      }}
+                                      className="rounded px-2 py-1 border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                                      Remove
+                                    </button>
+                                  )}
                                   <span className="flex items-center gap-1 text-[var(--ink-warm)]">
                                     <Flame className="w-3.5 h-3.5" />
                                     {streak}d streak

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Share2, ShieldCheck, X } from 'lucide-react';
 import { NotebookCustomization, PublishedOctoberSkin, UserProfile } from '../types';
 import { sanitizeAndScopeCss, validateCustomizationInput } from '../utils/notebookCustomizer';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 import { SkinMiniDeskPreview } from './SkinMiniDeskPreview';
 
 interface PublishSkinModalProps {
@@ -28,6 +29,9 @@ export const PublishSkinModal: React.FC<PublishSkinModalProps> = ({
     }`
   );
   const [published, setPublished] = useState(false);
+  const dialogRef = useRef<HTMLFormElement>(null);
+  const fieldId = useId();
+  useModalAccessibility(dialogRef, onClose);
 
   const cssCheck = sanitizeAndScopeCss(customization.customCss);
 
@@ -77,6 +81,11 @@ export const PublishSkinModal: React.FC<PublishSkinModalProps> = ({
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4"
     >
       <motion.form
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={fieldId + '-heading'}
+        tabIndex={-1}
         initial={{ scale: 0.96, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.96, opacity: 0 }}
@@ -85,7 +94,7 @@ export const PublishSkinModal: React.FC<PublishSkinModalProps> = ({
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-hairline)]">
           <div>
-            <h2 className="font-editorial text-xl font-medium text-[var(--text-primary)]">
+            <h2 id={fieldId + '-heading'} className="font-editorial text-xl font-medium text-[var(--text-primary)]">
               Publish Your October
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
@@ -110,10 +119,11 @@ export const PublishSkinModal: React.FC<PublishSkinModalProps> = ({
           />
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[var(--text-secondary)]">
+            <label htmlFor={fieldId + '-title'} className="text-xs font-medium text-[var(--text-secondary)]">
               Version Title
             </label>
             <input
+              id={fieldId + '-title'}
               type="text"
               required
               maxLength={80}
@@ -129,6 +139,7 @@ export const PublishSkinModal: React.FC<PublishSkinModalProps> = ({
               Designer Note
             </label>
             <textarea
+              id={fieldId + '-description'}
               rows={2}
               maxLength={400}
               value={description}
@@ -144,6 +155,7 @@ export const PublishSkinModal: React.FC<PublishSkinModalProps> = ({
             </label>
             <input
               type="text"
+              id={fieldId + '-tags'}
               value={tagsInput}
               onChange={(e) => setTagsInput(e.target.value)}
               placeholder="Serif, Borderless, Cozy"

@@ -24,7 +24,8 @@ function sanitizeSecretApiKey(raw?: string | null): string {
 }
 
 export function resolveRuntimeEnv(): AppEnv {
-  const resolvedApiKey = sanitizeSecretApiKey(process.env.GEMINI_API_KEY);
+  // October is human-only. A leftover deployment secret must never enable paid AI.
+  const resolvedApiKey = '';
 
   return {
     GEMINI_API_KEY: resolvedApiKey || undefined,
