@@ -21,4 +21,4 @@ jobs:
           grep 'gitleaks_8.30.1_linux_x64.tar.gz$' gitleaks_8.30.1_checksums.txt | sha256sum --check --strict
           tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks
       - name: Audit full Git history
-        run: '"$RUNNER_TEMP/gitleaks" git --redact=100 --log-opts="--all" --no-banner .'
+        run: '"$RUNNER_TEMP/gitleaks" git --redact=100 --verbose --log-opts="--all" --no-banner .'
