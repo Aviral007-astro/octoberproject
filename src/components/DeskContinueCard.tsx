@@ -1,11 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Check, Flame, Link2, Plus } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  Compass,
+  Flame,
+  Link2,
+  Pencil,
+  Plus,
+  Upload,
+} from 'lucide-react';
 import { WritingDocument } from '../types';
 import { IslandWritingProgress } from '../utils/islandBridge';
 import { buildBookShareUrl, extractLastSentencePreview } from '../utils/editorialHelpers';
 import { copyTextSafely } from '../utils/sprintInvite';
-import { isLegacyAiAssetUrl } from '../utils/bookclothPalette';
-import { sanitizeMediaUrl } from '../utils/notebookCustomizer';
 import { HardcoverBook } from './HardcoverBook';
 
 interface DeskContinueCardProps {
@@ -34,9 +42,12 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
   mostRecentDoc,
   progress,
   onResumeDocument,
+  onOpenFlipbook,
   onBookLinkShared,
   onStartNewPage,
+  onImportFiles,
   onUpdateDailyGoal,
+  onOpenIsland,
   onInviteBonfireSprint,
 }) => {
   const [editingGoal, setEditingGoal] = useState(false);
@@ -52,17 +63,6 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
     mostRecentDoc?.sections && mostRecentDoc.sections.length > 1
       ? mostRecentDoc.sections[mostRecentDoc.sections.length - 1]?.title
       : null;
-
-  const hasCustomCover = useMemo(() => {
-    if (!mostRecentDoc) return false;
-    const rawDrawing = isLegacyAiAssetUrl(mostRecentDoc.coverDesign?.drawingDataUrl)
-      ? ''
-      : sanitizeMediaUrl(mostRecentDoc.coverDesign?.drawingDataUrl);
-    const rawPhoto = isLegacyAiAssetUrl(mostRecentDoc.coverUrl)
-      ? ''
-      : sanitizeMediaUrl(mostRecentDoc.coverUrl);
-    return Boolean(rawDrawing || rawPhoto);
-  }, [mostRecentDoc]);
 
   const commitGoal = () => {
     const parsed = parseInt(goalDraft, 10);
@@ -86,15 +86,15 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
   return (
     <section
       aria-label="Continue Writing"
-      className="pt-2 pb-10 md:pt-4 md:pb-12 border-b border-[var(--border-hairline)]"
+      className="p-6 sm:p-8 rounded-3xl bg-[var(--bg-surface)] shadow-[0_2px_20px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.24)]"
     >
-      <div className="flex flex-col md:flex-row md:items-center gap-8 md:gap-10">
-        {mostRecentDoc && hasCustomCover && (
+      <div className="flex flex-col sm:flex-row sm:items-center gap-7 md:gap-10">
+        {mostRecentDoc && (
           <button
             type="button"
             onClick={() => onResumeDocument(mostRecentDoc.id)}
             aria-label={`Continue ${mostRecentDoc.title}`}
-            className="group w-[132px] sm:w-[152px] shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-primary)] transition-transform duration-200 hover:-translate-y-0.5"
+            className="group w-[124px] sm:w-[144px] shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-primary)] transition-transform duration-200 hover:-translate-y-0.5"
           >
             <HardcoverBook
               title={mostRecentDoc.title}
@@ -138,24 +138,55 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-1">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             {mostRecentDoc ? (
               <button
                 type="button"
                 onClick={() => onResumeDocument(mostRecentDoc.id)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-[5px] text-[13.5px] font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-92 transition-opacity whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13.5px] font-medium bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/22 transition-colors whitespace-nowrap"
               >
-                <span>Continue</span>
+                <span>Continue writing</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onStartNewPage}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[13.5px] font-medium bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/22 transition-colors whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>New book</span>
+                </button>
+                {onImportFiles && (
+                  <label className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap">
+                    <Upload className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>Import draft</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept=".txt,.md,.markdown,.html,.htm,.json,.zip"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files.length > 0) {
+                          onImportFiles(e.target.files);
+                          e.target.value = '';
+                        }
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </>
+            )}
+
+            {mostRecentDoc && onOpenFlipbook && (
               <button
                 type="button"
-                onClick={onStartNewPage}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-[5px] text-[13.5px] font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-92 transition-opacity whitespace-nowrap"
+                onClick={() => onOpenFlipbook(mostRecentDoc.id)}
+                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
-                <Plus className="w-4 h-4" />
-                <span>New book</span>
+                <BookOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                <span>Read as book</span>
               </button>
             )}
 
@@ -173,7 +204,7 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
                 ) : (
                   <>
                     <Link2 className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Share</span>
+                    <span>Share link</span>
                   </>
                 )}
               </button>
@@ -189,11 +220,22 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
                 <span>25m sprint</span>
               </button>
             )}
+
+            {onOpenIsland && (
+              <button
+                type="button"
+                onClick={onOpenIsland}
+                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+              >
+                <Compass className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                <span>Write on Island</span>
+              </button>
+            )}
           </div>
 
-          <div className="pt-2 max-w-xs space-y-2">
+          <div className="pt-2 max-w-sm space-y-2">
             <div
-              className="h-[2px] w-full bg-[var(--border-hairline)] overflow-hidden"
+              className="h-1.5 rounded-full w-full bg-[var(--bg-elevated)] overflow-hidden"
               role="progressbar"
               aria-valuenow={progress.progressPercent}
               aria-valuemin={0}
@@ -201,7 +243,7 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
               aria-label="Daily writing goal progress"
             >
               <div
-                className="h-full transition-all duration-300"
+                className="h-full rounded-full transition-all duration-300"
                 style={{
                   width: `${progress.progressPercent}%`,
                   backgroundColor: progress.goalMet
@@ -221,9 +263,12 @@ export const DeskContinueCard: React.FC<DeskContinueCardProps> = ({
                     setEditingGoal(true);
                   }}
                   title={onUpdateDailyGoal ? 'Click to change daily word goal' : undefined}
-                  className="font-mono-nums hover:text-[var(--text-primary)] transition-colors"
+                  className="inline-flex items-center gap-1.5 font-mono-nums hover:text-[var(--text-primary)] transition-colors"
                 >
-                  {progress.todayWords.toLocaleString()} / {progress.dailyWordGoal.toLocaleString()} words today
+                  <span>
+                    {progress.todayWords.toLocaleString()} / {progress.dailyWordGoal.toLocaleString()} words today
+                  </span>
+                  {onUpdateDailyGoal && <Pencil className="w-3 h-3 opacity-60" />}
                 </button>
               ) : (
                 <form

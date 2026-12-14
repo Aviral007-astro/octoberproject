@@ -230,10 +230,17 @@ const MIME_BY_EXT: Record<string, string> = {
 
 function tryServeStaticFile(req: NodeIncomingReq, res: NodeServerRes, rootDir: string): boolean {
   if (req.method !== "GET" && req.method !== "HEAD") return false;
-  const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  let urlPath: string;
+  try {
+    urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  } catch {
+    return false;
+  }
+  if (urlPath.includes("\0")) return false;
   const cleanRel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
-  const resolved = path.resolve(rootDir, cleanRel);
-  if (!resolved.startsWith(path.resolve(rootDir))) {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolved = path.resolve(resolvedRoot, cleanRel);
+  if (resolved !== resolvedRoot && !resolved.startsWith(resolvedRoot + path.sep)) {
     return false;
   }
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
@@ -243,6 +250,9 @@ function tryServeStaticFile(req: NodeIncomingReq, res: NodeServerRes, rootDir: s
   res.statusCode = 200;
   res.setHeader("content-type", MIME_BY_EXT[ext] || "application/octet-stream");
   res.setHeader("x-content-type-options", "nosniff");
+  if (ext === ".svg") {
+    res.setHeader("content-security-policy", "default-src 'none'; sandbox; style-src 'unsafe-inline'");
+  }
   if (ext === ".png" || ext === ".jpg" || ext === ".ico") {
     res.setHeader("cache-control", "public, max-age=3600");
   }
@@ -558,6 +568,38 @@ export async function startServer(
       }
 
       if (viteMiddleware && viteServer) {
+        if (strippedPath === "/" || strippedPath === "/index.html") {
+          try {
+            const devIndexPath = path.join(__dirname, "index.html");
+            if (fs.existsSync(devIndexPath)) {
+              const rawHtml = fs.readFileSync(devIndexPath, "utf-8");
+              const transformed = await viteServer.transformIndexHtml(rawUrl, rawHtml);
+              const seedSnapshot = worldStore.getWorldSnapshot("", "");
+              const safeSeedJson = JSON.stringify(seedSnapshot)
+                .replace(/</g, "\\u003c")
+                .replace(/>/g, "\\u003e")
+                .replace(/&/g, "\\u0026")
+                .replace(/\u2028/g, "\\u2028")
+                .replace(/\u2029/g, "\\u2029");
+              const injectedScript = `<script>window.__OCTOBER_ISLAND_SEED__=${safeSeedJson};</script>`;
+              const hydrated = transformed.includes("</head>")
+                ? transformed.replace("</head>", `${injectedScript}\n  </head>`)
+                : `${injectedScript}\n${transformed}`;
+              res.statusCode = 200;
+              res.setHeader("content-type", "text/html; charset=utf-8");
+              res.setHeader("cache-control", "no-store");
+              res.setHeader("x-content-type-options", "nosniff");
+              if (req.method === "HEAD") {
+                res.end();
+                return;
+              }
+              res.end(hydrated);
+              return;
+            }
+          } catch {
+            // fall through to Vite middleware
+          }
+        }
         if (strippedPath === "/@vite/client") {
           try {
             const result = await viteServer.transformRequest("/@vite/client");

@@ -25,7 +25,7 @@
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "maxLength": 200 },
-        "theme": { "type": "string", "enum": ["obsidian", "paper", "matcha", "twilight", "espresso", "velvet", "nordic", "sepia"] },
+        "theme": { "type": "string", "enum": ["autumn-folio", "hearth-dusk", "obsidian", "paper", "matcha", "twilight", "espresso", "velvet", "nordic", "sepia"] },
         "defaultMood": { "type": "string", "enum": ["casual", "diary", "letter", "novel", "zine"] },
         "workspaceMode": { "type": "string", "enum": ["simple", "advanced"] },
         "aiHelperEnabled": { "type": "boolean" },

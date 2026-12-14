@@ -6,7 +6,7 @@ const ALLOWED_STATIC_ORIGINS = new Set([
 ]);
 
 const EXACT_CLOUD_RUN_HOST_RE =
-  /^(?:[a-z0-9-]+-853813963450|ais-(?:dev|pre)-[a-z0-9-]+-73428471351)\.[a-z0-9-]+\.run\.app$/;
+  /^(?:[a-z0-9-]+-(?:853813963450|692585592760)|ais-(?:dev|pre)-[a-z0-9-]+-(?:73428471351|692585592760))\.[a-z0-9-]+\.run\.app$/;
 
 const SECRET_PATTERNS: RegExp[] = [
   /AIza[0-9A-Za-z_-]{16,}/g,
@@ -150,6 +150,21 @@ export function isAllowedAppletOrigin(origin: string, request?: Request): boolea
   try {
     const parsed = new URL(origin);
     const hostname = parsed.hostname.toLowerCase();
+    // Match exact same-host requests behind TLS-terminating reverse proxies
+    if (request) {
+      const forwardedHost = (request.headers.get("x-forwarded-host") || "")
+        .split(",")[0]
+        .trim()
+        .toLowerCase();
+      const rawHost = (request.headers.get("host") || "").split(",")[0].trim().toLowerCase();
+      const originHost = parsed.host.toLowerCase();
+      if (
+        (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+        ((forwardedHost && originHost === forwardedHost) || (rawHost && originHost === rawHost))
+      ) {
+        return true;
+      }
+    }
     if (
       (parsed.protocol === "http:" || parsed.protocol === "https:") &&
       (hostname === "localhost" || hostname === "127.0.0.1")
@@ -163,7 +178,6 @@ export function isAllowedAppletOrigin(origin: string, request?: Request): boolea
       hostname === "ai.studio" ||
       hostname.endsWith(".ai.studio") ||
       hostname.endsWith(".usercontent.goog") ||
-      hostname.endsWith(".run.app") ||
       EXACT_CLOUD_RUN_HOST_RE.test(hostname)
     ) {
       return true;

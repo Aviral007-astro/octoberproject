@@ -301,8 +301,18 @@ export class MultiplayerHub {
       return false;
     }
 
-    const host = req.headers.host || "localhost:3000";
-    const proto = req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
+    const forwardedHost =
+      typeof req.headers["x-forwarded-host"] === "string"
+        ? req.headers["x-forwarded-host"].split(",")[0].trim()
+        : "";
+    const rawHost =
+      typeof req.headers.host === "string" ? req.headers.host.split(",")[0].trim() : "";
+    const host = forwardedHost || rawHost || "localhost:3000";
+    const forwardedProto =
+      typeof req.headers["x-forwarded-proto"] === "string"
+        ? req.headers["x-forwarded-proto"].split(",")[0].trim().toLowerCase()
+        : "";
+    const proto = forwardedProto === "https" ? "https" : "http";
     const syntheticReq = new Request(`${proto}://${host}${rawUrl}`, {
       method: req.method || "GET",
       headers: Object.entries(req.headers).reduce<Record<string, string>>((acc, [k, v]) => {

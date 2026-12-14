@@ -506,7 +506,12 @@ export async function resolvePublicBookForOg(
   rawSlugOrId: string,
   projectRootDir: string
 ): Promise<BookOgMetadata> {
-  const slugOrId = decodeURIComponent(String(rawSlugOrId || '').trim()).slice(0, 140);
+  let slugOrId = '';
+  try {
+    slugOrId = decodeURIComponent(String(rawSlugOrId || '').trim()).slice(0, 140);
+  } catch {
+    slugOrId = '';
+  }
 
   // 1. Check built-in public Library editions first (instant, zero network latency)
   const seedMatch = SEED_LIBRARY_DOCUMENTS.find(

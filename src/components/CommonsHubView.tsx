@@ -264,7 +264,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
     }
   }, [hasMountedIsland, isIslandActive, postSyncToIsland]);
 
-  // Watchdog: if the 3D Island hasn't reported ready within 10s, retry once cleanly before offering manual reload
+  // Watchdog: if the 3D Island hasn't reported ready within 18s, retry once cleanly before offering manual reload
   useEffect(() => {
     if (!hasMountedIsland || !isIslandActive || islandStatus !== 'loading') return;
     const timer = window.setTimeout(() => {
@@ -276,7 +276,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
         setIslandStatus('error');
         setIslandErrorMsg('Could not load October Island. Try reloading.');
       }
-    }, 10000);
+    }, 18000);
     return () => window.clearTimeout(timer);
   }, [hasMountedIsland, isIslandActive, islandStatus, autoRetryCount, islandReloadNonce]);
 
@@ -450,16 +450,12 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
       {/* Commons sub-strip shown only when Island controls or active Reading Circle are present */}
       {showCommonsSubHeader && (
       <header
-        className={`shrink-0 px-5 md:px-8 h-11 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3 overflow-x-auto ${
-          effectiveSubTab === 'island'
-            ? 'bg-[var(--bg-canvas)]'
-            : 'bg-[var(--bg-canvas)]'
-        }`}
+        className="shrink-0 px-5 md:px-8 py-2 bg-[var(--bg-canvas)] flex items-center justify-between gap-3 overflow-x-auto"
       >
         <nav
           aria-label="Commons sections"
           role="tablist"
-          className="flex items-center gap-5 shrink-0"
+          className="flex items-center gap-1.5 shrink-0"
         >
           {(
             [
@@ -478,19 +474,13 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSubTab(item.id)}
-                className={`relative h-11 inline-flex items-center text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`px-3.5 py-1.5 rounded-full inline-flex items-center text-xs font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]/80'
                 }`}
               >
                 <span>{item.label}</span>
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--accent-primary)]"
-                  />
-                )}
               </button>
             );
           })}
@@ -596,7 +586,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
                   durationMinutes: sharedSprint?.durationMinutes || 25,
                 });
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[5px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium hover:opacity-92 transition-opacity whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/22 font-medium transition-colors whitespace-nowrap"
             >
               <Flame className="w-3.5 h-3.5" />
               <span>
@@ -610,7 +600,7 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
               onClick={handleReloadIsland}
               title="Reload October Island"
               aria-label="Reload October Island"
-              className="inline-flex items-center justify-center w-7 h-7 rounded-[5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
             >
               <RotateCw className={`w-3.5 h-3.5 ${islandStatus === 'loading' ? 'animate-spin' : ''}`} />
             </button>
@@ -707,14 +697,16 @@ export const CommonsHubView: React.FC<CommonsHubViewProps> = ({
                 if (!win) return;
                 postSyncToIsland();
                 win.postMessage(buildPingMessage(), window.location.origin);
-                window.setTimeout(() => {
-                  if (!islandReadyRef.current) {
-                    iframeRef.current?.contentWindow?.postMessage(
-                      buildPingMessage(),
-                      window.location.origin
-                    );
-                  }
-                }, 450);
+                for (const delay of [250, 900, 2200]) {
+                  window.setTimeout(() => {
+                    if (!islandReadyRef.current) {
+                      iframeRef.current?.contentWindow?.postMessage(
+                        buildPingMessage(),
+                        window.location.origin
+                      );
+                    }
+                  }, delay);
+                }
                 if (!isIslandActive) {
                   win.postMessage(buildSetPausedMessage(true), window.location.origin);
                 }

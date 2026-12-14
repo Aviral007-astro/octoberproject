@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   BookOpen,
   Columns,
+  Eraser,
   ExternalLink,
   FileText,
   GitBranch,
@@ -20,6 +21,7 @@ import {
   Sticker,
   StickyNote,
   Trash2,
+  Undo2,
   UserRound,
   X,
   ZoomIn,
@@ -75,6 +77,57 @@ interface ResizeState {
   startX: number;
   origWidth: number;
   dw: number;
+}
+
+interface BoardSketchPoint {
+  x: number;
+  y: number;
+}
+
+interface BoardSketchStroke {
+  id: string;
+  color: string;
+  width: number;
+  points: BoardSketchPoint[];
+}
+
+const BOARD_STROKES_KEY = 'october_moodboard_strokes_v1';
+const BOARD_INK_SWATCHES = ['#D9723F', '#E5A93B', '#8FB996', '#60A5FA', '#F4F1EA', '#1A1A1A'];
+
+function loadBoardStrokes(): BoardSketchStroke[] {
+  try {
+    const raw = window.localStorage.getItem(BOARD_STROKES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveBoardStrokes(strokes: BoardSketchStroke[]): void {
+  try {
+    window.localStorage.setItem(BOARD_STROKES_KEY, JSON.stringify(strokes.slice(-300)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function buildSmoothStrokePath(points: BoardSketchPoint[]): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) {
+    const p = points[0];
+    return `M ${p.x.toFixed(1)} ${p.y.toFixed(1)} L ${(p.x + 0.2).toFixed(1)} ${(p.y + 0.2).toFixed(1)}`;
+  }
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const midX = (points[i].x + points[i + 1].x) / 2;
+    const midY = (points[i].y + points[i + 1].y) / 2;
+    d += ` Q ${points[i].x.toFixed(1)} ${points[i].y.toFixed(1)} ${midX.toFixed(1)} ${midY.toFixed(1)}`;
+  }
+  const last = points[points.length - 1];
+  d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+  return d;
 }
 
 export const MoodboardView: React.FC<MoodboardViewProps> = ({
@@ -150,7 +203,20 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
   const [connectMode, setConnectMode] = useState(false);
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
 
-  // Bottom quick "Text box" dock (Sketch 7)
+  // Direct on-canvas sketching mode
+  const [sketchMode, setSketchMode] = useState(false);
+  const [sketchTool, setSketchTool] = useState<'pen' | 'eraser'>('pen');
+  const [sketchColor, setSketchColor] = useState('#D9723F');
+  const [sketchSize, setSketchSize] = useState<number>(3);
+  const [boardStrokes, setBoardStrokes] = useState<BoardSketchStroke[]>(() => loadBoardStrokes());
+  const [liveStroke, setLiveStroke] = useState<BoardSketchStroke | null>(null);
+  const isErasingRef = useRef(false);
+
+  useEffect(() => {
+    saveBoardStrokes(boardStrokes);
+  }, [boardStrokes]);
+
+  // Bottom quick "Text box" dock
   const [quickNote, setQuickNote] = useState('');
   const [quickType, setQuickType] = useState<'note' | 'quote'>('note');
 
@@ -383,8 +449,50 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
     });
   };
 
-  // Canvas Panning
+  const getBoardCoords = (clientX: number, clientY: number): BoardSketchPoint => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return {
+      x: (clientX - rect.left - pan.x) / zoom,
+      y: (clientY - rect.top - pan.y) / zoom,
+    };
+  };
+
+  const eraseStrokeNear = (pt: BoardSketchPoint) => {
+    const hitRadius = 18 / zoom;
+    const hitRadiusSq = hitRadius * hitRadius;
+    setBoardStrokes((prev) => {
+      const next = prev.filter(
+        (stroke) =>
+          !stroke.points.some((p) => {
+            const dx = p.x - pt.x;
+            const dy = p.y - pt.y;
+            return dx * dx + dy * dy <= hitRadiusSq;
+          })
+      );
+      return next.length === prev.length ? prev : next;
+    });
+  };
+
+  // Canvas Panning & Direct Freehand Sketching
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (sketchMode) {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const pt = getBoardCoords(e.clientX, e.clientY);
+      if (sketchTool === 'eraser') {
+        isErasingRef.current = true;
+        eraseStrokeNear(pt);
+        return;
+      }
+      setLiveStroke({
+        id: `stk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        color: sketchColor,
+        width: sketchSize,
+        points: [pt],
+      });
+      return;
+    }
     if (e.target !== e.currentTarget && !(e.target as HTMLElement).dataset.canvasSurface) return;
     setIsPanning(true);
     panStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
@@ -392,6 +500,26 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (sketchMode) {
+      const pt = getBoardCoords(e.clientX, e.clientY);
+      if (isErasingRef.current && sketchTool === 'eraser') {
+        eraseStrokeNear(pt);
+        return;
+      }
+      if (liveStroke) {
+        setLiveStroke((prev) => {
+          if (!prev) return null;
+          const last = prev.points[prev.points.length - 1];
+          if (last) {
+            const dx = pt.x - last.x;
+            const dy = pt.y - last.y;
+            if (dx * dx + dy * dy < 3) return prev;
+          }
+          return { ...prev, points: [...prev.points, pt] };
+        });
+      }
+      return;
+    }
     if (dragState) {
       setDragState((prev) =>
         prev
@@ -424,6 +552,14 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
   };
 
   const handleCanvasPointerUp = () => {
+    if (sketchMode) {
+      isErasingRef.current = false;
+      if (liveStroke && liveStroke.points.length > 0) {
+        setBoardStrokes((prev) => [...prev, liveStroke]);
+      }
+      setLiveStroke(null);
+      return;
+    }
     if (dragState) {
       const target = items.find((it) => it.id === dragState.id);
       if (target && (Math.abs(dragState.dx) > 1 || Math.abs(dragState.dy) > 1)) {
@@ -448,6 +584,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
   };
 
   const handleItemPointerDown = (e: React.PointerEvent, item: MoodboardItem) => {
+    if (sketchMode) return;
     e.stopPropagation();
     setActiveZId(item.id);
     if (connectMode) {
@@ -498,8 +635,8 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
 
   return (
     <div className="flex-1 h-full flex flex-col overflow-hidden bg-[var(--bg-canvas)] relative select-none">
-      {/* Top Bar matching Milanote clarity & October editorial restraint */}
-      <header className="px-5 py-3 border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)]/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 z-30 shrink-0">
+      {/* Lite, Roundy Moodboard Header */}
+      <header className="px-5 py-3 bg-[var(--bg-canvas)]/95 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 z-30 shrink-0">
         <div className="flex items-center gap-4 flex-wrap">
           <div>
             <h1 className="font-editorial text-xl font-medium tracking-tight text-[var(--text-primary)]">
@@ -508,25 +645,25 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
           </div>
 
           {!hideInternalModeToggle && (
-            <div className="flex items-center gap-1 p-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+            <div className="flex items-center gap-1 p-1 rounded-full bg-[var(--bg-surface)]">
               <button
                 type="button"
                 onClick={() => setBoardViewMode('canvas')}
-                className={`px-3 py-1.5 rounded-[4px] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                   boardViewMode === 'canvas'
-                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                    ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                <LayoutGrid className="w-3.5 h-3.5" />
                 Moodboard
               </button>
               <button
                 type="button"
                 onClick={() => setBoardViewMode('outline')}
-                className={`px-3 py-1.5 rounded-[4px] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                   boardViewMode === 'outline'
-                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                    ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -540,127 +677,133 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           {boardViewMode === 'canvas' && (
             <>
-          <button
-            onClick={() => {
-              setShowStoryLinkModal(true);
-              setShowColors(false);
-              setShowStickers(false);
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap shrink-0"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-            <span>Pin Story Node</span>
-          </button>
+              <button
+                onClick={() => {
+                  setShowStoryLinkModal(true);
+                  setShowColors(false);
+                  setShowStickers(false);
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors whitespace-nowrap shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                <span>Pin Story Node</span>
+              </button>
 
-          <button
-            onClick={() => {
-              setSketchTitle('');
-              setSketchDataUrl('');
-              setSketchLinkDocId(documents[0]?.id || '');
-              setSketchLinkSectionId('');
-              setShowSketchModal(true);
-              setShowColors(false);
-              setShowStickers(false);
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap shrink-0"
-          >
-            <PenTool className="w-3.5 h-3.5" />
-            <span>Sketch</span>
-          </button>
+              <button
+                type="button"
+                data-moodboard-sketch-toggle="true"
+                aria-pressed={sketchMode}
+                onClick={() => {
+                  setSketchMode((v) => !v);
+                  setConnectMode(false);
+                  setConnectFromId(null);
+                  setShowColors(false);
+                  setShowStickers(false);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  sketchMode
+                    ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70'
+                }`}
+              >
+                <PenTool className="w-3.5 h-3.5" />
+                <span>{sketchMode ? 'Sketching' : 'Sketch'}</span>
+              </button>
 
-          <button
-            onClick={() => {
-              setShowColors((v) => !v);
-              setShowStickers(false);
-            }}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              showColors
-                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
-            }`}
-          >
-            <Palette className="w-3.5 h-3.5" />
-            <span>Palette</span>
-          </button>
+              <button
+                onClick={() => {
+                  setShowColors((v) => !v);
+                  setShowStickers(false);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  showColors
+                    ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70'
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>Palette</span>
+              </button>
 
-          <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors whitespace-nowrap shrink-0">
-            <ImageIcon className="w-3.5 h-3.5" />
-            <span>Image</span>
-            <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
-          </label>
+              <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 cursor-pointer transition-colors whitespace-nowrap shrink-0">
+                <ImageIcon className="w-3.5 h-3.5" />
+                <span>Image</span>
+                <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+              </label>
 
-          <button
-            onClick={() => {
-              setPinError('');
-              setShowAddModal('pinterest');
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap shrink-0"
-          >
-            <Link2 className="w-3.5 h-3.5" />
-            <span>Pinterest</span>
-          </button>
+              <button
+                onClick={() => {
+                  setPinError('');
+                  setShowAddModal('pinterest');
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Pinterest</span>
+              </button>
 
-          <div className="relative">
-            <button
-              onClick={() => {
-                setShowStickers((v) => !v);
-                setShowColors(false);
-              }}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                showStickers
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
-              }`}
-            >
-              <Sticker className="w-3.5 h-3.5" />
-              <span>Sticker</span>
-            </button>
-
-            <AnimatePresence>
-              {showStickers && (
-                <motion.div
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 4 }}
-                  className="absolute right-0 top-10 z-50 w-64 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-xl"
+              <div className="relative">
+                <button
+                  onClick={() => {
+                    setShowStickers((v) => !v);
+                    setShowColors(false);
+                  }}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    showStickers
+                      ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70'
+                  }`}
                 >
-                  <p className="text-[11px] font-medium text-[var(--text-muted)] mb-2">
-                    Drop a sticker onto the board
-                  </p>
-                  <div className="grid grid-cols-4 gap-2 max-h-56 overflow-y-auto">
-                    {stickers.map((s) => (
-                      <button
-                        key={s.id}
-                        onClick={() => handlePinSticker(s)}
-                        title={s.name}
-                        className="p-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--accent-primary)] transition-colors flex items-center justify-center"
-                      >
-                        <div
-                          className="w-9 h-9"
-                          dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(s.svgMarkup) }}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+                  <Sticker className="w-3.5 h-3.5" />
+                  <span>Sticker</span>
+                </button>
 
-          <button
-            onClick={() => {
-              setConnectMode((v) => !v);
-              setConnectFromId(null);
-            }}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              connectMode
-                ? 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
-            }`}
-          >
-            <GitBranch className="w-3.5 h-3.5" />
-            <span>{connectMode ? (connectFromId ? 'Pick Target...' : 'Pick First Pin...') : 'Connect'}</span>
-          </button>
+                <AnimatePresence>
+                  {showStickers && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 4 }}
+                      className="absolute right-0 top-10 z-50 w-64 rounded-2xl bg-[var(--bg-surface)] p-3.5 shadow-xl ring-1 ring-[var(--border-hairline)]"
+                    >
+                      <p className="text-[11px] font-medium text-[var(--text-muted)] mb-2">
+                        Drop a sticker onto the board
+                      </p>
+                      <div className="grid grid-cols-4 gap-2 max-h-56 overflow-y-auto">
+                        {stickers.map((s) => (
+                          <button
+                            key={s.id}
+                            onClick={() => handlePinSticker(s)}
+                            title={s.name}
+                            className="p-1.5 rounded-xl bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] transition-colors flex items-center justify-center"
+                          >
+                            <div
+                              className="w-9 h-9"
+                              dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(s.svgMarkup) }}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              <button
+                onClick={() => {
+                  setSketchMode(false);
+                  setConnectMode((v) => !v);
+                  setConnectFromId(null);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  connectMode
+                    ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70'
+                }`}
+              >
+                <GitBranch className="w-3.5 h-3.5" />
+                <span>{connectMode ? (connectFromId ? 'Pick Target...' : 'Pick First Pin...') : 'Connect'}</span>
+              </button>
             </>
           )}
 
@@ -671,10 +814,10 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                 setShowColors((v) => !v);
                 setShowStickers(false);
               }}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 showColors
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70'
               }`}
             >
               <Palette className="w-3.5 h-3.5" />
@@ -688,7 +831,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               setCopiedShare(true);
               setTimeout(() => setCopiedShare(false), 1800);
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/22 transition-colors whitespace-nowrap shrink-0"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>{copiedShare ? 'Copied' : 'Share'}</span>
@@ -696,14 +839,14 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
         </div>
       </header>
 
-      {/* Collapsible Color Swatch Bar (Sketch 7 Colors) */}
+      {/* Collapsible Color Swatch Bar */}
       <AnimatePresence>
         {showColors && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] z-20 shrink-0"
+            className="overflow-hidden bg-[var(--bg-surface)]/85 backdrop-blur-md z-20 shrink-0"
           >
             <div className="px-5 py-3 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3 flex-wrap">
@@ -715,7 +858,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                     <button
                       onClick={() => handlePinSwatch(hex)}
                       title={`Pin ${hex} swatch onto board`}
-                      className="w-6 h-6 rounded-[2px] border border-[var(--border-hairline)] hover:scale-105 transition-transform"
+                      className="w-6 h-6 rounded-full ring-1 ring-[var(--border-hairline)] hover:scale-105 transition-transform"
                       style={{ backgroundColor: hex }}
                     />
                     <span className="font-mono-nums text-[11px] text-[var(--text-secondary)]">{hex}</span>
@@ -734,14 +877,14 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                   type="color"
                   value={newSwatch}
                   onChange={(e) => setNewSwatch(e.target.value)}
-                  className="w-6 h-6 rounded-[2px] cursor-pointer bg-transparent border-0"
+                  className="w-6 h-6 rounded-full cursor-pointer bg-transparent border-0"
                 />
                 <button
                   onClick={() => {
                     const upper = newSwatch.toUpperCase();
                     if (!palette.includes(upper)) onUpdatePalette([...palette, upper]);
                   }}
-                  className="px-2.5 py-1 rounded-[4px] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] hover:border-[var(--text-muted)]"
+                  className="px-3 py-1 rounded-full bg-[var(--bg-elevated)]/80 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
                 >
                   + Swatch
                 </button>
@@ -780,14 +923,118 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
           backgroundSize: `${24 * zoom}px ${24 * zoom}px`,
         }}
         className={`flex-1 relative overflow-hidden october-dot-grid ${
-          isPanning ? 'cursor-grabbing' : connectMode ? 'cursor-crosshair' : 'cursor-grab'
+          sketchMode
+            ? 'cursor-crosshair touch-none'
+            : isPanning
+            ? 'cursor-grabbing'
+            : connectMode
+            ? 'cursor-crosshair'
+            : 'cursor-grab'
         }`}
       >
+        {/* Floating Direct Sketch Toolbar */}
+        {sketchMode && (
+          <div
+            data-moodboard-sketch-toolbar="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-full bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-xl ring-1 ring-[var(--border-hairline)] text-xs"
+          >
+            <div className="flex items-center gap-1.5">
+              {BOARD_INK_SWATCHES.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => {
+                    setSketchTool('pen');
+                    setSketchColor(hex);
+                  }}
+                  aria-label={`Ink ${hex}`}
+                  className={`w-5 h-5 rounded-full transition-transform ${
+                    sketchTool === 'pen' && sketchColor === hex
+                      ? 'scale-115 ring-2 ring-[var(--accent-primary)] ring-offset-2 ring-offset-[var(--bg-surface)]'
+                      : 'opacity-85 hover:opacity-100 ring-1 ring-[var(--border-hairline)]'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+
+            <div className="w-px h-4 bg-[var(--border-hairline)] mx-0.5" />
+
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { size: 2, label: 'Fine' },
+                  { size: 3.5, label: 'Med' },
+                  { size: 6.5, label: 'Bold' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => {
+                    setSketchTool('pen');
+                    setSketchSize(opt.size);
+                  }}
+                  className={`px-2 py-1 rounded-full text-[11px] transition-colors ${
+                    sketchTool === 'pen' && sketchSize === opt.size
+                      ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] font-medium'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSketchTool((t) => (t === 'eraser' ? 'pen' : 'eraser'))}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
+                sketchTool === 'eraser'
+                  ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70'
+              }`}
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              <span>Eraser</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={boardStrokes.length === 0}
+              onClick={() => setBoardStrokes((prev) => prev.slice(0, -1))}
+              title="Undo stroke"
+              className="p-1.5 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 disabled:opacity-35 transition-colors"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+
+            {boardStrokes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setBoardStrokes([])}
+                className="px-2 py-1 rounded-full text-[11px] text-[var(--text-muted)] hover:text-rose-500 transition-colors"
+              >
+                Clear
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSketchMode(false)}
+              className="px-3 py-1 rounded-full bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/22 font-medium transition-colors"
+            >
+              Done
+            </button>
+          </div>
+        )}
+
         {/* Thought Tree Connection Label Bar */}
         {connectMode && (
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="absolute top-4 left-4 z-20 flex items-center gap-2 px-3 py-2 rounded-[6px] border border-[var(--accent-primary)]/45 bg-[var(--bg-surface)] shadow-lg text-xs"
+            className="absolute top-4 left-4 z-20 flex items-center gap-2 px-3.5 py-2 rounded-full bg-[var(--bg-surface)] shadow-lg ring-1 ring-[var(--border-hairline)] text-xs"
           >
             <GitBranch className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
             <span className="text-[var(--text-secondary)] whitespace-nowrap">
@@ -798,27 +1045,30 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               value={connectLabelDraft}
               onChange={(e) => setConnectLabelDraft(e.target.value)}
               placeholder="Optional thread label (e.g., foreshadows)"
-              className="w-52 px-2 py-1 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
+              className="w-52 px-2.5 py-1 rounded-full bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none"
             />
           </div>
         )}
 
         {/* Empty State */}
-        {items.length === 0 && (
+        {items.length === 0 && boardStrokes.length === 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-6">
             <p className="font-editorial text-xl text-[var(--text-primary)]">No items yet</p>
             <p className="text-xs text-[var(--text-muted)] mt-1 max-w-sm">
-              Pin chapters, cards, sketches, images, or notes here.
+              Pin chapters, cards, images, notes — or click Sketch to draw right on the board.
             </p>
           </div>
         )}
 
         {/* Zoom & Pan Reset Controls (Top Right) */}
-        <div className="absolute top-4 right-4 z-20 flex items-center gap-1 px-2 py-1 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)]">
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute top-4 right-4 z-20 flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-surface)]/95 shadow-md ring-1 ring-[var(--border-hairline)] text-xs text-[var(--text-secondary)]"
+        >
           <button
             onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.1).toFixed(2))))}
             title="Zoom out"
-            className="p-1 rounded hover:text-[var(--text-primary)]"
+            className="p-1 rounded-full hover:text-[var(--text-primary)]"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
@@ -826,7 +1076,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
           <button
             onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.1).toFixed(2))))}
             title="Zoom in"
-            className="p-1 rounded hover:text-[var(--text-primary)]"
+            className="p-1 rounded-full hover:text-[var(--text-primary)]"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
@@ -837,7 +1087,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               setPan({ x: 0, y: 0 });
             }}
             title="Reset canvas view"
-            className="p-1 rounded hover:text-[var(--text-primary)]"
+            className="p-1 rounded-full hover:text-[var(--text-primary)]"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -936,6 +1186,35 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
             })}
           </svg>
 
+          {/* Direct Freehand Sketch SVG Layer (pans & zooms with the board) */}
+          <svg
+            data-moodboard-sketch-layer="true"
+            className="overflow-visible absolute top-0 left-0 w-1 h-1 pointer-events-none"
+            style={{ zIndex: 25 }}
+          >
+            {boardStrokes.map((stroke) => (
+              <path
+                key={stroke.id}
+                d={buildSmoothStrokePath(stroke.points)}
+                fill="none"
+                stroke={stroke.color}
+                strokeWidth={stroke.width}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
+            {liveStroke && (
+              <path
+                d={buildSmoothStrokePath(liveStroke.points)}
+                fill="none"
+                stroke={liveStroke.color}
+                strokeWidth={liveStroke.width}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+          </svg>
+
           {/* Draggable Spatial Cards */}
           {items.map((item) => {
             const { x, y, width } = getLivePos(item);
@@ -985,16 +1264,16 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                     width,
                     zIndex: isDragging || activeZId === item.id ? 40 : 10,
                   }}
-                  className={`pointer-events-auto group absolute rounded-[2px] border bg-[var(--bg-surface)] p-2 cursor-move ${
-                    isDragging ? 'shadow-lg' : ''
+                  className={`${sketchMode ? 'pointer-events-none' : 'pointer-events-auto'} group absolute rounded-2xl bg-[var(--bg-surface)] p-2.5 cursor-move shadow-[0_3px_18px_rgba(0,0,0,0.06)] dark:shadow-[0_4px_22px_rgba(0,0,0,0.32)] ring-1 ${
+                    isDragging ? 'shadow-xl' : ''
                   } ${
                     isConnectingSource
-                      ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/40'
-                      : 'border-[var(--border-hairline)]'
+                      ? 'ring-2 ring-[var(--accent-primary)]/50'
+                      : 'ring-[var(--border-hairline)]'
                   }`}
                 >
                   <div
-                    className="w-full h-20 rounded-[2px] border border-[var(--border-hairline)]"
+                    className="w-full h-20 rounded-xl"
                     style={{ backgroundColor: item.title }}
                   />
                   <div className="pt-2 px-0.5 flex items-center justify-between">
@@ -1025,14 +1304,14 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                   width,
                   zIndex: isDragging || activeZId === item.id ? 40 : 10,
                 }}
-                className={`pointer-events-auto group absolute rounded-[2px] border bg-[var(--bg-surface)] overflow-hidden transition-shadow ${
-                  isDragging ? 'shadow-lg cursor-grabbing' : 'cursor-grab'
+                className={`${sketchMode ? 'pointer-events-none' : 'pointer-events-auto'} group absolute rounded-2xl bg-[var(--bg-surface)] overflow-hidden transition-shadow shadow-[0_3px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_6px_26px_rgba(0,0,0,0.32)] ring-1 ${
+                  isDragging ? 'shadow-2xl cursor-grabbing' : 'cursor-grab'
                 } ${
                   isConnectingSource
-                    ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/40'
+                    ? 'ring-2 ring-[var(--accent-primary)]/50'
                     : connectMode
-                    ? 'border-[var(--border-hairline)] hover:border-[var(--accent-primary)]'
-                    : 'border-[var(--border-hairline)] hover:border-[var(--text-muted)]/60'
+                    ? 'ring-[var(--border-hairline)] hover:ring-[var(--accent-primary)]/50'
+                    : 'ring-[var(--border-hairline)]'
                 }`}
               >
                 {(item.drawingDataUrl || item.imageUrl) && (
@@ -1042,7 +1321,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
                       alt={item.title}
                       draggable={false}
                       referrerPolicy="no-referrer"
-                      className="w-full object-cover max-h-56 pointer-events-none border-b border-[var(--border-hairline)]/60"
+                      className="w-full object-cover max-h-56 pointer-events-none"
                     />
                   </div>
                 )}
@@ -1163,17 +1442,17 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
         <form
           onSubmit={handleQuickAdd}
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 w-[min(640px,92%)] flex items-center gap-2 p-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl"
+          className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 w-[min(640px,92%)] flex items-center gap-2 p-2 rounded-full bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.12)] dark:shadow-[0_10px_36px_rgba(0,0,0,0.45)] ring-1 ring-[var(--border-hairline)]"
         >
-          <div className="flex items-center gap-1 p-0.5 rounded-[4px] bg-[var(--bg-canvas)] border border-[var(--border-hairline)] shrink-0">
+          <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-[var(--bg-canvas)] shrink-0">
             <button
               type="button"
               onClick={() => setQuickType('note')}
               title="Note"
-              className={`px-2.5 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1 transition-colors ${
+              className={`px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1 transition-colors ${
                 quickType === 'note'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-muted)]'
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <StickyNote className="w-3.5 h-3.5" />
@@ -1183,10 +1462,10 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
               type="button"
               onClick={() => setQuickType('quote')}
               title="Quote"
-              className={`px-2.5 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1 transition-colors ${
+              className={`px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1 transition-colors ${
                 quickType === 'quote'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-muted)]'
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Quote className="w-3.5 h-3.5" />
@@ -1209,7 +1488,7 @@ export const MoodboardView: React.FC<MoodboardViewProps> = ({
           <button
             type="submit"
             disabled={!quickNote.trim() || resolvingPin}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[4px] text-xs font-medium bg-[var(--accent-primary)] text-[var(--accent-contrast)] disabled:opacity-40 hover:opacity-90 transition-opacity shrink-0"
+            className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/22 disabled:opacity-40 transition-colors shrink-0"
           >
             {resolvingPin ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
             <span>{resolvingPin ? 'Pinning...' : 'Drop'}</span>

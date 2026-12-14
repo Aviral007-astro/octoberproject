@@ -1,35 +1,30 @@
 # October Editorial Design System (`DESIGN.md`)
 
-October is an independent writing studio and literary press—modeled after **iA Writer**, **Bear / Ulysses**, **Are.na**, and **Fitzcarraldo Editions / NYRB**. Every screen should feel like open paper and quiet rooms, never a boxed SaaS dashboard.
+October is a physical-craft writing studio anchored in **sewn paperback chapbooks, Japanese stationery notebooks, and a cozy autumn bonfire**. Rather than spreading thin across dozens of tabs and sub-apps, October pours 100% of its craft into **three unified experiences**:
+
+1. **The Page** — You land directly on your open manuscript. A collapsible left edge rail holds your books, chapters, and lightweight `@character` notes. Focus Mode pairs paragraph dimming with gentle **Typewriter Scroll** that keeps your active sentence centered in the viewport.
+2. **The Book Link (`/book/:slug`)** — Shared books read like printed Fitzcarraldo / NYRB chapbooks. Readers drag over any sentence to lay down a warm translucent ink stroke and write a margin note anchored directly beside that exact paragraph, with zero login wall.
+3. **The Bonfire** — Clicking `Bonfire` from The Page docks a live window of the 3D autumn bonfire right beside your manuscript so you keep typing while the fire crackles, your lantern glows on keystrokes, and a 1-click `Invite friend (25m)` link brings a friend next to you. When the 25-minute bell rings, you can step onto the full 3D Island.
 
 ## Hard Rules
 
 1. **Zero Carditis (No 4-Sided Borders on Content)**
-   - Never wrap sections, list items, chapter rows, timeline beats, story notes, or book entries in 4-sided borders or card containers.
-   - Separate regions with generous whitespace, a subtle background tint shift (`--bg-sidebar` `#F3F2EE` vs. `--bg-canvas` `#FAF9F7`), or a single 1px hairline (`border-b` / `border-r`).
-   - Reserve 4-sided borders and drop shadows exclusively for floating overlays (dropdown menus, popovers, modals) and real media frames (book covers, uploaded photographs).
+   - Never wrap sections, list items, chapter rows, story notes, or book entries in 4-sided borders or card containers.
+   - Separate regions with whitespace, a subtle paper tint shift (`--bg-sidebar` `#F3F2EE` vs. `--bg-canvas` `#FAF9F7`), or a single 1px hairline (`border-b` / `border-r` / `border-l`).
+   - Reserve 4-sided borders and subtle shadows strictly for floating overlays (popovers, menus, inline index cards) and real media frames.
 
-2. **Edge-to-Edge Writer's Workspace**
-   - The viewport is the paper: manuscripts sit directly on `--bg-canvas` with a comfortable `62ch–68ch` measure, zero paper card border, and zero drop shadow.
-   - Multi-pane views (Editor + Chapters, World Wiki, Character Sheet) use a full-height tinted left rail (`--bg-sidebar`) separated by a single `border-r` 1px hairline from an open, borderless editorial page on `--bg-canvas`.
+2. **Icon-Free Typographic Confidence (~80% Fewer Icons)**
+   - Primary controls use plain, confident typography (`Drafts`, `Focus`, `Bonfire`, `Share`, `Start 25m`, `Invite friend`) instead of pairing every word with a generic Lucide icon.
+   - Keep icons strictly for purely symbolic affordances (`×`, `⋯`, audio state, close/collapse).
 
 3. **Strict Sharp Radius Discipline**
-   - `0px` (`rounded-none`) for full-height panes, sidebars, and structural dividers.
+   - `0px` (`rounded-none`) for full-height panes, rails, and structural dividers.
    - `2px` (`rounded-[2px]`) for book covers and editorial media.
-   - `4px` (`rounded-[4px]`) for buttons, inputs, and controls.
-   - `6px` (`rounded-[6px]`) maximum — reserved strictly for floating popovers, dropdown menus, and modals.
+   - `4px` (`rounded-[4px]`) for buttons and inputs.
+   - `6px` (`rounded-[6px]`) maximum — reserved strictly for floating popovers and menus.
    - **Banned everywhere**: `rounded-xl`, `rounded-2xl`, `rounded-3xl`, and pill badge enclosures on static metadata.
 
-4. **Zero-Shadow Surface Discipline**
-   - No `shadow-sm`, `shadow-md`, `shadow-lg`, `shadow-xl`, or `shadow-2xl` on resting page content, rails, or rows.
-   - Shadows are permitted only on floating overlays (`role="menu"`, `role="dialog"`, selection popovers).
-
-5. **Quiet Chrome & Progressive Disclosure**
-   - Keep headers and list rows calm (aim for 3–5 quiet primary controls at rest; tuck secondary tools in `⋯` or reveal row actions on hover).
-   - Formatting stays invisible until needed: highlight text for an inline selection popover, or toggle the optional toolbar from `⋯`.
-   - Focus Mode dims every paragraph except the active paragraph being typed, keeping attention on the current sentence.
-
-6. **Typography & Plain Language**
-   - Two fonts only: `Newsreader` for prose and literary titles, `IBM Plex Sans` for UI controls and metadata (plus tabular monospace for counts/dates).
-   - Static metadata is plain unboxed text separated by `·`.
-   - Copy is direct, plain English—never motivational quotes or AI clichés.
+4. **Typography & Tactile Ink**
+   - Two fonts only: `Newsreader` for prose and literary titles, `IBM Plex Sans` for quiet UI controls (plus tabular monospace for counts and timers).
+   - Warm translucent ink stroke (`.october-ink-stroke`) marks highlighted passages on `/book/:slug`, linking prose directly to right-margin annotations.
+   - Copy is direct, plain English—never motivational quotes or synthetic clichés.

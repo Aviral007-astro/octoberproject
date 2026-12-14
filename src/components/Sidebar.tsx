@@ -180,7 +180,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       <header
         data-protected-shell="true"
-        className="h-14 shrink-0 w-full border-b border-[var(--border-hairline)]/65 bg-[var(--bg-canvas)] px-5 md:px-10 flex items-center justify-between gap-8 z-40 select-none"
+        className="h-15 shrink-0 w-full bg-[var(--bg-canvas)] px-5 md:px-10 flex items-center justify-between gap-8 z-40 select-none"
       >
         {/* Zone 1: Clean Serif Wordmark */}
         <button
@@ -191,10 +191,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           October
         </button>
 
-        {/* Zone 2: Quiet Underlined Editorial Links */}
+        {/* Zone 2: Soft Rounded Lite Nav Pills */}
         <nav
           aria-label="Primary"
-          className="hidden md:flex items-center gap-8 h-full"
+          className="hidden md:flex items-center gap-1.5"
         >
           {EDITORIAL_NAV_ITEMS.map((item) => {
             const active = item.matchTabs.includes(activeTab);
@@ -204,33 +204,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 type="button"
                 onClick={() => onSelectTab(item.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative h-full inline-flex items-center text-[13.5px] tracking-[-0.005em] transition-colors whitespace-nowrap shrink-0 ${
+                className={`relative px-4 py-1.5 rounded-full inline-flex items-center text-[13.5px] tracking-[-0.005em] transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'text-[var(--text-primary)] font-medium'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] font-normal'
+                    ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 font-normal'
                 }`}
               >
                 <span>{item.label}</span>
-                {active && (
-                  <motion.span
-                    layoutId="october-topnav-underline"
-                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                    className="absolute bottom-0 inset-x-0 h-[2px] bg-[var(--accent-primary)]"
-                  />
-                )}
               </button>
             );
           })}
         </nav>
 
         {/* Zone 3: Day/Dusk Icon · + Write · Avatar Menu */}
-        <div className="flex items-center gap-3 shrink-0" ref={menuRef}>
+        <div className="flex items-center gap-2.5 shrink-0" ref={menuRef}>
           <button
             type="button"
             onClick={() => onChangeTheme(isLight ? 'hearth-dusk' : 'autumn-folio')}
             title={isLight ? 'Dark mode' : 'Light mode'}
             aria-label={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
-            className="w-8 h-8 rounded-[6px] inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors shrink-0"
+            className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors shrink-0"
           >
             {isLight ? <Moon className="w-[15px] h-[15px]" /> : <Sun className="w-[15px] h-[15px]" />}
           </button>
@@ -239,7 +232,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={onQuickCreatePage}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[6px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-[13px] font-medium hover:opacity-92 transition-opacity whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[var(--accent-primary)]/13 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 text-[13px] font-medium transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>Write</span>
@@ -287,10 +280,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 6 }}
                   transition={{ duration: 0.14 }}
-                  className="absolute right-0 top-11 z-50 w-64 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl p-1.5 text-[13px]"
+                  className="absolute right-0 top-11 z-50 w-64 rounded-2xl bg-[var(--bg-surface)] shadow-2xl ring-1 ring-[var(--border-hairline)] p-2 text-[13px]"
                 >
                   {/* Profile & Quiet Sync Status */}
-                  <div className="px-3 py-2.5 border-b border-[var(--border-hairline)]/65 space-y-1">
+                  <div className="px-3 py-2.5 space-y-1">
                     <p className="font-editorial text-[15px] font-medium text-[var(--text-primary)] truncate">
                       {profile.displayName || 'Writer'}
                     </p>
@@ -445,10 +438,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </header>
 
-      {/* Quiet Mobile Text Navigation Strip (44px, under 15% sticky budget with top bar) */}
+      {/* Quiet Mobile Navigation Strip */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-11 bg-[var(--bg-canvas)]/95 backdrop-blur-md border-t border-[var(--border-hairline)]/70 flex items-center justify-around px-4"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-12 bg-[var(--bg-canvas)]/95 backdrop-blur-md flex items-center justify-around px-4"
       >
         {EDITORIAL_NAV_ITEMS.map((item) => {
           const active = item.matchTabs.includes(activeTab);
@@ -458,16 +451,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`relative h-full px-2 inline-flex items-center text-xs transition-colors whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-full inline-flex items-center text-xs transition-colors whitespace-nowrap ${
                 active
-                  ? 'text-[var(--text-primary)] font-semibold'
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
                   : 'text-[var(--text-muted)] font-normal'
               }`}
             >
               <span>{item.label}</span>
-              {active && (
-                <span className="absolute top-0 inset-x-1 h-[2px] bg-[var(--accent-primary)]" />
-              )}
             </button>
           );
         })}

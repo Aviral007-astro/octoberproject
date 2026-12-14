@@ -9,6 +9,9 @@ const isOgCapture = urlParams.get("og") === "1";
 if (isOgCapture) {
   document.body.dataset.ogCapture = "1";
 }
+if (urlParams.get("dock") === "1") {
+  document.body.dataset.docked = "1";
+}
 
 const worldCanvas = document.getElementById("world-canvas");
 
@@ -1189,7 +1192,7 @@ sculptBtn.addEventListener("click", async () => {
   sculptBtn.disabled = true;
   buildingPillLabel.textContent = "Approving query…";
   if (buildingPillSub) {
-    buildingPillSub.textContent = "Being built with Gemini 4 Hydrogen";
+    buildingPillSub.textContent = "Preparing sculpture…";
   }
   syncDockUI();
 
@@ -1557,6 +1560,16 @@ window.addEventListener("message", (event) => {
     return;
   }
 
+  if (msg.type === "october:set-dock-mode") {
+    const docked = Boolean(msg.payload?.docked);
+    if (docked) {
+      document.body.dataset.docked = "1";
+    } else {
+      delete document.body.dataset.docked;
+    }
+    return;
+  }
+
   if (msg.type === "october:sprint-action" && msg.payload) {
     const { action, location, durationMinutes, displayName, avatarColor } = msg.payload;
     if (action === "join") {
@@ -1593,7 +1606,7 @@ window.addEventListener("message", (event) => {
 
 if (engine) {
   initWorld();
-  window.setTimeout(() => {
+  window.requestAnimationFrame(() => {
     if (!islandReadyNotified) {
       islandReadyNotified = true;
       postToParent("october:island-ready", {
@@ -1601,6 +1614,6 @@ if (engine) {
         onlineCount: latestOnlineCount,
       });
     }
-  }, 1200);
+  });
 }
 

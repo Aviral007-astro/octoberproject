@@ -98,7 +98,7 @@ service cloud.firestore {
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && (!('email' in data) || isStr(data.email, 3, 200))
-        && (!('theme' in data) || data.theme in ['obsidian', 'paper', 'matcha', 'twilight', 'espresso', 'velvet', 'nordic', 'sepia'])
+        && (!('theme' in data) || data.theme in ['autumn-folio', 'hearth-dusk', 'obsidian', 'paper', 'matcha', 'twilight', 'espresso', 'velvet', 'nordic', 'sepia'])
         && (!('defaultMood' in data) || data.defaultMood in ['casual', 'diary', 'letter', 'novel', 'zine'])
         && (!('workspaceMode' in data) || data.workspaceMode in ['simple', 'advanced'])
         && (!('aiHelperEnabled' in data) || data.aiHelperEnabled is bool)

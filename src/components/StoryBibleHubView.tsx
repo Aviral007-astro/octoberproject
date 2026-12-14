@@ -106,12 +106,12 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
 
   return (
     <div className="flex-1 h-full min-w-0 flex flex-col overflow-hidden bg-[var(--bg-canvas)]">
-      <div className="shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]">
-        <div className="px-5 md:px-6 h-11 flex items-center justify-between gap-4">
+      <div className="shrink-0 bg-[var(--bg-canvas)]">
+        <div className="px-5 md:px-6 py-2 flex items-center justify-between gap-4">
           <nav
             aria-label="Story Bible sections"
             role="tablist"
-            className="flex items-center gap-6 h-full overflow-x-auto"
+            className="flex items-center gap-1.5 overflow-x-auto"
           >
             {tabs.map((tab) => {
               const Icon = tab.icon;
@@ -123,10 +123,10 @@ export const StoryBibleHubView: React.FC<StoryBibleHubViewProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(tab.id)}
-                  className={`h-full inline-flex items-center gap-2 text-xs md:text-sm whitespace-nowrap transition-colors border-b-2 ${
+                  className={`px-3.5 py-1.5 rounded-full inline-flex items-center gap-2 text-xs md:text-[13px] whitespace-nowrap transition-colors ${
                     active
-                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)] font-medium'
-                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]/80'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />

@@ -1432,6 +1432,18 @@ body[data-og-capture="1"] .avatar-dialog,
 body[data-og-capture="1"] .walk-joystick,
 body[data-og-capture="1"] .bottom-dock,
 body[data-og-capture="1"] .hover-card,
-body[data-og-capture="1"] .weave-toast {
+body[data-og-capture="1"] .weave-toast,
+body[data-docked="1"] .brand-mark,
+body[data-docked="1"] .cam-controls,
+body[data-docked="1"] #avatar-btn,
+body[data-docked="1"] #atmosphere-btn,
+body[data-docked="1"] #online-pill,
+body[data-docked="1"] #interact-prompt,
+body[data-docked="1"] #landmark-action-card,
+body[data-docked="1"] #walk-esc-hint,
+body[data-docked="1"] .walk-esc-hint,
+body[data-docked="1"] .walk-joystick,
+body[data-docked="1"] .bottom-dock,
+body[data-docked="1"] .weave-toast {
   display: none !important;
 }

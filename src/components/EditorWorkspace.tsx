@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  AlignCenter,
+  AlignLeft,
   ArrowLeft,
   Bell,
   Bold,
@@ -20,15 +22,18 @@ import {
   FolderOpen,
   GitBranch,
   GripVertical,
+  Heading1,
+  Heading2,
   Highlighter,
   History,
   Hourglass,
   Image as ImageIcon,
   Indent,
   Italic,
-  LampDesk,
   LayoutGrid,
   Link2,
+  List,
+  ListOrdered,
   ListTree,
   MessageCircle,
   MessageSquare,
@@ -65,6 +70,7 @@ import {
 import { BOOKCLOTH_PALETTE, buildClothCoverDesign } from '../utils/bookclothPalette';
 import { countWordsFromHtml } from '../services/storageService';
 import {
+  AppTheme,
   BetaReaderInvite,
   CustomFontAsset,
   CustomSticker,
@@ -104,10 +110,18 @@ import {
   getWritingRoomLightingStyle,
   getWritingRoomTextureStyle,
 } from '../utils/manuscriptUtils';
+import { computeTypewriterScrollTop } from '../utils/typewriterScroll';
+import type { BonfireSprintBadgeState } from './BonfireDock';
 import { BetaFeedbackPane } from './BetaFeedbackPane';
 import { DraftCompareWorkbench, appendParagraphHtml } from './DraftCompareWorkbench';
 import { HardcoverBook } from './HardcoverBook';
 import { extractMentionQuery, filterMentionCards } from '../utils/islandBridge';
+import {
+  addNoteToPage,
+  deleteNoteFromPage,
+  getNotesForPage,
+  updateNoteOnPage,
+} from '../utils/pageMarginNotes';
 import { StoryBibleDrawer, StoryBibleTab } from './StoryBibleDrawer';
 import { TimelineView } from './TimelineView';
 import { WikiReferencePane } from './WikiReferencePane';
@@ -118,9 +132,6 @@ const BookCoverStudioModal = lazy(() =>
 );
 const StickerStudioModal = lazy(() =>
   import('./StickerStudioModal').then((m) => ({ default: m.StickerStudioModal }))
-);
-const WritingRoomModal = lazy(() =>
-  import('./WritingRoomModal').then((m) => ({ default: m.WritingRoomModal }))
 );
 
 type RightTool =
@@ -205,6 +216,21 @@ interface EditorWorkspaceProps {
     options?: { expiresInDays?: number; role?: BetaReaderInvite['role'] }
   ) => void;
   onRevokeRestrictedInvite?: (code: string) => void;
+  allDocuments?: WritingDocument[];
+  onSelectDocument?: (docId: string) => void;
+  onCreateDocument?: () => void;
+  onDeleteDocument?: (docId: string) => void;
+  onUpdateCard?: (card: StoryCard) => void;
+  onTypingActivity?: () => void;
+  bonfireMode?: 'closed' | 'docked' | 'fullscreen';
+  bonfireBadge?: BonfireSprintBadgeState | null;
+  onToggleBonfire?: () => void;
+  onPreviewBookLink?: (doc: WritingDocument) => void;
+  theme?: AppTheme;
+  onToggleTheme?: () => void;
+  isSignedIn?: boolean;
+  onSignIn?: () => void;
+  onSignOut?: () => void;
 }
 
 const MOOD_OPTIONS: { id: WritingMood; label: string; hint: string }[] = [
@@ -260,6 +286,21 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   onBookLinkShared,
   onSyncRestrictedInvite,
   onRevokeRestrictedInvite,
+  allDocuments = [],
+  onSelectDocument,
+  onCreateDocument,
+  onDeleteDocument,
+  onUpdateCard,
+  onTypingActivity,
+  bonfireMode = 'closed',
+  bonfireBadge = null,
+  onToggleBonfire,
+  onPreviewBookLink,
+  theme = 'autumn-folio',
+  onToggleTheme,
+  isSignedIn = false,
+  onSignIn,
+  onSignOut,
 }) => {
   const sections = useMemo(() => ensureManuscriptSections(docItem), [docItem]);
   const [activeSectionId, setActiveSectionId] = useState<string>(
@@ -280,8 +321,11 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   );
   const [focusedWikiCardId, setFocusedWikiCardId] = useState<string | null>(null);
   const [betaPreviewMode, setBetaPreviewMode] = useState(false);
-  const [showWritingRoomModal, setShowWritingRoomModal] = useState(false);
   const [showStoryBibleDrawer, setShowStoryBibleDrawer] = useState(false);
+  const [showMarginRail, setShowMarginRail] = useState(true);
+  const [marginNoteInput, setMarginNoteInput] = useState('');
+  const [editingMarginNoteId, setEditingMarginNoteId] = useState<string | null>(null);
+  const [editingMarginNoteText, setEditingMarginNoteText] = useState('');
   const [storyBibleTab, setStoryBibleTab] = useState<StoryBibleTab>('wiki');
   const [storyBibleCardId, setStoryBibleCardId] = useState<string | null>(null);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -298,7 +342,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
   // Top popovers & More menu
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [showFormattingBar, setShowFormattingBar] = useState(false);
+  const [showFormattingBar, setShowFormattingBar] = useState(true);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [showGoalPopover, setShowGoalPopover] = useState(false);
   const [showTimerPopover, setShowTimerPopover] = useState(false);
@@ -340,8 +384,15 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   const [chatText, setChatText] = useState('');
   const [collabUidInput, setCollabUidInput] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [addingQuickNote, setAddingQuickNote] = useState(false);
+  const [newNoteTitle, setNewNoteTitle] = useState('');
+  const [newNoteRole, setNewNoteRole] = useState('');
+  const [newNoteBody, setNewNoteBody] = useState('');
+  const [editingPeekNotes, setEditingPeekNotes] = useState(false);
+  const [peekNotesDraft, setPeekNotesDraft] = useState('');
 
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const editorScrollRef = useRef<HTMLDivElement | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const ambientEngineRef = useRef<AmbientSoundEngine | null>(null);
 
@@ -795,7 +846,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     handleContentInput();
   };
 
-  const syncFocusedParagraph = useCallback(() => {
+  const syncFocusedParagraph = useCallback((shouldCenterScroll = false) => {
     const root = editorRef.current;
     if (!root) return;
     const children = Array.from(root.children) as HTMLElement[];
@@ -824,12 +875,41 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         el.classList.remove('october-focus-active');
       }
     });
+
+    // Typewriter Scroll: gently keep the active paragraph / caret centered vertically
+    if (shouldCenterScroll && activeBlock && editorScrollRef.current) {
+      const container = editorScrollRef.current;
+      const containerRect = container.getBoundingClientRect();
+      let activeRect = activeBlock.getBoundingClientRect();
+      if (sel && sel.rangeCount > 0 && root.contains(sel.anchorNode)) {
+        const rangeRect = sel.getRangeAt(0).getBoundingClientRect();
+        if (rangeRect.height > 0) {
+          activeRect = rangeRect;
+        }
+      }
+      const nextTop = computeTypewriterScrollTop({
+        currentScrollTop: container.scrollTop,
+        activeRectTop: activeRect.top,
+        activeRectHeight: activeRect.height,
+        containerRectTop: containerRect.top,
+        containerHeight: containerRect.height,
+      });
+      if (nextTop !== null) {
+        const prefersReduced =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        container.scrollTo({
+          top: nextTop,
+          behavior: prefersReduced ? 'auto' : 'smooth',
+        });
+      }
+    }
   }, [quietMode]);
 
   useEffect(() => {
-    syncFocusedParagraph();
+    syncFocusedParagraph(quietMode);
     if (!quietMode) return;
-    const onSelectionChange = () => syncFocusedParagraph();
+    const onSelectionChange = () => syncFocusedParagraph(true);
     window.document.addEventListener('selectionchange', onSelectionChange);
     return () => window.document.removeEventListener('selectionchange', onSelectionChange);
   }, [quietMode, syncFocusedParagraph, activeSectionId, activeDraftId]);
@@ -888,8 +968,14 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     }
   };
 
+  const openQuickPeekCard = (card: StoryCard) => {
+    setQuickPeekCard(card);
+    setPeekNotesDraft(card.notes || '');
+    setEditingPeekNotes(false);
+  };
+
   const handleEditorClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    syncFocusedParagraph();
+    syncFocusedParagraph(quietMode);
     const target = e.target as HTMLElement | null;
     const mentionEl = target?.closest?.('.october-mention-token') as HTMLElement | null;
     if (mentionEl) {
@@ -897,20 +983,62 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       if (cardId) {
         const found = cards.find((c) => c.id === cardId);
         if (found) {
-          setQuickPeekCard(found);
+          openQuickPeekCard(found);
           return;
         }
       }
     }
     if (quickPeekCard) {
       setQuickPeekCard(null);
+      setEditingPeekNotes(false);
     }
+  };
+
+  const handleEditorMouseOver = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    const mentionEl = target?.closest?.('.october-mention-token') as HTMLElement | null;
+    if (!mentionEl) return;
+    const cardId = mentionEl.getAttribute('data-card-id');
+    if (!cardId || quickPeekCard?.id === cardId) return;
+    const found = cards.find((c) => c.id === cardId);
+    if (found) {
+      openQuickPeekCard(found);
+    }
+  };
+
+  const handleSaveQuickNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newNoteTitle.trim();
+    if (!title) return;
+    const now = Date.now();
+    const created: StoryCard = {
+      id: `note-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      ownerId: currentUserId,
+      cardType: 'character',
+      wikiCategory: 'character',
+      title,
+      subtitle: newNoteRole.trim(),
+      notes: newNoteBody.trim(),
+      traits: [],
+      stats: [],
+      accentHex: '#B84A24',
+      linkedDocIds: [docItem.id],
+      createdAt: now,
+      updatedAt: now,
+    };
+    onAddCard(created);
+    setNewNoteTitle('');
+    setNewNoteRole('');
+    setNewNoteBody('');
+    setAddingQuickNote(false);
+    openQuickPeekCard(created);
   };
 
   const handleContentInput = () => {
     if (!editorRef.current || betaPreviewMode) return;
+    onTypingActivity?.();
     detectCaretMention();
-    syncFocusedParagraph();
+    syncFocusedParagraph(true);
     const html = sanitizeRichHtml(editorRef.current.innerHTML);
     const wc = countWordsFromHtml(html);
     if (activeDraft) {
@@ -1143,10 +1271,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
   const measureClass =
     customization.measureWidth === 'narrow'
-      ? 'max-w-[58ch]'
+      ? 'max-w-[740px]'
       : customization.measureWidth === 'wide'
-      ? 'max-w-[82ch]'
-      : 'max-w-[68ch]';
+      ? 'max-w-[940px]'
+      : 'max-w-[840px]';
 
   const typoClass =
     writingRoom.typography === 'typewriter' || customization.typography === 'typewriter'
@@ -1157,183 +1285,166 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       ? 'font-engraved'
       : 'font-editorial';
 
-  const sheetSurfaceClass = 'px-4 sm:px-8 py-8 sm:py-12';
+  const sheetSurfaceClass =
+    'w-full rounded-2xl bg-[var(--bg-surface)] px-7 sm:px-14 py-9 sm:py-12 min-h-[78vh] shadow-[0_2px_22px_rgba(0,0,0,0.04)] dark:shadow-[0_6px_30px_rgba(0,0,0,0.34)] ring-1 ring-[var(--border-hairline)]';
 
   const storySections = sections.filter((s) => s.kind === 'chapter' || s.kind === 'scene');
   const researchSections = sections.filter((s) => s.kind === 'research' || s.kind === 'note');
 
+  const fallbackPageId = sections[0]?.id || 'page-1';
+  const currentPageKey = activeDraft
+    ? `draft:${activeDraft.id}`
+    : activeSection?.id || fallbackPageId;
+  const activePageIndex = Math.max(
+    0,
+    storySections.findIndex((s) => s.id === activeSection?.id)
+  );
+  const activePageMarginNotes = useMemo(
+    () => getNotesForPage(docItem.marginNotes, currentPageKey, fallbackPageId),
+    [docItem.marginNotes, currentPageKey, fallbackPageId]
+  );
+
+  const handleAddPageMarginNote = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!marginNoteInput.trim()) return;
+    const nextRaw = addNoteToPage(
+      docItem.marginNotes,
+      currentPageKey,
+      fallbackPageId,
+      marginNoteInput
+    );
+    onUpdateDocument({
+      ...docItem,
+      marginNotes: nextRaw,
+      updatedAt: Date.now(),
+    });
+    setMarginNoteInput('');
+  };
+
+  const handleSaveEditedMarginNote = (noteId: string) => {
+    const nextRaw = updateNoteOnPage(
+      docItem.marginNotes,
+      currentPageKey,
+      fallbackPageId,
+      noteId,
+      editingMarginNoteText
+    );
+    onUpdateDocument({
+      ...docItem,
+      marginNotes: nextRaw,
+      updatedAt: Date.now(),
+    });
+    setEditingMarginNoteId(null);
+    setEditingMarginNoteText('');
+  };
+
+  const handleDeletePageMarginNote = (noteId: string) => {
+    const nextRaw = deleteNoteFromPage(
+      docItem.marginNotes,
+      currentPageKey,
+      fallbackPageId,
+      noteId
+    );
+    onUpdateDocument({
+      ...docItem,
+      marginNotes: nextRaw,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const showSideMarginRail = showMarginRail && !quietMode && !showSplit && !continuousReaderMode;
+
   return (
     <div className="flex-1 h-full flex overflow-hidden relative bg-[var(--bg-canvas)]">
-      {/* LEFT MANUSCRIPT BINDER (Full-height tinted rail, zero boxed cards) */}
+      {/* LEFT STATIONERY EDGE RAIL (Books, Pages, and @notes) */}
       {showLeft && (
-        <aside className="w-[248px] shrink-0 h-full border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col justify-between">
-          <div className="p-3.5 space-y-4 overflow-y-auto flex-1">
-            {/* Top row: <- Notebook, Sync, Music, Cards/Moodboard */}
-            <div className="flex items-center justify-between gap-1">
-              <button
-                onClick={onBackToNotebook}
-                className="flex items-center gap-1.5 px-2 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Notebook</span>
-              </button>
-
-              <div className="flex items-center gap-0.5 relative">
-                <span
-                  title={isOnline ? 'Cloud & local cached' : 'Offline mode (saved locally)'}
-                  className="p-1.5 text-[var(--text-muted)]"
-                >
-                  {isOnline ? <Cloud className="w-3.5 h-3.5" /> : <CloudOff className="w-3.5 h-3.5 text-amber-400" />}
-                </span>
-                <button
-                  onClick={() => setShowMusicPopover((v) => !v)}
-                  title={musicLabel}
-                  className={`p-1.5 rounded-[4px] transition-colors relative ${
-                    musicActive || showMusicPopover
-                      ? 'text-[var(--accent-primary)] bg-[var(--bg-elevated)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Music className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => setShowCardsDrawer((v) => !v)}
-                  title="Quick reference strip"
-                  className={`p-1.5 rounded-[4px] transition-colors ${
-                    showCardsDrawer
-                      ? 'text-[var(--accent-primary)] bg-[var(--bg-elevated)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                </button>
-              </div>
+        <aside
+          data-drafts-rail="true"
+          className="w-[244px] shrink-0 h-full bg-[var(--bg-sidebar)] flex flex-col justify-between"
+        >
+          <div className="px-4 py-4 space-y-6 overflow-y-auto flex-1">
+            {/* Wordmark */}
+            <div className="flex items-baseline justify-between gap-2 pb-1">
+              <span className="font-editorial text-lg tracking-tight text-[var(--text-primary)]">
+                October
+              </span>
+              <span className="text-[11px] font-mono-nums text-[var(--text-muted)]">
+                {isOnline ? 'Saved' : 'Offline'}
+              </span>
             </div>
 
-            {/* Project Header + Continuous Book Read Toggle (borderless) */}
-            <div className="relative pb-3.5 border-b border-[var(--border-hairline)] space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-editorial text-sm font-medium text-[var(--text-primary)] truncate">
-                    {docItem.title}
-                  </p>
-                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5 font-mono-nums">
-                    {totalManuscriptStats.totalWords} words · {storySections.length} ch
-                  </p>
+            {/* Books / Drafts Switcher */}
+            {allDocuments.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    Books
+                  </span>
+                  {onCreateDocument && (
+                    <button
+                      type="button"
+                      onClick={onCreateDocument}
+                      className="text-[11px] font-medium px-2 py-0.5 rounded-full text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/10 transition-colors"
+                    >
+                      + New
+                    </button>
+                  )}
                 </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowDocMenu((v) => !v);
-                  }}
-                  aria-label="Manuscript actions"
-                  className="p-1 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                >
-                  <MoreHorizontal className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-3 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setContinuousReaderMode(false)}
-                  className={`pb-0.5 border-b transition-colors ${
-                    !continuousReaderMode
-                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)] font-medium'
-                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Edit Section
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveDraftId(null);
-                    setContinuousReaderMode(true);
-                  }}
-                  className={`pb-0.5 border-b transition-colors ${
-                    continuousReaderMode
-                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)] font-medium'
-                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Full Read
-                </button>
-              </div>
-
-              {showDocMenu && (
-                <div className="absolute right-0 top-10 z-30 w-48 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-lg text-xs">
-                  <button
-                    onClick={() => {
-                      setSplitMode('compare');
-                      setShowDocMenu(false);
-                    }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                  >
-                    Compare Drafts & Cuttings
-                  </button>
-                  <button
-                    onClick={() => {
-                      copyShareUrl();
-                      setShowDocMenu(false);
-                    }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                  >
-                    Copy Circle URL
-                  </button>
-                  <button
-                    onClick={() => {
-                      onOpenFlipbook();
-                      setShowDocMenu(false);
-                    }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                  >
-                    Open Flipbook
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Chapters & Scenes (Draggable Reorder) */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between px-1 relative">
-                <span className="text-[11px] font-medium text-[var(--text-secondary)] inline-flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5" />
-                  Manuscript ({storySections.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowAddSectionMenu((v) => !v)}
-                  title="Add chapter, scene, research, or note"
-                  className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-
-                {showAddSectionMenu && (
-                  <div className="absolute right-0 top-7 z-30 w-44 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-xl text-xs">
-                    {(
-                      [
-                        { kind: 'chapter', label: '+ New Chapter' },
-                        { kind: 'scene', label: '+ New Scene' },
-                        { kind: 'research', label: '+ Research Doc' },
-                        { kind: 'note', label: '+ Story Note' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.kind}
-                        type="button"
-                        onClick={() => handleAddSection(opt.kind)}
-                        className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                <div className="space-y-1">
+                  {allDocuments.map((d) => {
+                    const isCurrent = d.id === docItem.id;
+                    return (
+                      <div
+                        key={d.id}
+                        className={`group flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition-colors ${
+                          isCurrent
+                            ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/65 hover:text-[var(--text-primary)]'
+                        }`}
                       >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                        <button
+                          type="button"
+                          onClick={() => onSelectDocument?.(d.id)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <p className="text-xs truncate">{d.title || 'Untitled'}</p>
+                          <p className="text-[10px] font-mono-nums opacity-70">
+                            {d.wordCount}w
+                          </p>
+                        </button>
+                        {allDocuments.length > 1 && onDeleteDocument && !isCurrent && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteDocument(d.id)}
+                            aria-label={`Delete ${d.title}`}
+                            className="opacity-0 group-hover:opacity-100 text-[11px] text-[var(--text-muted)] hover:text-red-500 px-1"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Pages / Chapters of Current Book */}
+            <div className="space-y-2 pt-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  Pages ({storySections.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleAddSection('chapter')}
+                  className="text-[11px] font-medium px-2 py-0.5 rounded-full text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/10 transition-colors"
+                >
+                  + Page
+                </button>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {storySections.map((sec) => {
                   const isActive = !continuousReaderMode && !activeDraftId && activeSection?.id === sec.id;
                   const isDropTarget = dragOverSectionId === sec.id && dragSectionId !== sec.id;
@@ -1362,19 +1473,16 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                         setContinuousReaderMode(false);
                         setActiveSectionId(sec.id);
                       }}
-                      className={`group flex items-center gap-1.5 px-2 py-2 rounded-[4px] cursor-pointer transition-colors ${
+                      className={`group flex items-center justify-between gap-2 px-3 py-2 rounded-xl cursor-pointer transition-colors ${
                         isActive
-                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/45 hover:text-[var(--text-primary)]'
+                          ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/55 hover:text-[var(--text-primary)]'
                       } ${isDropTarget ? 'ring-1 ring-[var(--ink-warm)]' : ''}`}
                     >
-                      <GripVertical className="w-3 h-3 text-[var(--text-muted)] opacity-45 group-hover:opacity-100 shrink-0 cursor-grab" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium truncate">{sec.title}</p>
-                        <p className="text-[10px] text-[var(--text-muted)] font-mono-nums">
-                          {sec.kind} · {sec.wordCount}w
-                        </p>
-                      </div>
+                      <span className="text-xs truncate flex-1">{sec.title}</span>
+                      <span className="text-[10px] opacity-70 font-mono-nums shrink-0">
+                        {sec.wordCount}w
+                      </span>
                       {sections.length > 1 && (
                         <button
                           type="button"
@@ -1382,141 +1490,151 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                             e.stopPropagation();
                             handleDeleteSection(sec.id);
                           }}
-                          title="Delete section"
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--text-muted)] hover:text-red-400"
+                          title="Delete page"
+                          className="opacity-0 group-hover:opacity-100 text-[11px] text-[var(--text-muted)] hover:text-red-500 pl-1"
                         >
-                          <Trash2 className="w-3 h-3" />
+                          ×
                         </button>
                       )}
                     </div>
                   );
                 })}
               </div>
-            </div>
 
-            {/* Research & Notes Folder */}
-            <div className="space-y-1.5 pt-1 border-t border-[var(--border-hairline)]/40">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[11px] font-medium text-[var(--text-secondary)] inline-flex items-center gap-1.5">
-                  <FolderOpen className="w-3.5 h-3.5" />
-                  Research & Notes ({researchSections.length})
-                </span>
+              {storySections.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => handleAddSection('research')}
-                  title="Add Research or Note"
-                  className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  onClick={() => {
+                    setActiveDraftId(null);
+                    setContinuousReaderMode((v) => !v);
+                  }}
+                  className={`text-[11px] px-3 py-1 rounded-full transition-colors ${
+                    continuousReaderMode
+                      ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
                 >
-                  <Plus className="w-3 h-3" />
+                  {continuousReaderMode ? 'Back to page editor' : 'Read full manuscript'}
                 </button>
-              </div>
-              {researchSections.length === 0 ? (
-                <p className="px-2 text-[11px] text-[var(--text-muted)]">
-                  Keep references & scene notes here.
-                </p>
-              ) : (
-                <div className="space-y-1">
-                  {researchSections.map((sec) => {
-                    const isActive = !continuousReaderMode && !activeDraftId && activeSection?.id === sec.id;
-                    return (
-                      <div
-                        key={sec.id}
-                        onClick={() => {
-                          setActiveDraftId(null);
-                          setContinuousReaderMode(false);
-                          setActiveSectionId(sec.id);
-                        }}
-                        className={`group flex items-center gap-2 px-2 py-1.5 rounded-[4px] cursor-pointer transition-colors ${
-                          isActive
-                            ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/45'
-                        }`}
-                      >
-                        <FileText className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
-                        <span className="text-xs truncate flex-1">{sec.title}</span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setReferenceSectionId(sec.id);
-                            setSplitMode('reference');
-                          }}
-                          title="Open side-by-side"
-                          className="opacity-0 group-hover:opacity-100 text-[10px] text-[var(--ink-warm)] hover:underline whitespace-nowrap"
-                        >
-                          Split
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
               )}
             </div>
 
-            {/* Alternate Drafts & Cuttings */}
-            <div className="space-y-2 pt-1 border-t border-[var(--border-hairline)]/40">
+            {/* Lightweight @character / place notes */}
+            <div className="space-y-2 pt-2">
               <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  Notes (@)
+                </span>
                 <button
-                  onClick={() => setDraftsExpanded((v) => !v)}
-                  className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  type="button"
+                  onClick={() => setAddingQuickNote((v) => !v)}
+                  className="text-[11px] font-medium px-2 py-0.5 rounded-full text-[var(--text-secondary)] hover:text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/10 transition-colors"
                 >
-                  <GitBranch className="w-3.5 h-3.5" />
-                  <span>Alternate Drafts ({drafts.length})</span>
-                  {draftsExpanded ? (
-                    <ChevronDown className="w-3 h-3" />
-                  ) : (
-                    <ChevronRight className="w-3 h-3" />
-                  )}
-                </button>
-                <button
-                  onClick={() => onCreateDraft(`Alternate ${drafts.length + 1}`)}
-                  title="Branch alternate draft"
-                  className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                >
-                  <Plus className="w-3.5 h-3.5" />
+                  {addingQuickNote ? 'Cancel' : '+ Note'}
                 </button>
               </div>
 
-              {draftsExpanded && (
+              {addingQuickNote && (
+                <form onSubmit={handleSaveQuickNote} className="space-y-2 py-1">
+                  <input
+                    type="text"
+                    value={newNoteTitle}
+                    onChange={(e) => setNewNoteTitle(e.target.value)}
+                    placeholder="Name (e.g. Nora)"
+                    aria-label="Character or place name"
+                    className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40"
+                  />
+                  <input
+                    type="text"
+                    value={newNoteRole}
+                    onChange={(e) => setNewNoteRole(e.target.value)}
+                    placeholder="Role or place (optional)"
+                    aria-label="Role or place"
+                    className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40"
+                  />
+                  <textarea
+                    rows={3}
+                    value={newNoteBody}
+                    onChange={(e) => setNewNoteBody(e.target.value)}
+                    placeholder="3 lines of notes…"
+                    aria-label="Short notes"
+                    className="w-full px-3 py-2 rounded-xl bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!newNoteTitle.trim()}
+                    className="w-full py-2 rounded-full bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/22 text-xs font-medium disabled:opacity-45 transition-colors"
+                  >
+                    Save note
+                  </button>
+                </form>
+              )}
+
+              {cards.length === 0 && !addingQuickNote ? (
+                <p className="text-[11px] text-[var(--text-muted)] leading-relaxed px-1">
+                  Add a person or place, then type <span className="font-mono-nums">@Name</span> on the page to peek anytime.
+                </p>
+              ) : (
                 <div className="space-y-0.5">
-                  {drafts.map((dr) => (
+                  {cards.slice(0, 14).map((card) => (
                     <button
-                      key={dr.id}
-                      onClick={() => {
-                        setContinuousReaderMode(false);
-                        setActiveDraftId(dr.id);
-                      }}
-                      className={`w-full text-left px-2 py-1.5 rounded-[4px] transition-colors flex items-center justify-between gap-2 ${
-                        activeDraftId === dr.id
-                          ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]/50 hover:text-[var(--text-primary)]'
-                      }`}
+                      key={card.id}
+                      type="button"
+                      onClick={() => openQuickPeekCard(card)}
+                      className="w-full text-left px-3 py-1.5 rounded-xl hover:bg-[var(--bg-elevated)]/65 transition-colors flex items-baseline justify-between gap-2"
                     >
-                      <span className="text-xs truncate">{dr.title}</span>
-                      <span className="text-[10px] text-[var(--text-muted)] font-mono-nums shrink-0">
-                        {dr.wordCount}w
+                      <span className="text-xs text-[var(--text-primary)] truncate">
+                        @{card.title}
                       </span>
+                      {card.subtitle && (
+                        <span className="text-[10px] text-[var(--text-muted)] truncate max-w-[90px]">
+                          {card.subtitle}
+                        </span>
+                      )}
                     </button>
                   ))}
-
-                  <button
-                    type="button"
-                    onClick={() => setSplitMode((m) => (m === 'compare' ? 'none' : 'compare'))}
-                    className="w-full py-1.5 px-2 rounded-[4px] text-[11px] text-[var(--ink-warm)] hover:bg-[var(--bg-elevated)]/50 flex items-center gap-1.5"
-                  >
-                    <Scissors className="w-3 h-3" />
-                    Compare &amp; Cuttings ({(docItem.cuttings || []).length})
-                  </button>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="p-3 border-t border-[var(--border-hairline)]/35 text-[11px] text-[var(--text-muted)] flex items-center justify-between">
-            <span>{activeDraft ? 'Alternate Draft' : continuousReaderMode ? 'Continuous Read' : 'Manuscript'}</span>
+          {/* Quiet Footer: Theme, Account, Hide */}
+          <div className="px-4 py-3 text-[11px] text-[var(--text-muted)] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              {onToggleTheme && (
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  className="hover:text-[var(--text-primary)] transition-colors"
+                >
+                  {theme === 'hearth-dusk' ? 'Paper' : 'Dusk'}
+                </button>
+              )}
+              {isSignedIn ? (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="hover:text-[var(--text-primary)] transition-colors truncate max-w-[90px]"
+                  title="Sign out"
+                >
+                  {currentUserName}
+                </button>
+              ) : (
+                onSignIn && (
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    className="hover:text-[var(--text-primary)] transition-colors"
+                  >
+                    Sign in
+                  </button>
+                )
+              )}
+            </div>
             <button
+              type="button"
               onClick={() => setLeftOpen(false)}
-              className="hover:text-[var(--text-primary)]"
+              className="hover:text-[var(--text-primary)] transition-colors"
             >
               Hide
             </button>
@@ -1525,18 +1643,19 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       )}
 
       {/* CENTER WRITING CANVAS */}
-      <div className="flex-1 h-full flex flex-col min-w-0 relative">
-        {/* Top Editor Header — Whisper-quiet editorial workspace bar */}
-        <header className="px-5 sm:px-7 py-2.5 border-b border-[var(--border-hairline)]/50 bg-[var(--bg-canvas)] flex items-center justify-between gap-4 shrink-0 opacity-75 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-          <div className="flex items-center gap-1.5 min-w-0">
+      <div className="@container flex-1 h-full flex flex-col min-w-0 relative">
+        {/* Top Editor Header — Container-Aware, Collision-Free, Lite & Roundy */}
+        <header className="px-3 sm:px-5 h-13 bg-[var(--bg-canvas)] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
             <button
               type="button"
               onClick={onBackToNotebook}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65 transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Desk</span>
             </button>
+
             <button
               type="button"
               onClick={() => {
@@ -1544,33 +1663,101 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 setLeftOpen((v) => !v);
               }}
               aria-expanded={showLeft}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap shrink-0 ${
                 showLeft
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65'
               }`}
             >
-              <ListTree className="w-3.5 h-3.5" />
-              <span>Chapters</span>
+              Pages
             </button>
+
+            {/* Writing Format / Mood Switcher — expands to pills when container has room, compacts to a soft select when sidebars are open */}
+            <div
+              role="group"
+              aria-label="Writing format"
+              className="hidden @[960px]:flex items-center gap-0.5 ml-1 p-0.5 rounded-full bg-[var(--bg-surface)]/80"
+            >
+              {(['novel', 'zine', 'letter', 'diary'] as WritingMood[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() =>
+                    onUpdateDocument({ ...docItem, mood: m, updatedAt: Date.now() })
+                  }
+                  className={`px-2.5 py-1 rounded-full text-[11.5px] capitalize transition-colors whitespace-nowrap ${
+                    docItem.mood === m
+                      ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+
+            <select
+              aria-label="Writing format"
+              value={docItem.mood}
+              onChange={(e) =>
+                onUpdateDocument({
+                  ...docItem,
+                  mood: e.target.value as WritingMood,
+                  updatedAt: Date.now(),
+                })
+              }
+              className="@[960px]:hidden ml-0.5 px-2.5 py-1 rounded-full bg-[var(--bg-surface)] text-[11.5px] capitalize text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer shrink-0"
+            >
+              {(['novel', 'zine', 'letter', 'diary'] as WritingMood[]).map((m) => (
+                <option
+                  key={m}
+                  value={m}
+                  className="bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                >
+                  {m}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0 relative" ref={moreMenuRef}>
-            {timerRunning && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMoreMenu(false);
-                  setShowGoalPopover(false);
-                  setShowTimerPopover((v) => !v);
-                }}
-                title="Active sprint timer"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-mono-nums text-xs whitespace-nowrap"
-              >
-                <Hourglass className="w-3 h-3" />
-                <span>{formatTimer(timerSeconds)}</span>
-              </button>
-            )}
+          <div className="flex items-center gap-1 shrink-0 relative" ref={moreMenuRef}>
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenStoryBible) {
+                  onOpenStoryBible('wiki');
+                } else {
+                  setShowCardsDrawer((v) => !v);
+                }
+              }}
+              title="Story Bible & World Reference"
+              className={`hidden @[540px]:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap ${
+                showCardsDrawer
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="hidden @[800px]:inline">Story Bible</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setQuietMode(false);
+                setSplitMode((curr) => (curr === 'none' ? 'wiki' : 'none'));
+              }}
+              aria-pressed={splitMode !== 'none'}
+              title="Split reference pane"
+              className={`hidden @[600px]:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap ${
+                splitMode !== 'none'
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65'
+              }`}
+            >
+              <Columns className="w-3.5 h-3.5" />
+              <span className="hidden @[880px]:inline">Split</span>
+            </button>
 
             <button
               type="button"
@@ -1578,20 +1765,38 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 setShowMoreMenu(false);
                 setShowGoalPopover(false);
                 setShowTimerPopover(false);
-                setStoryBibleTab('wiki');
-                setStoryBibleCardId(null);
-                setShowStoryBibleDrawer((v) => !v);
+                setShowBellPopover(false);
+                setShowMusicPopover((v) => !v);
               }}
-              aria-expanded={showStoryBibleDrawer}
-              title="Story Bible (Outline, Wiki, Cast, Moodboard, Timeline)"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs transition-colors whitespace-nowrap shrink-0 ${
-                showStoryBibleDrawer
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
+              aria-pressed={musicActive}
+              title={musicLabel}
+              className={`hidden @[480px]:inline-flex items-center gap-1 px-2 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap ${
+                musicActive || showMusicPopover
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65'
               }`}
             >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Story Bible</span>
+              <Music className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMoreMenu(false);
+                setShowGoalPopover(false);
+                setShowBellPopover(false);
+                setShowMusicPopover(false);
+                setShowTimerPopover((v) => !v);
+              }}
+              title="Sprint Timer"
+              className={`hidden @[480px]:inline-flex items-center gap-1 px-2 py-1.5 rounded-full text-xs font-mono-nums transition-colors whitespace-nowrap ${
+                timerRunning || showTimerPopover
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              {timerRunning && <span>{formatTimer(timerSeconds)}</span>}
             </button>
 
             <button
@@ -1600,28 +1805,69 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 setShowMoreMenu(false);
                 setShowTimerPopover(false);
                 setShowBellPopover(false);
+                setShowMusicPopover(false);
                 setShowGoalPopover((v) => !v);
               }}
               title="Word count & session goal"
-              className="font-mono-nums text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1.5 rounded-[4px] hover:bg-[var(--bg-elevated)]/60 transition-colors whitespace-nowrap"
+              className="hidden @[440px]:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full font-mono-nums text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65 transition-colors whitespace-nowrap"
             >
-              {activeWordCount}w
+              <span>{activeWordCount} words</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenFlipbook}
+              title="Read as Flipbook"
+              className="hidden @[520px]:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65 transition-colors whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span className="hidden @[860px]:inline">Read</span>
             </button>
 
             <button
               type="button"
               onClick={() => setQuietMode((v) => !v)}
               aria-pressed={quietMode}
-              aria-label="Focus Mode"
-              title={quietMode ? 'Exit Focus Mode (paragraph dimming off)' : 'Focus Mode (dim inactive paragraphs)'}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] text-xs transition-colors whitespace-nowrap shrink-0 ${
+              title={
+                quietMode
+                  ? 'Exit Focus Mode'
+                  : 'Focus Mode (dims surrounding paragraphs and centers active line)'
+              }
+              className={`px-2.5 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap shrink-0 ${
                 quietMode
                   ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65'
               }`}
             >
-              <Moon className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Focus</span>
+              Focus
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setQuietMode(false);
+                setShowMoreMenu(false);
+                if (showRight && rightTool !== 'share') {
+                  setRightOpen(false);
+                } else {
+                  setRightTool(rightTool === 'share' ? 'menu' : rightTool || 'menu');
+                  setRightOpen(true);
+                }
+              }}
+              aria-pressed={showRight && rightTool !== 'share'}
+              title="Inspector (Page & Format, Outline, Find & Replace, Spell Check, Comments, Version History)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs transition-colors whitespace-nowrap shrink-0 ${
+                showRight && rightTool !== 'share'
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] font-medium'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65'
+              }`}
+            >
+              {showRight && rightTool !== 'share' ? (
+                <PanelRightClose className="w-3.5 h-3.5" />
+              ) : (
+                <PanelRightOpen className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden @[720px]:inline">Inspector</span>
             </button>
 
             <button
@@ -1638,14 +1884,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   setRightOpen(true);
                 }
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 showRight && rightTool === 'share'
-                  ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)]'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 border border-[var(--border-hairline)]'
+                  ? 'bg-[var(--accent-primary)]/20 text-[var(--accent-primary)]'
+                  : 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20'
               }`}
             >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>Share</span>
+              Share
             </button>
 
             <button
@@ -1654,45 +1899,81 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 setShowGoalPopover(false);
                 setShowTimerPopover(false);
                 setShowBellPopover(false);
+                setShowMusicPopover(false);
                 setShowMoreMenu((v) => !v);
               }}
-              aria-label="More studio tools"
+              aria-label="More editor tools"
               aria-expanded={showMoreMenu}
-              title="More tools & page settings"
-              className={`p-1.5 rounded-[4px] transition-colors shrink-0 ${
+              className={`p-1.5 rounded-full transition-colors shrink-0 ${
                 showMoreMenu
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60'
+                  ? 'bg-[var(--accent-primary)]/12 text-[var(--accent-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65'
               }`}
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
 
-            {/* Consolidated ⋯ Studio Menu */}
+            {/* Full Editor Tools Menu */}
             {showMoreMenu && (
               <div
                 role="menu"
-                aria-label="Studio tools"
-                className="absolute right-0 top-10 z-50 w-[276px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl p-1.5 text-xs space-y-0.5"
+                aria-label="Editor tools"
+                className="absolute right-0 top-11 z-50 w-[240px] max-h-[75vh] overflow-y-auto rounded-2xl bg-[var(--bg-surface)] shadow-2xl ring-1 ring-[var(--border-hairline)] p-2 text-xs space-y-0.5"
               >
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setStoryBibleTab('wiki');
-                    setStoryBibleCardId(null);
-                    setShowStoryBibleDrawer((v) => !v);
+                    onOpenFlipbook();
                     setShowMoreMenu(false);
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                  className="w-full text-left px-3 py-2 rounded-xl text-[var(--text-primary)] font-medium hover:bg-[var(--bg-elevated)]/70 transition-colors"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <BookOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Story Bible</span>
+                  Read as Flipbook
+                </button>
+
+                {onPreviewBookLink && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      onPreviewBookLink(docItem);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
+                  >
+                    Preview book link →
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowFormattingBar((v) => !v);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
+                >
+                  <span>Formatting bar</span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {showFormattingBar ? 'On' : 'Off'}
                   </span>
-                  {showStoryBibleDrawer && (
-                    <span className="text-[10px] text-[var(--accent-primary)] font-medium">Open</span>
-                  )}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMarginRail((v) => !v);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
+                >
+                  <span>Page margin notes</span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {showMarginRail ? 'Shown' : 'Hidden'}
+                  </span>
                 </button>
 
                 <button
@@ -1700,32 +1981,49 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   role="menuitem"
                   onClick={() => {
                     setQuietMode(false);
-                    setSplitMode((m) => (m === 'none' ? 'wiki' : 'none'));
+                    setRightOpen((v) => !v);
+                    if (!rightOpen) setRightTool('comments');
                     setShowMoreMenu(false);
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Columns className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Split View</span>
+                  <span>Inspector &amp; notes</span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {showRight ? 'Open' : 'Off'}
                   </span>
-                  {showSplit && (
-                    <span className="text-[10px] text-[var(--accent-primary)] font-medium">On</span>
-                  )}
+                </button>
+
+                <div className="my-1.5" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    if (onOpenStoryBible) {
+                      onOpenStoryBible('wiki');
+                    } else {
+                      setShowCardsDrawer((v) => !v);
+                    }
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
+                >
+                  Story Bible &amp; World
                 </button>
 
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setShowWritingRoomModal(true);
+                    setQuietMode(false);
+                    setSplitMode((curr) => (curr === 'none' ? 'wiki' : 'none'));
                     setShowMoreMenu(false);
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <LampDesk className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Room &amp; Sound</span>
+                  <span>Split reference pane</span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {splitMode !== 'none' ? 'On' : 'Off'}
                   </span>
                 </button>
 
@@ -1736,15 +2034,12 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     setShowMusicPopover((v) => !v);
                     setShowMoreMenu(false);
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Music className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Music Player</span>
+                  <span>Writing music</span>
+                  <span className="text-[10px] text-[var(--text-muted)]">
+                    {musicActive ? 'Playing' : 'Off'}
                   </span>
-                  {musicActive && (
-                    <span className="text-[10px] text-[var(--accent-primary)] font-medium">Playing</span>
-                  )}
                 </button>
 
                 <button
@@ -1754,50 +2049,12 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     setShowTimerPopover(true);
                     setShowMoreMenu(false);
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Hourglass className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Sprint Timer</span>
+                  <span>Sprint timer</span>
+                  <span className="font-mono-nums text-[10px] text-[var(--text-muted)]">
+                    {timerRunning ? formatTimer(timerSeconds) : '25:00'}
                   </span>
-                  {timerRunning && (
-                    <span className="font-mono-nums text-[10px] text-[var(--accent-primary)]">
-                      {formatTimer(timerSeconds)}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setQuietMode(false);
-                    setRightTool('menu');
-                    setRightOpen((v) => !v);
-                    setShowMoreMenu(false);
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <PanelRightOpen className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Inspector</span>
-                  </span>
-                  {showRight && (
-                    <span className="text-[10px] text-[var(--accent-primary)] font-medium">Open</span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    onOpenFlipbook();
-                    setShowMoreMenu(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[5px] text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-                  <span>Read as Flipbook</span>
                 </button>
 
                 <div className="my-1 border-t border-[var(--border-hairline)]/60" />
@@ -1806,118 +2063,67 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setQuietMode((v) => !v);
-                    setShowMoreMenu(false);
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Moon className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Focus Mode</span>
-                  </span>
-                  <span className="text-[10px] text-[var(--text-muted)]">
-                    {quietMode ? 'On' : 'Esc'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setShowFormattingBar((v) => !v);
-                    setShowMoreMenu(false);
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Type className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Formatting Toolbar</span>
-                  </span>
-                  <span className="text-[10px] text-[var(--text-muted)]">
-                    {showFormattingBar ? 'Shown' : 'Hidden'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
                     setQuietMode(false);
-                    setRightTool('comments');
+                    setRightTool('history');
                     setRightOpen(true);
                     setShowMoreMenu(false);
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                  className="w-full text-left px-2.5 py-2 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <MessageSquare className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Comments &amp; Notes</span>
-                  </span>
-                  {comments.length > 0 && (
-                    <span className="font-mono-nums text-[10px] text-[var(--accent-primary)]">
-                      {comments.length}
-                    </span>
-                  )}
+                  Version history
                 </button>
 
-                {/* Page Format (Mood) moved into document settings */}
-                <div className="my-1 border-t border-[var(--border-hairline)]/60 pt-2 pb-1 px-2">
-                  <p className="text-[10.5px] text-[var(--text-muted)] mb-1.5">Page format</p>
-                  <div className="grid grid-cols-5 gap-1">
-                    {MOOD_OPTIONS.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateDocument({ ...docItem, mood: m.id, updatedAt: Date.now() })
-                        }
-                        title={m.hint}
-                        className={`px-1 py-1 rounded-[4px] text-[11px] text-center transition-colors whitespace-nowrap ${
-                          docItem.mood === m.id
-                            ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setQuietMode(false);
+                    setRightTool('find');
+                    setRightOpen(true);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full text-left px-2.5 py-2 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  Find &amp; replace
+                </button>
 
-                <div className="my-1 border-t border-[var(--border-hairline)]/60" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowCoverStudio(true);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full text-left px-2.5 py-2 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  Book cover studio
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowStickerStudio(true);
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full text-left px-2.5 py-2 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                >
+                  Stickers
+                </button>
 
                 {onOpenIndieStudio && (
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => {
-                      onOpenIndieStudio();
                       setShowMoreMenu(false);
+                      onOpenIndieStudio();
                     }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                    className="w-full text-left px-2.5 py-2 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
                   >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Paper &amp; Skins Studio</span>
+                    Indie Studio &amp; CSS
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setShowCardsDrawer((v) => !v);
-                    setShowMoreMenu(false);
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <LayoutGrid className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span>Story Reference Strip</span>
-                  </span>
-                  <span className="text-[10px] text-[var(--text-muted)]">
-                    {showCardsDrawer ? 'Shown' : 'Hidden'}
-                  </span>
-                </button>
 
                 <button
                   type="button"
@@ -1926,10 +2132,9 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     setShowMoreMenu(false);
                     onOpenSettings();
                   }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                  className="w-full text-left px-2.5 py-2 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
                 >
-                  <Settings className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                  <span>Settings</span>
+                  Settings
                 </button>
               </div>
             )}
@@ -2180,11 +2385,15 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         <div ref={splitContainerRef} className="flex-1 flex min-h-0 overflow-hidden relative">
           {/* Primary Manuscript Pane */}
           <div
+            ref={editorScrollRef}
+            data-typewriter-scroll={quietMode ? 'true' : 'false'}
             style={{
               width: showSplit ? `${splitPercent}%` : '100%',
               background: roomLighting.canvasBg || undefined,
             }}
-            className="h-full overflow-y-auto px-4 sm:px-10 pt-7 pb-28 transition-[background] duration-300"
+            className={`h-full overflow-y-auto px-4 sm:px-10 pt-8 transition-[background] duration-300 ${
+              quietMode ? 'pb-[48vh]' : 'pb-28'
+            }`}
           >
             {continuousReaderMode ? (
               /* CONTINUOUS COMPLETE MANUSCRIPT READER */
@@ -2239,17 +2448,62 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 ))}
               </div>
             ) : (
-              /* SINGLE CHAPTER / SCENE / DRAFT EDITOR */
+              /* SINGLE PAGE SHEET + PER-PAGE MARGIN NOTES */
               <div
-                style={{
-                  transform: `scale(${zoomPercent / 100})`,
-                  transformOrigin: 'top center',
-                  backgroundColor: roomLighting.paperBg || undefined,
-                  color: roomLighting.paperInk || undefined,
-                  ...roomTextureStyle,
-                }}
-                className={`${measureClass} mx-auto relative transition-all ${sheetSurfaceClass}`}
+                className={`mx-auto flex flex-col @[1060px]:flex-row items-start justify-center gap-6 ${
+                  showSideMarginRail ? 'max-w-[1140px]' : measureClass
+                }`}
               >
+                <div
+                  data-writing-page="true"
+                  style={{
+                    transform: `scale(${zoomPercent / 100})`,
+                    transformOrigin: 'top center',
+                    backgroundColor: roomLighting.paperBg || undefined,
+                    color: roomLighting.paperInk || undefined,
+                    ...roomTextureStyle,
+                  }}
+                  className={`${measureClass} flex-1 min-w-0 relative transition-all flex flex-col ${sheetSurfaceClass}`}
+                >
+                  {/* Quiet Page Number & Margin Toggle Header */}
+                  <div className="flex items-center justify-between gap-3 mb-6 text-[11.5px] text-[var(--text-muted)] select-none">
+                    <span className="font-mono-nums">
+                      {activeDraft
+                        ? activeDraft.title
+                        : `Page ${activePageIndex + 1} of ${Math.max(1, storySections.length)}`}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {!quietMode && (
+                        <button
+                          type="button"
+                          onClick={() => setShowMarginRail((v) => !v)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full transition-colors ${
+                            showMarginRail
+                              ? 'bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] font-medium'
+                              : 'hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <StickyNote className="w-3 h-3" />
+                          <span>
+                            Margin notes
+                            {activePageMarginNotes.length > 0
+                              ? ` (${activePageMarginNotes.length})`
+                              : ''}
+                          </span>
+                        </button>
+                      )}
+                      {!activeDraft && (
+                        <button
+                          type="button"
+                          onClick={() => handleAddSection('chapter')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] transition-colors"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>New page</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 {/* Placed Stickers on Page */}
                 {(docItem.stickers || []).map((st) => (
                   <div
@@ -2452,52 +2706,100 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                       onUpdateDocument({ ...docItem, title: e.target.value, updatedAt: Date.now() });
                     }
                   }}
-                  placeholder="Chapter or Document Title"
-                  className="w-full bg-transparent font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-current placeholder:opacity-45 focus:outline-none mb-2"
+                  placeholder="Page or Chapter Title"
+                  className="w-full bg-transparent font-editorial text-3xl sm:text-4xl font-medium tracking-tight text-current placeholder:opacity-40 focus:outline-none mb-5"
                 />
-                <hr className="w-12 border-0 border-t border-[var(--border-hairline)] mb-5" />
 
                 {quickPeekCard && (
-                  <div className="mb-4 rounded-[6px] border border-[var(--accent-primary)]/35 bg-[var(--bg-surface)] p-4 shadow-md flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2 text-[11px] font-medium text-[var(--accent-primary)]">
-                        <span>Story Bible Quick-Peek</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="uppercase tracking-wider">{quickPeekCard.cardType || 'entry'}</span>
+                  <div
+                    data-character-peek="true"
+                    className="mb-5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-md flex items-start gap-4"
+                  >
+                    {quickPeekCard.imageUrl && (
+                      <img
+                        src={quickPeekCard.imageUrl}
+                        alt={quickPeekCard.title}
+                        className="w-14 h-16 object-cover rounded-[2px] border border-[var(--border-hairline)] shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div className="flex items-baseline gap-2 min-w-0">
+                          <h4 className="font-editorial text-lg font-medium text-[var(--text-primary)] truncate">
+                            @{quickPeekCard.title}
+                          </h4>
+                          {quickPeekCard.subtitle && (
+                            <span className="text-xs text-[var(--text-muted)] truncate">
+                              · {quickPeekCard.subtitle}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 text-xs">
+                          {onUpdateCard && !editingPeekNotes && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPeekNotesDraft(quickPeekCard.notes || '');
+                                setEditingPeekNotes(true);
+                              }}
+                              className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                            >
+                              Edit
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuickPeekCard(null);
+                              setEditingPeekNotes(false);
+                            }}
+                            className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                            aria-label="Close note card"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
-                      <h4 className="font-editorial text-lg font-medium text-[var(--text-primary)]">
-                        {quickPeekCard.title}
-                      </h4>
-                      {quickPeekCard.subtitle && (
-                        <p className="text-xs text-[var(--text-muted)]">{quickPeekCard.subtitle}</p>
-                      )}
-                      {quickPeekCard.notes && (
-                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-3">
-                          {quickPeekCard.notes}
+
+                      {editingPeekNotes ? (
+                        <div className="space-y-2 pt-1">
+                          <textarea
+                            rows={3}
+                            value={peekNotesDraft}
+                            onChange={(e) => setPeekNotesDraft(e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+                          />
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = {
+                                  ...quickPeekCard,
+                                  notes: peekNotesDraft.trim(),
+                                  updatedAt: Date.now(),
+                                };
+                                onUpdateCard?.(updated);
+                                setQuickPeekCard(updated);
+                                setEditingPeekNotes(false);
+                              }}
+                              className="px-2.5 py-1 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingPeekNotes(false)}
+                              className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed whitespace-pre-line line-clamp-3">
+                          {quickPeekCard.notes || 'No notes yet. Click Edit to jot 3 lines.'}
                         </p>
                       )}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStoryBibleCardId(quickPeekCard.id);
-                          setStoryBibleTab(quickPeekCard.cardType === 'character' ? 'characters' : 'wiki');
-                          setShowStoryBibleDrawer(true);
-                          setQuickPeekCard(null);
-                        }}
-                        className="px-2.5 py-1.5 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-90"
-                      >
-                        Open in Drawer
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setQuickPeekCard(null)}
-                        className="p-1.5 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                        aria-label="Close quick-peek card"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
                     </div>
                   </div>
                 )}
@@ -2566,6 +2868,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     onInput={handleContentInput}
                     onKeyDown={handleEditorKeyDown}
                     onClick={handleEditorClick}
+                    onMouseOver={handleEditorMouseOver}
                     onMouseUp={handleEditorMouseUp}
                     style={{
                       fontSize: `${writingRoom.fontSizePx}px`,
@@ -2578,7 +2881,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                           ? roomLighting.accent || '#E5A93B'
                           : undefined,
                     }}
-                    className={`october-editor min-h-[420px] ${typoClass} ${
+                    className={`october-editor min-h-[54vh] ${typoClass} ${
                       docItem.mood === 'diary'
                         ? 'mood-diary-paper'
                         : docItem.mood === 'novel'
@@ -2587,6 +2890,170 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     }`}
                   />
                 </div>
+
+                {/* Quiet Page Footer Navigation */}
+                {!activeDraft && (
+                  <div className="mt-auto pt-10 flex items-center justify-between gap-3 text-xs text-[var(--text-muted)] select-none">
+                    <button
+                      type="button"
+                      disabled={activePageIndex <= 0}
+                      onClick={() => {
+                        const prev = storySections[activePageIndex - 1];
+                        if (prev) setActiveSectionId(prev.id);
+                      }}
+                      className="px-3 py-1.5 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] disabled:opacity-30 transition-colors"
+                    >
+                      ← Previous page
+                    </button>
+                    <span className="font-mono-nums text-[11px]">
+                      {activePageIndex + 1} / {Math.max(1, storySections.length)}
+                    </span>
+                    {activePageIndex < storySections.length - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = storySections[activePageIndex + 1];
+                          if (next) setActiveSectionId(next.id);
+                        }}
+                        className="px-3 py-1.5 rounded-full hover:bg-[var(--bg-elevated)]/70 hover:text-[var(--text-primary)] transition-colors"
+                      >
+                        Next page →
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleAddSection('chapter')}
+                        className="px-3 py-1.5 rounded-full bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/18 font-medium transition-colors"
+                      >
+                        + Next page
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* PER-PAGE MARGIN NOTES COLUMN */}
+              {showSideMarginRail && (
+                <aside
+                  data-page-margin-notes="true"
+                  aria-label="Page margin notes"
+                  className="w-full @[1060px]:w-[252px] shrink-0 @[1060px]:sticky @[1060px]:top-4 rounded-2xl bg-[var(--bg-surface)]/85 p-4 space-y-3 shadow-[0_2px_16px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_20px_rgba(0,0,0,0.22)] ring-1 ring-[var(--border-hairline)]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <StickyNote className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                      <span className="text-xs font-medium text-[var(--text-primary)]">
+                        Page {activePageIndex + 1} notes
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowMarginRail(false)}
+                      aria-label="Hide margin notes"
+                      className="p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/65 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {activePageMarginNotes.length === 0 ? (
+                    <p className="text-[11.5px] text-[var(--text-muted)] leading-relaxed">
+                      No margin notes on this page yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-0.5">
+                      {activePageMarginNotes.map((note) => {
+                        const isEditing = editingMarginNoteId === note.id;
+                        return (
+                          <div
+                            key={note.id}
+                            className="group rounded-xl bg-[var(--bg-canvas)]/90 p-3 text-xs space-y-1.5"
+                          >
+                            {isEditing ? (
+                              <div className="space-y-2">
+                                <textarea
+                                  rows={3}
+                                  value={editingMarginNoteText}
+                                  onChange={(e) => setEditingMarginNoteText(e.target.value)}
+                                  className="w-full rounded-lg bg-[var(--bg-surface)] p-2 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40"
+                                />
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSaveEditedMarginNote(note.id)}
+                                    className="px-2.5 py-1 rounded-full bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] text-[11px] font-medium"
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingMarginNoteId(null);
+                                      setEditingMarginNoteText('');
+                                    }}
+                                    className="px-2 py-1 rounded-full text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                <p className="text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap break-words">
+                                  {note.text}
+                                </p>
+                                <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity pt-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingMarginNoteId(note.id);
+                                      setEditingMarginNoteText(note.text);
+                                    }}
+                                    className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeletePageMarginNote(note.id)}
+                                    className="text-[11px] text-[var(--text-muted)] hover:text-rose-500"
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleAddPageMarginNote} className="space-y-2 pt-1">
+                    <textarea
+                      rows={2}
+                      value={marginNoteInput}
+                      onChange={(e) => setMarginNoteInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                          e.preventDefault();
+                          handleAddPageMarginNote();
+                        }
+                      }}
+                      placeholder="Jot a margin note for this page…"
+                      aria-label="New margin note for this page"
+                      className="w-full rounded-xl bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40 resize-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!marginNoteInput.trim()}
+                      className="w-full py-1.5 rounded-full bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 text-xs font-medium disabled:opacity-40 transition-colors"
+                    >
+                      + Add note
+                    </button>
+                  </form>
+                </aside>
+              )}
               </div>
             )}
           </div>
@@ -3025,18 +3492,43 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         {/* Formatting Toolbar (visible by default; hidden in Focus Mode or toggleable in ⋯) */}
         {showFormattingBar && !quietMode && (
         <div
+          aria-label="Formatting toolbar"
           className={
             customization.toolbarDock === 'top'
-              ? 'order-first mx-auto mt-2 mb-1 z-30 max-w-[95%] overflow-x-auto transition-opacity duration-200'
-              : 'absolute bottom-4 left-1/2 -translate-x-1/2 z-30 max-w-[95%] overflow-x-auto transition-opacity duration-200'
+              ? 'order-first mx-auto mt-2 mb-1 z-30 max-w-[96%] overflow-x-auto transition-opacity duration-200'
+              : 'absolute bottom-4 left-1/2 -translate-x-1/2 z-30 max-w-[96%] overflow-x-auto transition-opacity duration-200'
           }
         >
-          <div className="flex items-center gap-1 px-3 py-1.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-md">
-            <button onClick={() => execFormat('undo')} title="Undo" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+          <div className="flex items-center gap-0.5 sm:gap-1 px-3 py-1.5 rounded-full bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-[0_6px_28px_rgba(0,0,0,0.10)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)] ring-1 ring-[var(--border-hairline)]">
+            <button type="button" onClick={() => execFormat('undo')} title="Undo" className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               <Undo2 className="w-4 h-4" />
             </button>
-            <button onClick={() => execFormat('redo')} title="Redo" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+            <button type="button" onClick={() => execFormat('redo')} title="Redo" className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               <Redo2 className="w-4 h-4" />
+            </button>
+
+            <div className="w-px h-4 bg-[var(--border-hairline)] mx-1" />
+
+            <button type="button" onClick={() => execFormat('formatBlock', 'H1')} title="Heading 1" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <Heading1 className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => execFormat('formatBlock', 'H2')} title="Heading 2" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <Heading2 className="w-4 h-4" />
+            </button>
+
+            <div className="w-px h-4 bg-[var(--border-hairline)] mx-1" />
+
+            <button type="button" onClick={() => execFormat('bold')} title="Bold" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]">
+              <Bold className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => execFormat('italic')} title="Italic" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]">
+              <Italic className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => execFormat('underline')} title="Underline" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]">
+              <Underline className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={handleInsertSpoiler} title="Spoiler (select text to blur)" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <EyeOff className="w-4 h-4" />
             </button>
 
             <div className="w-px h-4 bg-[var(--border-hairline)] mx-1" />
@@ -3044,6 +3536,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             {/* Text Color */}
             <div className="relative">
               <button
+                type="button"
                 onClick={() => {
                   setShowColorMenu((v) => !v);
                   setShowHighlightMenu(false);
@@ -3058,6 +3551,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   {['#F4F1EA', '#E5A93B', '#60A5FA', '#8FB996', '#F87171', '#18181B'].map((c) => (
                     <button
                       key={c}
+                      type="button"
                       onClick={() => {
                         execFormat('foreColor', c);
                         setShowColorMenu(false);
@@ -3073,6 +3567,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             {/* Highlight Color */}
             <div className="relative">
               <button
+                type="button"
                 onClick={() => {
                   setShowHighlightMenu((v) => !v);
                   setShowColorMenu(false);
@@ -3088,6 +3583,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     (c, idx) => (
                       <button
                         key={idx}
+                        type="button"
                         onClick={() => {
                           execFormat('hiliteColor', c);
                           setShowHighlightMenu(false);
@@ -3103,42 +3599,48 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
             <div className="w-px h-4 bg-[var(--border-hairline)] mx-1" />
 
-            <button onClick={() => execFormat('bold')} title="Bold" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]">
-              <Bold className="w-4 h-4" />
+            <button type="button" onClick={() => execFormat('insertUnorderedList')} title="Bullet list" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <List className="w-4 h-4" />
             </button>
-            <button onClick={() => execFormat('italic')} title="Italic" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]">
-              <Italic className="w-4 h-4" />
+            <button type="button" onClick={() => execFormat('insertOrderedList')} title="Numbered list" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <ListOrdered className="w-4 h-4" />
             </button>
-            <button onClick={() => execFormat('underline')} title="Underline" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]">
-              <Underline className="w-4 h-4" />
+            <button type="button" onClick={() => execFormat('justifyLeft')} title="Align left" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <AlignLeft className="w-4 h-4" />
             </button>
-            <button onClick={handleInsertSpoiler} title="Spoiler (select text to blur)" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
-              <EyeOff className="w-4 h-4" />
+            <button type="button" onClick={() => execFormat('justifyCenter')} title="Align center" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <AlignCenter className="w-4 h-4" />
             </button>
 
             <div className="w-px h-4 bg-[var(--border-hairline)] mx-1" />
 
-            <button onClick={handleInsertLink} title="Insert link" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+            <button type="button" onClick={handleInsertLink} title="Insert link" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               <Link2 className="w-4 h-4" />
             </button>
             <label title="Insert image" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] cursor-pointer">
               <ImageIcon className="w-4 h-4" />
               <input type="file" accept="image/*" onChange={handleInsertImage} className="hidden" />
             </label>
-            <button onClick={() => execFormat('formatBlock', 'BLOCKQUOTE')} title="Blockquote" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+            <button type="button" onClick={() => execFormat('formatBlock', 'BLOCKQUOTE')} title="Blockquote" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               <Quote className="w-4 h-4" />
             </button>
-            <button onClick={() => execFormat('insertHorizontalRule')} title="Divider" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+            <button type="button" onClick={() => execFormat('insertHorizontalRule')} title="Divider" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               <Minus className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => execFormat('outdent')} title="Unindent" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <Outdent className="w-4 h-4" />
+            </button>
+            <button type="button" onClick={() => execFormat('indent')} title="Indent" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <Indent className="w-4 h-4" />
             </button>
 
             <div className="w-px h-4 bg-[var(--border-hairline)] mx-1" />
 
-            <button onClick={() => execFormat('outdent')} title="Unindent" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
-              <Outdent className="w-4 h-4" />
+            <button type="button" onClick={() => setShowStickerStudio(true)} title="Stickers" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <Sticker className="w-4 h-4" />
             </button>
-            <button onClick={() => execFormat('indent')} title="Indent" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
-              <Indent className="w-4 h-4" />
+            <button type="button" onClick={() => setShowCoverStudio(true)} title="Book cover studio" className="p-1.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+              <Palette className="w-4 h-4" />
             </button>
 
             <div className="w-px h-4 bg-[var(--border-hairline)] mx-1" />
@@ -3159,13 +3661,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         )}
       </div>
 
-      {/* RIGHT INSPECTOR SIDEBAR (Quiet Edge) */}
+      {/* RIGHT INSPECTOR SIDEBAR */}
       {showRight && (
-        <aside className="w-[286px] shrink-0 h-full border-l border-[var(--border-hairline)]/35 bg-[var(--bg-sidebar)]/80 flex flex-col justify-between">
+        <aside className="w-[280px] shrink-0 h-full bg-[var(--bg-sidebar)] flex flex-col justify-between">
           {rightTool === 'menu' ? (
             <>
-              <div className="p-3 space-y-1 overflow-y-auto">
-                <p className="px-2.5 py-1.5 text-xs font-medium text-[var(--text-muted)]">
+              <div className="p-3.5 space-y-1 overflow-y-auto">
+                <p className="px-3 py-1.5 text-xs font-medium text-[var(--text-muted)]">
                   Studio Tools
                 </p>
                 {(
@@ -3183,7 +3685,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     <button
                       key={item.id}
                       onClick={() => setRightTool(item.id)}
-                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-[4px] text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
                     >
                       <span className="flex items-center gap-3">
                         <Icon className="w-4 h-4" />
@@ -3196,7 +3698,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
                 <button
                   onClick={onOpenFlipbook}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-[4px] text-sm text-[var(--ink-warm)] hover:bg-[var(--bg-elevated)] transition-colors font-medium"
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/10 transition-colors font-medium"
                 >
                   <span className="flex items-center gap-3">
                     <BookOpen className="w-4 h-4" />
@@ -3207,7 +3709,11 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
                 {(
                   [
-                    { id: 'margin', label: 'Margin notes', icon: StickyNote },
+                    {
+                      id: 'margin',
+                      label: `Margin notes (${activePageMarginNotes.length})`,
+                      icon: StickyNote,
+                    },
                     { id: 'comments', label: `Comments (${comments.length})`, icon: MessageSquare },
                     { id: 'share', label: 'Share & export', icon: Share2 },
                     { id: 'collaborators', label: 'Collaborators', icon: Users },
@@ -3219,7 +3725,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                     <button
                       key={item.id}
                       onClick={() => setRightTool(item.id)}
-                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-[4px] text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/70 transition-colors"
                     >
                       <span className="flex items-center gap-3">
                         <Icon className="w-4 h-4" />
@@ -3231,10 +3737,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 })}
               </div>
 
-              <div className="p-3 border-t border-[var(--border-hairline)]">
+              <div className="p-3.5">
                 <button
                   onClick={() => onCreateDraft(`Draft ${drafts.length + 1}`)}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-[4px] text-xs font-medium bg-[var(--text-primary)] text-[var(--bg-canvas)] hover:opacity-90 transition-opacity"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-full text-xs font-medium bg-[var(--accent-primary)]/12 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/20 transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   New Draft
@@ -3243,7 +3749,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             </>
           ) : (
             <div className="flex-1 flex flex-col min-h-0">
-              <div className="px-4 py-3 border-b border-[var(--border-hairline)] flex items-center gap-2">
+              <div className="px-4 py-3 flex items-center gap-2">
                 <button
                   onClick={() => setRightTool('menu')}
                   className="p-1 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
@@ -3278,10 +3784,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                               onUpdateDocument({ ...docItem, mood: m.id, updatedAt: Date.now() })
                             }
                             title={m.hint}
-                            className={`px-2.5 py-1.5 rounded-[5px] text-xs transition-colors ${
+                            className={`px-3 py-1.5 rounded-full text-xs transition-colors ${
                               docItem.mood === m.id
-                                ? 'bg-[var(--accent-primary)] text-[var(--accent-contrast)] font-medium'
-                                : 'border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                ? 'bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] font-medium'
+                                : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                             }`}
                           >
                             {m.label}
@@ -3584,25 +4090,56 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   </div>
                 )}
 
-                {/* MARGIN NOTES */}
+                {/* PER-PAGE MARGIN NOTES */}
                 {rightTool === 'margin' && (
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     <p className="text-[var(--text-muted)]">
-                      Private writer scratchpad for plot reminders and ideas:
+                      Margin notes for Page {activePageIndex + 1} ({activeSection?.title || docItem.title}):
                     </p>
-                    <textarea
-                      rows={12}
-                      value={docItem.marginNotes || ''}
-                      onChange={(e) =>
-                        onUpdateDocument({
-                          ...docItem,
-                          marginNotes: e.target.value,
-                          updatedAt: Date.now(),
-                        })
-                      }
-                      placeholder="Jot down scene cues, character motives, or research links..."
-                      className="w-full p-3 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] leading-relaxed focus:outline-none focus:border-[var(--accent-primary)]"
-                    />
+                    <form onSubmit={handleAddPageMarginNote} className="space-y-2">
+                      <textarea
+                        rows={3}
+                        value={marginNoteInput}
+                        onChange={(e) => setMarginNoteInput(e.target.value)}
+                        placeholder="Add a margin note for this page…"
+                        className="w-full p-3 rounded-xl bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] leading-relaxed focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]/40"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!marginNoteInput.trim()}
+                        className="w-full py-2 rounded-full bg-[var(--accent-primary)]/14 text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/22 font-medium disabled:opacity-40 transition-colors"
+                      >
+                        + Add margin note
+                      </button>
+                    </form>
+
+                    {activePageMarginNotes.length === 0 ? (
+                      <p className="text-[var(--text-muted)] text-center py-4">
+                        No notes on this page yet.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {activePageMarginNotes.map((note) => (
+                          <div
+                            key={note.id}
+                            className="p-3 rounded-xl bg-[var(--bg-surface)] space-y-1.5"
+                          >
+                            <p className="text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap">
+                              {note.text}
+                            </p>
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePageMarginNote(note.id)}
+                                className="text-[11px] text-[var(--text-muted)] hover:text-rose-500"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -3694,15 +4231,24 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 {/* SHARE & EXPORT */}
                 {rightTool === 'share' && (
                   <div className="space-y-4">
-                    <div className="p-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                    <div className="pb-3 border-b border-[var(--border-hairline)] space-y-2.5">
                       <div className="min-w-0">
-                        <p className="font-editorial text-sm text-[var(--text-primary)] truncate">
-                          {docItem.title}
+                        <p className="font-editorial text-base text-[var(--text-primary)] truncate">
+                          {docItem.title || 'Untitled'}
                         </p>
                         <p className="text-[11px] text-[var(--text-muted)]">
-                          Share link or export file
+                          Send friends a quiet chapbook link where they can highlight lines in the margin.
                         </p>
                       </div>
+                      {onPreviewBookLink && (
+                        <button
+                          type="button"
+                          onClick={() => onPreviewBookLink(docItem)}
+                          className="w-full py-2 px-3 rounded-[4px] bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs font-medium hover:opacity-92 transition-opacity"
+                        >
+                          Open book link preview →
+                        </button>
+                      )}
                     </div>
 
                     <div className="p-3 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] space-y-2.5">
@@ -4022,23 +4568,6 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           </Suspense>
         )}
       </AnimatePresence>
-
-      {showWritingRoomModal && (
-        <Suspense fallback={null}>
-          <WritingRoomModal
-            projectTitle={docItem.title}
-            config={writingRoom}
-            onChange={(nextRoom) =>
-              onUpdateDocument({
-                ...docItem,
-                writingRoom: nextRoom,
-                updatedAt: Date.now(),
-              })
-            }
-            onClose={() => setShowWritingRoomModal(false)}
-          />
-        </Suspense>
-      )}
 
       <StoryBibleDrawer
         open={showStoryBibleDrawer}

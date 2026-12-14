@@ -7,7 +7,6 @@ import { EditorWorkspace } from './components/EditorWorkspace';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LegalModalTab, LegalSafetyModal, ReportTargetContext } from './components/LegalSafetyModal';
 import { NotebookView } from './components/NotebookView';
-
 import { OfflineIndicator } from './components/PWAControls';
 import { ProfileView, SettingsView } from './components/ProfileAndSettingsView';
 import { SafetyNoticeBanner } from './components/SafetyNoticeBanner';
@@ -389,7 +388,7 @@ function OctoberApp() {
         onlineCount: 1,
         durationMinutes: inv.durationMinutes,
         roomCode: inv.roomCode,
-        invitedBy: inv.hostName || undefined,
+        invitedBy: inv.hostName,
       };
     }
   );
@@ -409,14 +408,17 @@ function OctoberApp() {
       durationMinutes: inv.durationMinutes,
     };
   });
+  const [storyBibleSubTab, setStoryBibleSubTab] = useState<StoryBibleTab>('wiki');
+  const [localPreviewDoc, setLocalPreviewDoc] = useState<WritingDocument | null>(null);
+
   const [customization, setCustomization] = useState<NotebookCustomization>(() =>
     loadNotebookCustomization()
   );
   const [showIndieStudio, setShowIndieStudio] = useState(false);
+  const [showPublishSkinModal, setShowPublishSkinModal] = useState(false);
   const [publishedSkins, setPublishedSkins] = useState<PublishedOctoberSkin[]>(() =>
     loadLocalPublishedSkins()
   );
-  const [showPublishSkinModal, setShowPublishSkinModal] = useState(false);
   const [previewingSkin, setPreviewingSkin] = useState<PublishedOctoberSkin | null>(null);
   const [previewRollbackConfig, setPreviewRollbackConfig] =
     useState<NotebookCustomization | null>(null);
@@ -518,14 +520,10 @@ function OctoberApp() {
 
   const handleChangeCustomization = (next: NotebookCustomization) => {
     setCustomization(next);
-    if (!previewingSkin) {
-      saveNotebookCustomization(next);
-    }
+    saveNotebookCustomization(next);
   };
 
   const handleResetCustomization = () => {
-    setPreviewingSkin(null);
-    setPreviewRollbackConfig(null);
     setCustomization(DEFAULT_CUSTOMIZATION);
     saveNotebookCustomization(DEFAULT_CUSTOMIZATION);
   };
@@ -2939,13 +2937,17 @@ function OctoberApp() {
     setPublicRoute({ kind: 'corner', handle: clean });
   };
 
-  const handleExitPublicRoute = useCallback((targetCircleSlug?: string) => {
+  const handlePreviewBookLink = useCallback((doc: WritingDocument) => {
+    const slugOrId = doc.slug || doc.id;
+    setLocalPreviewDoc(doc);
+    window.history.pushState({}, '', `/book/${encodeURIComponent(slugOrId)}`);
+    setPublicRoute({ kind: 'book', slugOrId });
+  }, []);
+
+  const handleExitPublicRoute = useCallback(() => {
     window.history.pushState({}, '', '/');
     setPublicRoute(null);
-    if (targetCircleSlug) {
-      setPendingCircleSlug(targetCircleSlug);
-      setActiveTab('forum');
-    }
+    setLocalPreviewDoc(null);
   }, []);
 
   const handleMarkInboxRead = (id: string) => {
@@ -2993,13 +2995,14 @@ function OctoberApp() {
     });
   };
 
-  // Standalone public route view (/book/:slug, /@:handle, /circle/:slug, /?doc=..., /?code=...)
+  // Standalone public book route (/book/:slug, /@:handle, /?doc=..., /?code=...)
   if (publicRoute) {
     return (
       <StandalonePublicView
         route={publicRoute}
         currentUid={authUid}
         currentProfile={profile}
+        localPreviewDocument={localPreviewDoc}
         onExitToStudio={handleExitPublicRoute}
         onRequestSignIn={() => void signInWithGoogle()}
         onSaveInspirationToMoodboard={handleSaveInspirationToMoodboard}
@@ -3017,17 +3020,61 @@ function OctoberApp() {
     );
   }
 
+  const activeTheme = normalizeAppTheme(profile.theme, 'autumn-folio');
+  const isStoryBibleTab =
+    activeTab === 'story-bible' ||
+    activeTab === 'moodboard' ||
+    activeTab === 'cards' ||
+    activeTab === 'timeline';
   const isCommonsTab =
     activeTab === 'commons' ||
     activeTab === 'feed' ||
     activeTab === 'forum' ||
     activeTab === 'island';
+  const commonsSubTab: CommonsSubTab =
+    activeTab === 'island' ? 'island' : activeTab === 'forum' ? 'circle' : 'library';
+  const resolvedStoryBibleSubTab: StoryBibleTab =
+    activeTab === 'moodboard'
+      ? 'moodboard'
+      : activeTab === 'timeline'
+        ? 'timeline'
+        : activeTab === 'cards'
+          ? 'wiki'
+          : storyBibleSubTab;
 
   return (
     <div
       data-protected-shell="true"
       className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]"
     >
+      {/* Live Indie Skin Preview Banner */}
+      {previewingSkin && (
+        <div
+          data-protected-shell="true"
+          className="px-4 py-2 bg-[var(--accent-primary)] text-[var(--accent-contrast)] text-xs flex items-center justify-between gap-3 shrink-0 z-50"
+        >
+          <span>
+            Previewing skin <strong>{previewingSkin.title}</strong> by {previewingSkin.authorName}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRevertPreviewSkin}
+              className="px-2.5 py-1 rounded-[4px] bg-black/15 hover:bg-black/25 transition-colors"
+            >
+              Revert
+            </button>
+            <button
+              type="button"
+              onClick={handleKeepPreviewSkin}
+              className="px-2.5 py-1 rounded-[4px] bg-[var(--bg-canvas)] text-[var(--text-primary)] font-medium hover:opacity-90 transition-opacity"
+            >
+              Keep skin
+            </button>
+          </div>
+        </div>
+      )}
+
       {activeEditorDoc ? (
         <div
           data-indie-canvas="true"
@@ -3037,7 +3084,7 @@ function OctoberApp() {
           data-drop-caps={customization.dropCaps ? 'true' : 'false'}
           data-para-indent={customization.paragraphIndent ? 'true' : 'false'}
           style={canvasInlineStyle}
-          className={`october-user-canvas flex-1 h-full min-w-0 flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] ${canvasPatternClass}`}
+          className={`october-user-canvas flex-1 min-h-0 flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] ${canvasPatternClass}`}
         >
           {scopedUserCss ? <style>{scopedUserCss}</style> : null}
           <EditorWorkspace
@@ -3071,7 +3118,6 @@ function OctoberApp() {
             }}
             onOpenSettings={() => {
               setActiveEditorDocId(null);
-              setActiveEditorSectionId(null);
               setActiveTab('settings');
             }}
             onOpenFlipbook={() => setFlipbookDocId(activeEditorDoc.id)}
@@ -3089,42 +3135,58 @@ function OctoberApp() {
             onSendChat={(text) => handleSendChat(activeEditorDoc.id, text)}
             onSaveCustomSticker={handleSaveCustomSticker}
             onAddCard={handleAddCard}
+            onUpdateCard={handleUpdateCard}
             onAddTimelineEvent={handleAddTimelineEvent}
             onUpdateTimelineEvent={handleUpdateTimelineEvent}
             onDeleteTimelineEvent={handleDeleteTimelineEvent}
             onOpenWikiCardInStudio={(cardId) => {
-              setActiveEditorDocId(null);
-              setActiveEditorSectionId(null);
               setPendingWikiCardId(cardId);
-              setActiveTab('cards');
-            }}
-            onOpenStoryBible={(drawerTab, cardId) => {
+              setStoryBibleSubTab('wiki');
               setActiveEditorDocId(null);
-              setActiveEditorSectionId(null);
-              if (cardId) {
-                setPendingWikiCardId(cardId);
-                setActiveTab('cards');
-              } else if (drawerTab === 'moodboard') {
-                setActiveTab('moodboard');
-              } else if (drawerTab === 'timeline') {
-                setActiveTab('timeline');
-              } else if (drawerTab === 'outline') {
-                setActiveTab('moodboard');
-              } else {
-                setActiveTab('cards');
-              }
+              setActiveTab('story-bible');
+            }}
+            onOpenStoryBible={(tab, cardId) => {
+              setStoryBibleSubTab(tab);
+              if (cardId) setPendingWikiCardId(cardId);
+              setActiveEditorDocId(null);
+              setActiveTab('story-bible');
             }}
             onShareExcerptToForum={handleShareExcerptToForum}
+            allDocuments={myNotebookDocs}
+            onSelectDocument={(docId) => {
+              setActiveEditorDocId(docId);
+              setActiveEditorSectionId(null);
+            }}
+            onCreateDocument={() =>
+              handleCreateDocument({
+                title: 'Untitled',
+                mood: profile.defaultMood || 'novel',
+                coverUrl: '',
+                synopsis: '',
+              })
+            }
+            onDeleteDocument={handleDeleteDocument}
+            onPreviewBookLink={handlePreviewBookLink}
+            theme={activeTheme}
+            onToggleTheme={() =>
+              handleChangeTheme(activeTheme === 'hearth-dusk' ? 'autumn-folio' : 'hearth-dusk')
+            }
+            isSignedIn={Boolean(authUid)}
+            onSignIn={() => void signInWithGoogle()}
+            onSignOut={() => void signOutAccount()}
           />
         </div>
       ) : (
         <>
           <Sidebar
             activeTab={activeTab}
-            onSelectTab={(tab) => setActiveTab(tab)}
+            onSelectTab={(tab) => {
+              setActiveEditorDocId(null);
+              setActiveTab(tab);
+            }}
             collapsed={sidebarCollapsed}
             onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
-            theme={profile.theme}
+            theme={activeTheme}
             onChangeTheme={handleChangeTheme}
             profile={profile}
             isSignedIn={Boolean(authUid)}
@@ -3133,17 +3195,16 @@ function OctoberApp() {
             isOnline={isOnline}
             sidebarPosition={customization.sidebarPosition}
             onOpenIndieStudio={() => setShowIndieStudio(true)}
-            onQuickCreatePage={() => {
-              setActiveTab('notebook');
+            onOpenLegal={openLegalModal}
+            onQuickCreatePage={() =>
               handleCreateDocument({
                 title: 'Untitled',
-                mood: profile.defaultMood || 'casual',
+                mood: profile.defaultMood || 'novel',
                 coverUrl: '',
                 synopsis: '',
-              });
-            }}
-            onOpenLegal={openLegalModal}
-            workspaceMode={workspaceMode}
+              })
+            }
+            workspaceMode={profile.workspaceMode}
             onChangeWorkspaceMode={handleChangeWorkspaceMode}
             syncStatus={syncStatus}
             onRetrySync={handleRetrySync}
@@ -3151,7 +3212,7 @@ function OctoberApp() {
             onOpenInbox={() => setShowInboxModal(true)}
           />
 
-          <div
+          <main
             data-indie-canvas="true"
             data-chrome={customization.surfaceChrome}
             data-corners={customization.cornerStyle}
@@ -3159,207 +3220,200 @@ function OctoberApp() {
             data-drop-caps={customization.dropCaps ? 'true' : 'false'}
             data-para-indent={customization.paragraphIndent ? 'true' : 'false'}
             style={canvasInlineStyle}
-            className={`october-user-canvas flex-1 min-h-0 min-w-0 flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-11 md:pb-0 ${canvasPatternClass}`}
+            className={`october-user-canvas flex-1 min-h-0 flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] ${canvasPatternClass}`}
           >
             {scopedUserCss ? <style>{scopedUserCss}</style> : null}
-            <main className="relative flex-1 h-full min-w-0 flex overflow-hidden">
-              {hasVisitedCommons && (
-                <div
-                  data-commons-persistent="true"
-                  aria-hidden={!isCommonsTab}
-                  className={
-                    isCommonsTab
-                      ? 'flex-1 h-full min-w-0 flex overflow-hidden'
-                      : 'pointer-events-none invisible absolute inset-0 h-full w-full overflow-hidden -z-10'
-                  }
-                >
-                  <CommonsHubView
-                    isVisible={isCommonsTab}
-                    initialSubTab={
-                      (activeTab === 'island'
-                        ? 'island'
-                        : activeTab === 'forum'
-                        ? 'circle'
-                        : 'library') as CommonsSubTab
-                    }
-                    theme={normalizeAppTheme(profile.theme, 'autumn-folio')}
-                    onSyncThemeFromIsland={handleChangeTheme}
-                    profile={profile}
-                    writingProgress={writingProgress}
-                    myDocuments={myNotebookDocs}
-                    displayedDocuments={displayedDocuments}
-                    publishedSkins={publishedSkins}
-                    curatedBookshelves={displayedBookshelves}
-                    communities={displayedCommunities}
-                    joinedCommunityIds={joinedCommunityIds}
-                    posts={displayedPosts}
-                    writingGroups={displayedWritingGroups}
-                    critiqueQueue={displayedCritiqueQueue}
-                    currentUserId={currentUserId}
-                    currentUserName={currentUserName}
-                    previewingSkinId={previewingSkin?.id || null}
-                    pendingCircleSlug={pendingCircleSlug}
-                    onOpenFlipbook={(id) => setFlipbookDocId(id)}
-                    onStartSprint={(session) => setActiveSprintSession(session)}
-                    sharedSprint={sharedSprint}
-                    onSprintStateChange={(nextSprint) => setSharedSprint(nextSprint)}
-                    sprintCommand={sprintCommand}
-                    onCreateBookshelf={handleCreateBookshelf}
-                    onToggleBookInShelf={handleToggleBookInShelf}
-                    onTrySkinLive={handleTrySkinLive}
-                    onRemixSkin={handleRemixSkin}
-                    onLikeSkin={handleLikeSkin}
-                    onDeleteSkin={handleDeleteSkin}
-                    onOpenPublishSkinModal={() => setShowPublishSkinModal(true)}
-                    onOpenIndieStudio={() => setShowIndieStudio(true)}
-                    onSignAuthorGuestbook={handleSignAuthorGuestbook}
-                    onOpenCornerUrl={handleOpenCornerUrl}
-                    onCreatePost={handleCreatePost}
-                    onCreateCommunity={handleCreateCommunity}
-                    onToggleJoinCommunity={handleToggleJoinCommunity}
-                    onUpdateWritingGroups={handleUpdateWritingGroups}
-                    onSyncWritingGroup={handleSyncWritingGroup}
-                    onJoinGroupByCode={handleJoinGroupByCode}
-                    onUpvotePost={handleUpvotePost}
-                    onAddReply={handleAddForumReply}
-                    onSubmitCritiqueFeedback={handleSubmitCritiqueFeedback}
-                    onHighlightCritiqueLine={handleHighlightCritiqueLine}
-                    onSaveInspirationLine={handleSaveInspirationLine}
-                    onPostToCritiqueExchange={handlePostToCritiqueExchange}
-                    onOpenLegal={openLegalModal}
-                    onReportContent={openReportModal}
-                  />
-                </div>
-              )}
 
-              {!isCommonsTab && (
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeTab}
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.16 }}
-                  className="flex-1 h-full min-w-0 flex overflow-hidden"
-                >
-                  {activeTab === 'notebook' && (
-                    <NotebookView
-                      title="Desk"
-                      documents={myNotebookDocs}
-                      writingProgress={writingProgress}
-                      onUpdateDailyGoal={handleUpdateDailyGoal}
-                      onOpenDocument={(id) => setActiveEditorDocId(id)}
-                      onOpenFlipbook={(id) => setFlipbookDocId(id)}
-                      onCreateDocument={handleCreateDocument}
-                      onUpdateDocument={handleUpdateDocument}
-                      onTogglePublish={handleTogglePublish}
-                      onDeleteDocument={handleDeleteDocument}
-                      onNavigateTab={(tab) => setActiveTab(tab)}
-                      onImportFiles={(files) => void handleImportManuscriptFiles(files)}
-                      onBookLinkShared={() => void trackProductEvent('book_link_shared', authUid)}
-                      onInviteBonfireSprint={handleInviteFriendToBonfireSprint}
-                    />
-                  )}
+            {(activeTab === 'notebook' || activeTab === 'shared') && (
+              <NotebookView
+                title={activeTab === 'shared' ? 'Shared with Me' : 'Desk'}
+                documents={activeTab === 'shared' ? sharedDocs : myNotebookDocs}
+                writingProgress={writingProgress}
+                onUpdateDailyGoal={handleUpdateDailyGoal}
+                onOpenDocument={(docId) => {
+                  setActiveEditorDocId(docId);
+                  setActiveEditorSectionId(null);
+                }}
+                onOpenFlipbook={(docId) => setFlipbookDocId(docId)}
+                onCreateDocument={handleCreateDocument}
+                onUpdateDocument={(updated) => handleUpdateDocument(updated)}
+                onTogglePublish={handleTogglePublish}
+                onDeleteDocument={handleDeleteDocument}
+                onNavigateTab={(tab) => setActiveTab(tab)}
+                onImportFiles={(files) => void handleImportManuscriptFiles(files)}
+                onBookLinkShared={() => void trackProductEvent('book_link_shared', authUid)}
+                onInviteBonfireSprint={handleInviteFriendToBonfireSprint}
+                isSharedView={activeTab === 'shared'}
+              />
+            )}
 
-                  {activeTab === 'shared' && (
-                    <NotebookView
-                      title="Shared with me"
-                      documents={sharedDocs}
-                      onOpenDocument={(id) => setActiveEditorDocId(id)}
-                      onOpenFlipbook={(id) => setFlipbookDocId(id)}
-                      onCreateDocument={handleCreateDocument}
-                      onUpdateDocument={handleUpdateDocument}
-                      onTogglePublish={handleTogglePublish}
-                      onDeleteDocument={handleDeleteDocument}
-                      onBookLinkShared={() => void trackProductEvent('book_link_shared', authUid)}
-                      isSharedView
-                    />
-                  )}
+            {isStoryBibleTab && (
+              <StoryBibleHubView
+                initialSubTab={resolvedStoryBibleSubTab}
+                extrasEnabled={extrasEnabled}
+                documents={myNotebookDocs}
+                cards={cards}
+                moodboardItems={moodboardItems}
+                moodboardConnections={moodboardConnections}
+                palette={palette}
+                stickers={stickers}
+                timelineEvents={timelineEvents}
+                ownerId={currentUserId}
+                currentUserName={currentUserName}
+                pendingWikiCardId={pendingWikiCardId}
+                onConsumeFocusedCardId={() => setPendingWikiCardId(null)}
+                onAddCard={handleAddCard}
+                onUpdateCard={handleUpdateCard}
+                onDeleteCard={handleDeleteCard}
+                onAddMoodboardItem={handleAddMoodboardItem}
+                onUpdateMoodboardItem={handleUpdateMoodboardItem}
+                onDeleteMoodboardItem={handleDeleteMoodboardItem}
+                onAddMoodboardConnection={handleAddMoodboardConnection}
+                onDeleteMoodboardConnection={handleDeleteMoodboardConnection}
+                onUpdatePalette={handleUpdatePalette}
+                onAddTimelineEvent={handleAddTimelineEvent}
+                onUpdateTimelineEvent={handleUpdateTimelineEvent}
+                onDeleteTimelineEvent={handleDeleteTimelineEvent}
+                onOpenManuscriptSection={handleOpenManuscriptSection}
+              />
+            )}
 
-                  {(activeTab === 'story-bible' ||
-                    activeTab === 'moodboard' ||
-                    activeTab === 'cards' ||
-                    activeTab === 'timeline') && (
-                    <StoryBibleHubView
-                      initialSubTab={
-                        (activeTab === 'moodboard'
-                          ? 'moodboard'
-                          : activeTab === 'timeline'
-                          ? 'timeline'
-                          : 'wiki') as StoryBibleTab
-                      }
-                      extrasEnabled={extrasEnabled}
-                      documents={myNotebookDocs}
-                      cards={cards}
-                      moodboardItems={moodboardItems}
-                      moodboardConnections={moodboardConnections}
-                      palette={palette}
-                      stickers={stickers}
-                      timelineEvents={timelineEvents}
-                      ownerId={currentUserId}
-                      currentUserName={currentUserName}
-                      pendingWikiCardId={pendingWikiCardId}
-                      onConsumeFocusedCardId={() => setPendingWikiCardId(null)}
-                      onAddCard={handleAddCard}
-                      onUpdateCard={handleUpdateCard}
-                      onDeleteCard={handleDeleteCard}
-                      onAddMoodboardItem={handleAddMoodboardItem}
-                      onUpdateMoodboardItem={handleUpdateMoodboardItem}
-                      onDeleteMoodboardItem={handleDeleteMoodboardItem}
-                      onAddMoodboardConnection={handleAddMoodboardConnection}
-                      onDeleteMoodboardConnection={handleDeleteMoodboardConnection}
-                      onUpdatePalette={handleUpdatePalette}
-                      onAddTimelineEvent={handleAddTimelineEvent}
-                      onUpdateTimelineEvent={handleUpdateTimelineEvent}
-                      onDeleteTimelineEvent={handleDeleteTimelineEvent}
-                      onOpenManuscriptSection={handleOpenManuscriptSection}
-                    />
-                  )}
+            {(isCommonsTab || hasVisitedCommons) && (
+              <div className={isCommonsTab ? 'flex-1 min-w-0 h-full flex overflow-hidden' : 'hidden'}>
+                <CommonsHubView
+                  initialSubTab={commonsSubTab}
+                  isVisible={isCommonsTab}
+                  theme={activeTheme}
+                  onSyncThemeFromIsland={handleChangeTheme}
+                  profile={profile}
+                  writingProgress={writingProgress}
+                  myDocuments={myNotebookDocs}
+                  displayedDocuments={displayedDocuments}
+                  publishedSkins={publishedSkins}
+                  curatedBookshelves={displayedBookshelves}
+                  communities={displayedCommunities}
+                  joinedCommunityIds={joinedCommunityIds}
+                  posts={displayedPosts}
+                  writingGroups={displayedWritingGroups}
+                  critiqueQueue={displayedCritiqueQueue}
+                  currentUserId={currentUserId}
+                  currentUserName={currentUserName}
+                  previewingSkinId={previewingSkin?.id || null}
+                  pendingCircleSlug={pendingCircleSlug}
+                  onOpenFlipbook={(docId) => setFlipbookDocId(docId)}
+                  onStartSprint={(session) => {
+                    setActiveSprintSession(session);
+                    setSprintCommand({
+                      seq: Date.now(),
+                      action: 'join',
+                      location: session.location,
+                      durationMinutes: session.durationMinutes,
+                    });
+                  }}
+                  sharedSprint={sharedSprint}
+                  onSprintStateChange={(sprint) => setSharedSprint(sprint)}
+                  sprintCommand={sprintCommand}
+                  onCreateBookshelf={handleCreateBookshelf}
+                  onToggleBookInShelf={handleToggleBookInShelf}
+                  onTrySkinLive={handleTrySkinLive}
+                  onRemixSkin={handleRemixSkin}
+                  onLikeSkin={handleLikeSkin}
+                  onDeleteSkin={handleDeleteSkin}
+                  onOpenPublishSkinModal={() => setShowPublishSkinModal(true)}
+                  onOpenIndieStudio={() => setShowIndieStudio(true)}
+                  onSignAuthorGuestbook={handleSignAuthorGuestbook}
+                  onOpenCornerUrl={handleOpenCornerUrl}
+                  onCreatePost={handleCreatePost}
+                  onCreateCommunity={handleCreateCommunity}
+                  onToggleJoinCommunity={handleToggleJoinCommunity}
+                  onUpdateWritingGroups={handleUpdateWritingGroups}
+                  onSyncWritingGroup={handleSyncWritingGroup}
+                  onJoinGroupByCode={handleJoinGroupByCode}
+                  onUpvotePost={handleUpvotePost}
+                  onAddReply={handleAddForumReply}
+                  onSubmitCritiqueFeedback={handleSubmitCritiqueFeedback}
+                  onHighlightCritiqueLine={handleHighlightCritiqueLine}
+                  onSaveInspirationLine={handleSaveInspirationLine}
+                  onPostToCritiqueExchange={handlePostToCritiqueExchange}
+                  onOpenLegal={openLegalModal}
+                  onReportContent={openReportModal}
+                />
+              </div>
+            )}
 
-                  {activeTab === 'profile' && (
-                    <ProfileView
-                      profile={profile}
-                      documents={myNotebookDocs}
-                      onSaveProfile={handleUpdateProfile}
-                      onOpenFlipbook={(id) => setFlipbookDocId(id)}
-                      onOpenLegal={openLegalModal}
-                    />
-                  )}
+            {activeTab === 'profile' && (
+              <ProfileView
+                profile={profile}
+                documents={myNotebookDocs}
+                onSaveProfile={handleUpdateProfile}
+                onOpenFlipbook={(docId) => setFlipbookDocId(docId)}
+                onOpenLegal={openLegalModal}
+              />
+            )}
 
-                  {activeTab === 'settings' && (
-                    <SettingsView
-                      profile={profile}
-                      isSignedIn={Boolean(authUid)}
-                      customFonts={customFonts}
-                      dictionary={dictionary}
-                      storyCards={cards}
-                      onSignIn={() => void signInWithGoogle()}
-                      onSignOut={() => void signOutAccount()}
-                      onSaveProfile={handleUpdateProfile}
-                      onAddCustomFont={handleAddCustomFont}
-                      onDeleteCustomFont={handleDeleteCustomFont}
-                      onAddDictionaryEntry={handleAddDictionaryEntry}
-                      onDeleteDictionaryEntry={handleDeleteDictionaryEntry}
-                      onImportWikiToDictionary={handleImportWikiToDictionary}
-                      onExportData={handleExportAllData}
-                      onRestoreBackup={handleRestoreCompleteBackup}
-                      onClearCache={handleClearCache}
-                      onOpenIndieStudio={() => setShowIndieStudio(true)}
-                      onResetCustomization={handleResetCustomization}
-                      onOpenLegal={openLegalModal}
-                      safetyReports={safetyReports}
-                    />
-                  )}
-                </motion.div>
-              </AnimatePresence>
-              )}
-            </main>
-          </div>
+            {activeTab === 'settings' && (
+              <SettingsView
+                profile={profile}
+                isSignedIn={Boolean(authUid)}
+                customFonts={customFonts}
+                dictionary={dictionary}
+                storyCards={cards}
+                onSignIn={() => void signInWithGoogle()}
+                onSignOut={() => void signOutAccount()}
+                onSaveProfile={handleUpdateProfile}
+                onAddCustomFont={handleAddCustomFont}
+                onDeleteCustomFont={handleDeleteCustomFont}
+                onAddDictionaryEntry={handleAddDictionaryEntry}
+                onDeleteDictionaryEntry={handleDeleteDictionaryEntry}
+                onImportWikiToDictionary={handleImportWikiToDictionary}
+                onExportData={handleExportAllData}
+                onRestoreBackup={handleRestoreCompleteBackup}
+                onClearCache={handleClearCache}
+                onOpenIndieStudio={() => setShowIndieStudio(true)}
+                onResetCustomization={handleResetCustomization}
+                onOpenLegal={openLegalModal}
+                safetyReports={safetyReports}
+              />
+            )}
+          </main>
         </>
       )}
 
-      {showIndieStudio && (
-        <Suspense fallback={null}>
+      {/* Co-Writing Sprint Overlay (launched from Island or Bonfire invite link) */}
+      <CoWritingSprintModal
+        session={activeSprintSession}
+        sharedSprint={sharedSprint}
+        currentUserName={currentUserName}
+        activeDocument={unfinishedDoc}
+        onClose={() => setActiveSprintSession(null)}
+        onLeaveSprint={() => {
+          setActiveSprintSession(null);
+          setSprintCommand({ seq: Date.now(), action: 'leave' });
+        }}
+        onJoinSharedSprint={(location, durationMinutes) => {
+          setSprintCommand({ seq: Date.now(), action: 'join', location, durationMinutes });
+        }}
+        onOpenEditor={(docId) => {
+          setActiveSprintSession(null);
+          setActiveEditorDocId(docId);
+          setActiveEditorSectionId(null);
+        }}
+        onAppendSprintText={(docId, text) => {
+          const target = documents.find((d) => d.id === docId);
+          if (!target || !text.trim()) return;
+          const appended = `<p>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n+/g, '</p><p>')}</p>`;
+          handleUpdateDocument({
+            ...target,
+            contentHtml: `${target.contentHtml || ''}${appended}`,
+            updatedAt: Date.now(),
+          });
+          showToast(`Saved sprint draft into "${target.title}".`);
+        }}
+      />
+
+      {/* Indie Studio Customization Drawer */}
+      <Suspense fallback={null}>
+        {showIndieStudio && (
           <IndieStudioDrawer
             isOpen={showIndieStudio}
             customization={customization}
@@ -3371,11 +3425,24 @@ function OctoberApp() {
             }}
             onClose={() => setShowIndieStudio(false)}
           />
-        </Suspense>
-      )}
+        )}
+      </Suspense>
 
-      {showInboxModal && (
-        <Suspense fallback={null}>
+      {/* Publish Indie Skin Modal */}
+      <Suspense fallback={null}>
+        {showPublishSkinModal && (
+          <PublishSkinModal
+            customization={customization}
+            profile={profile}
+            onPublish={handlePublishSkin}
+            onClose={() => setShowPublishSkinModal(false)}
+          />
+        )}
+      </Suspense>
+
+      {/* Activity Inbox Modal */}
+      <Suspense fallback={null}>
+        {showInboxModal && (
           <ActivityInboxModal
             open={showInboxModal}
             onClose={() => setShowInboxModal(false)}
@@ -3389,59 +3456,8 @@ function OctoberApp() {
               setActiveEditorDocId(docId);
             }}
           />
-        </Suspense>
-      )}
-
-      <AnimatePresence>
-        {showPublishSkinModal && (
-          <Suspense fallback={null}>
-            <PublishSkinModal
-              customization={customization}
-              profile={profile}
-              onPublish={handlePublishSkin}
-              onClose={() => setShowPublishSkinModal(false)}
-            />
-          </Suspense>
         )}
-      </AnimatePresence>
-
-      {/* Protected Live Skin Preview Bar (cannot be hidden by custom CSS) */}
-      <AnimatePresence>
-        {previewingSkin && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            data-protected-shell="true"
-            className="fixed bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-[65] rounded-[6px] border border-white/15 bg-[#111113]/95 backdrop-blur-md px-4 py-2.5 shadow-2xl flex items-center gap-3 text-xs text-white"
-          >
-            <span className="text-white/80 whitespace-nowrap">
-              Previewing <strong>{previewingSkin.title}</strong> by @{previewingSkin.authorHandle}
-            </span>
-            <button
-              type="button"
-              onClick={handleKeepPreviewSkin}
-              className="px-3 py-1 rounded-lg bg-[#d4a359] text-[#141416] font-semibold hover:opacity-90 whitespace-nowrap"
-            >
-              Keep Skin
-            </button>
-            <button
-              type="button"
-              onClick={() => handleRemixSkin(previewingSkin)}
-              className="px-3 py-1 rounded-lg border border-white/20 text-white/90 hover:bg-white/10 whitespace-nowrap"
-            >
-              Remix
-            </button>
-            <button
-              type="button"
-              onClick={handleRevertPreviewSkin}
-              className="px-2.5 py-1 rounded-lg text-white/65 hover:text-white whitespace-nowrap"
-            >
-              Revert
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </Suspense>
 
       <AnimatePresence>
         {flipbookDoc && (
@@ -3668,51 +3684,6 @@ function OctoberApp() {
           </div>
         )}
       </AnimatePresence>
-
-      <CoWritingSprintModal
-        session={activeSprintSession}
-        sharedSprint={sharedSprint}
-        currentUserName={currentUserName}
-        activeDocument={unfinishedDoc}
-        onClose={() => setActiveSprintSession(null)}
-        onLeaveSprint={() =>
-          setSprintCommand({
-            seq: Date.now(),
-            action: 'leave',
-          })
-        }
-        onJoinSharedSprint={(location, durationMinutes) =>
-          setSprintCommand({
-            seq: Date.now(),
-            action: 'join',
-            location,
-            durationMinutes,
-          })
-        }
-        onOpenEditor={(docId) => setActiveEditorDocId(docId)}
-        onAppendSprintText={(docId, text) => {
-          const target = documents.find((d) => d.id === docId);
-          if (!target) return;
-          const escaped = text
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
-          const paragraphs = escaped
-            .split(/\n+/)
-            .filter((line) => line.trim().length > 0)
-            .map((line) => `<p>${line.trim()}</p>`)
-            .join('');
-          if (!paragraphs) return;
-          const nextHtml = `${target.contentHtml || ''}\n${paragraphs}`;
-          const nextWordCount = countWordsFromHtml(nextHtml);
-          handleUpdateDocument({
-            ...target,
-            contentHtml: nextHtml,
-            wordCount: nextWordCount,
-            updatedAt: Date.now(),
-          });
-        }}
-      />
 
       <OfflineIndicator />
     </div>

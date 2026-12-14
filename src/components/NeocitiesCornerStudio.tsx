@@ -134,17 +134,22 @@ function escapeHtmlText(str: string): string {
 
 function stripDangerousHtml(rawHtml: string): string {
   return rawHtml
-    .replace(/<\s*(script|iframe|object|embed|applet|meta|base|link)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
-    .replace(/<\s*(script|iframe|object|embed|applet|meta|base|link)[^>]*\/?>/gi, '')
+    .replace(/<\s*(script|iframe|object|embed|applet|meta|base|link|form|svg|math)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|iframe|object|embed|applet|meta|base|link|form|svg|math)[^>]*\/?>/gi, '')
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*(['"])\s*javascript:[^'"]*\2/gi, '$1="#"');
+    .replace(
+      /\b(href|src|xlink:href|formaction)\s*=\s*(?:"\s*(?:javascript|vbscript|data\s*:\s*(?:text\/html|image\/svg))[^"]*"|'\s*(?:javascript|vbscript|data\s*:\s*(?:text\/html|image\/svg))[^']*'|(?:javascript|vbscript|data\s*:\s*(?:text\/html|image\/svg))[^\s>]*)/gi,
+      '$1="#"'
+    );
 }
 
 function stripDangerousCss(rawCss: string): string {
   return rawCss
+    .replace(/<\/?style\b[^>]*>/gi, '')
+    .replace(/[<>]/g, '')
     .replace(/@import\b[^;]*;?/gi, '')
     .replace(/expression\s*\([^)]*\)/gi, '')
-    .replace(/url\(\s*['"]?\s*javascript:[^)]*\)/gi, '');
+    .replace(/url\(\s*['"]?\s*(?:javascript|vbscript|data\s*:\s*(?:text\/html|image\/svg)):[^)]*\)/gi, '');
 }
 
 function buildSafeCornerSrcDoc(html: string, css: string): string {

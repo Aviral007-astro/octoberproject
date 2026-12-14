@@ -3420,7 +3420,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   // Crisp Golden October Directional Key Light with Camera-Tracking Texel-Snapped Shadows
   const SUN_OFFSET = new THREE.Vector3(64, 96, 76);
   const SHADOW_HALF = 86;
-  const SHADOW_RES = isSoftwareGpu ? 1024 : isLowTierGpu ? 2048 : 4096;
+  const SHADOW_RES = isSoftwareGpu ? 1024 : 2048;
   const sun = new THREE.DirectionalLight(0xffe1b5, 2.35);
   sun.position.copy(SUN_OFFSET);
   sun.castShadow = !isSoftwareGpu;
