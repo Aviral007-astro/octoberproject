@@ -300,7 +300,7 @@ export async function startServer(
           return jsonResponse(request, { ok: false, error: parsed.error }, parsed.status);
         }
         const syncRes = mpHub.handleHttpSync(parsed.data);
-        return jsonResponse(request, syncRes, 200);
+        return jsonResponse(request, syncRes, syncRes.ok ? 200 : 429, syncRes.ok ? undefined : { 'Retry-After': '60' });
       }
 
       if (url.pathname === "/api/world") {
