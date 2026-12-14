@@ -1,0 +1,27 @@
+name: Render October shadow story
+on:
+  push:
+    branches: [october-reels-render]
+    paths: ['marketing/render_october_fable.py', '.github/workflows/render-october-fable.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg espeak fonts-dejavu-core
+      - run: python -m pip install pillow numpy edge-tts
+      - name: Animate original fable and mix soundtrack
+        run: python marketing/render_october_fable.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: October-Shadow-Story-Reel
+          path: |
+            october-fable/October-The-Town-That-Sold-Its-Stories.mp4
+            october-fable/Storyboard.jpg
+            october-fable/Story-and-credits.txt
+          retention-days: 30
