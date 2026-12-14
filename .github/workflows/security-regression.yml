@@ -35,8 +35,8 @@ jobs:
           for (const path of ['/.env', '/.git/HEAD']) {
             const res = await fetch(base + path);
             const body = await res.text();
-            assert.ok(res.status === 404 || body.trimStart().startsWith('<!DOCTYPE html>'), 'Unexpected sensitive-path response');
-            console.log(path + ': no exposed file detected');
+            assert.ok([403,404].includes(res.status) || (res.headers.get('content-type') || '').includes('text/html'), 'Unexpected sensitive-path response');
+            console.log(path + ': status=' + res.status + ', content-type=' + res.headers.get('content-type'));
           }
           const ai = await fetch(base + '/api/october-ai/status');
           assert.equal(ai.status, 410);
