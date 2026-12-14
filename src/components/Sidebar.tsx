@@ -229,7 +229,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
 
           <a
-            href="mailto:theoct.berproject@gmail.com?subject=October%20app%20review&body=Hi%20October%2C%0A%0AHere%20is%20my%20review%20of%20the%20app%3A%0A%0A"
+            href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=theoct.berproject%40gmail.com&amp;su=October%20app%20review&amp;body=Hi%20October%2C%0A%0AHere%20is%20my%20review%20of%20the%20app%3A%0A%0A"
+            target="_blank"
+            rel="noopener noreferrer"
             title="Email your review to theoct.berproject@gmail.com"
             aria-label="Review October by email"
             className="inline-flex items-center justify-center px-2.5 md:px-3.5 py-2 rounded-full border border-[var(--border-hairline)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
