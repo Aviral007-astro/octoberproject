@@ -4,22 +4,22 @@
 /* Light Palette: Soft airy paper & calm ink */
 :root,
 [data-theme="autumn-folio"] {
-  --bg-canvas: #F5F4F0;
-  --bg-sidebar: #EFECE6;
+  --bg-canvas: #F8F9F3;
+  --bg-sidebar: #F0F1E8;
   --bg-surface: #FFFFFF;
-  --bg-elevated: #ECEAE4;
-  --text-primary: #1A1A1A;
-  --text-secondary: #4A4A4A;
-  --text-muted: #737373;
-  --border-hairline: rgba(23, 23, 23, 0.065);
-  --accent-primary: #B84A24;
+  --bg-elevated: #ECEEE3;
+  --text-primary: #20251F;
+  --text-secondary: #4D554B;
+  --text-muted: #626B60;
+  --border-hairline: rgba(32, 37, 31, 0.52);
+  --accent-primary: #29352A;
   --accent-contrast: #FFFFFF;
   --accent-saved: #2E6B47;
-  --accent-highlight: #C9822B;
-  --ink-warm: #B84A24;
+  --accent-highlight: #F2B91F;
+  --ink-warm: #29352A;
   --paper-surface: #FFFFFF;
-  --paper-ink: #1A1A1A;
-  --dot-color: rgba(23, 23, 23, 0.11);
+  --paper-ink: #20251F;
+  --dot-color: rgba(70, 81, 63, 0.18);
   --oct-accent-text: #FFFFFF;
 }
 
@@ -66,12 +66,12 @@ body,
   margin: 0;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Space Grotesk', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 .font-editorial {
-  font-family: 'Newsreader', Georgia, serif;
+  font-family: 'Instrument Serif', 'Newsreader', Georgia, serif;
 }
 
 .font-manuscript {
@@ -79,11 +79,11 @@ body,
 }
 
 .font-ui {
-  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Space Grotesk', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .font-mono-nums {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -544,10 +544,77 @@ body,
 
 /* Keep keyboard position visible, including controls with focus:outline-none. */
 :where(button, a[href], input, select, textarea, [tabindex], [contenteditable="true"]):focus-visible {
-  outline: 3px solid var(--ink-warm, #B84A24) !important;
+  outline: 3px solid var(--ink-warm, #29352A) !important;
   outline-offset: 3px !important;
   box-shadow: 0 0 0 2px var(--bg-surface, #fff);
 }
 @media (forced-colors: active) {
   :focus-visible { outline-color: Highlight !important; }
+}
+
+/* October spatial-paper visual language. Presentation only; layout and interactions
+   remain in their existing components. Manuscript font choices stay independent. */
+:root {
+  --oct-shell-shadow: #263027;
+  --oct-shell-shadow-soft: rgba(38, 48, 39, .20);
+  --oct-shell-radius: 5px;
+}
+[data-theme="hearth-dusk"] {
+  --bg-canvas: #191D1B;
+  --bg-sidebar: #202622;
+  --bg-surface: #252C27;
+  --bg-elevated: #303A32;
+  --border-hairline: rgba(220, 231, 215, .42);
+  --accent-primary: #E8C85C;
+  --accent-contrast: #191D1B;
+  --ink-warm: #E8C85C;
+  --oct-shell-shadow: #0B100C;
+  --oct-shell-shadow-soft: rgba(0, 0, 0, .45);
+}
+::selection { background: #F2D66E; color: #20251F; }
+.font-editorial { letter-spacing: -.025em; }
+.font-mono-nums { letter-spacing: .015em; }
+.indie-surface {
+  box-shadow: 3px 3px 0 var(--oct-shell-shadow-soft);
+}
+/* Respect the existing surface/corner customization controls. */
+[data-chrome="classic"] .indie-surface,
+[data-chrome="hairline"] .indie-surface {
+  box-shadow: 4px 4px 0 var(--oct-shell-shadow-soft);
+}
+[data-chrome="borderless"] .indie-surface { box-shadow: none; }
+button[class~="border"]:not(:disabled),
+a[class~="border"] {
+  box-shadow: 2px 2px 0 var(--oct-shell-shadow-soft);
+}
+button[class~="border"]:not(:disabled):hover,
+a[class~="border"]:hover {
+  box-shadow: 3px 3px 0 var(--oct-shell-shadow-soft);
+}
+button[class~="border"]:not(:disabled):active,
+a[class~="border"]:active {
+  box-shadow: 1px 1px 0 var(--oct-shell-shadow-soft);
+}
+[role="dialog"] > form,
+[role="dialog"] > div,
+form[role="dialog"] {
+  box-shadow: 7px 7px 0 var(--oct-shell-shadow-soft);
+}
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+textarea,
+select {
+  border-color: var(--border-hairline);
+}
+.indie-pattern-dots,
+.october-dot-grid {
+  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button[class~="border"], a[class~="border"] {
+    transition: background-color 120ms ease, box-shadow 120ms ease, color 120ms ease;
+  }
+}
+@media (forced-colors: active) {
+  .indie-surface, button[class~="border"], [role="dialog"] { box-shadow: none; }
 }
