@@ -855,6 +855,7 @@ export interface ForumCommunity {
   description: string;
   memberCount?: number;
   memberIds?: string[];
+  revokedMemberIds?: string[];
   isDemoSample?: boolean;
   createdAt: number;
 }

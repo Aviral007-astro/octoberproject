@@ -885,7 +885,7 @@ function OctoberApp() {
 
   // Real-time cross-account Firestore subscriptions for social collections
   useEffect(() => {
-    if (publicRoute) return;
+    if (publicRoute || !['commons', 'feed', 'forum'].includes(activeTab)) return;
     const unsubComms = subscribeCommunities((cloudComms) => {
       setCommunities((prev) => {
         const localOnly = prev.filter((c) => !c.isDemoSample && !cloudComms.some((cc) => cc.id === c.id));
@@ -928,7 +928,7 @@ function OctoberApp() {
       unsubCritiques();
       unsubShelves();
     };
-  }, [publicRoute]);
+  }, [publicRoute, activeTab]);
 
   // Signed-in real-time subscriptions: writing groups, activity inbox, and own corner guestbook
   useEffect(() => {
@@ -937,7 +937,7 @@ function OctoberApp() {
     const unsubGroups = subscribeWritingGroups(authUid, (cloudGroups) => {
       setWritingGroups((prev) => {
         const localOnly = prev.filter(
-          (g) => !g.isDemoSample && !cloudGroups.some((cg) => cg.id === g.id)
+          (g) => g.isDemoSample || g.creatorId === 'local-writer'
         );
         const merged = [...cloudGroups, ...localOnly];
         saveLocalWritingGroups(merged);

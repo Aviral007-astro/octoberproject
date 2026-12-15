@@ -648,7 +648,7 @@ service cloud.firestore {
 
     function isValidWritingGroup(data) {
       return data.keys().hasAll(['id', 'ownerId', 'name', 'inviteCode', 'dailyGoalWords', 'memberIds', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'inviteCode', 'dailyGoalWords', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'inviteCode', 'dailyGoalWords', 'memberIds', 'revokedMemberIds', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && isValidId(data.ownerId)
         && isStr(data.name, 2, 80)
@@ -656,6 +656,7 @@ service cloud.firestore {
         && isStr(data.inviteCode, 4, 32)
         && data.dailyGoalWords is int && data.dailyGoalWords >= 50 && data.dailyGoalWords <= 50000
         && isBoundedStringList(data.memberIds, 25)
+        && (!('revokedMemberIds' in data) || isBoundedStringList(data.revokedMemberIds, 500))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1823,8 +1824,11 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'dailyGoalWords', 'memberIds', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'dailyGoalWords', 'memberIds', 'revokedMemberIds', 'updatedAt'])
+            && incoming().get('revokedMemberIds', []).hasAll(existing().memberIds.removeAll(incoming().memberIds))) ||
           (!(request.auth.uid in existing().memberIds)
+            && !(request.auth.uid in existing().get('revokedMemberIds', []))
             && request.auth.uid in incoming().memberIds
             && incoming().memberIds.size() == existing().memberIds.size() + 1
             && incoming().memberIds.hasAll(existing().memberIds)

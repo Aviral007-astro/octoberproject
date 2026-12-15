@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { BoundedLookupCache } from './boundedLookupCache';
 import path from 'path';
 import { SEED_LIBRARY_DOCUMENTS } from '../data/seedData';
 import { isLegacyAiAssetUrl, pickBookclothForBook } from '../utils/bookclothPalette';
@@ -375,7 +376,15 @@ function readFirebaseConfig(projectRootDir: string): FirebaseAppletConfig | null
   }
 }
 
-async function fetchPublicBookFromFirestore(
+const publicBookLookups = new BoundedLookupCache<BookOgMetadata>({
+  maxEntries: 500, maxConcurrent: 8, ttlMs: 15_000, missTtlMs: 5_000,
+});
+
+async function fetchPublicBookFromFirestore(slugOrId: string, projectRootDir: string): Promise<BookOgMetadata | null> {
+  return publicBookLookups.get(projectRootDir + ':' + slugOrId, () => loadPublicBookFromFirestore(slugOrId, projectRootDir));
+}
+
+async function loadPublicBookFromFirestore(
   slugOrId: string,
   projectRootDir: string
 ): Promise<BookOgMetadata | null> {

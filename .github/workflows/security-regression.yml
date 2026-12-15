@@ -3,18 +3,21 @@ on:
   push:
     paths:
       - 'src/**'
+      - 'server.ts'
+      - 'firestore.rules'
+      - 'firestore.rules.test.ts'
       - 'october-island/**'
       - '.github/workflows/security-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: security-regression
+  group: security-regression-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -24,6 +27,12 @@ jobs:
           node-version: '24'
       - run: npm install --include=dev --legacy-peer-deps
       - run: npx tsx --test src/server/*.test.ts src/utils/firestoreRulesContract.test.ts
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Firestore emulator authorization tests
+        run: npx firebase emulators:exec --project october-security-test --only firestore "npx tsx --test firestore.rules.test.ts"
       - run: npm run build
       - name: Bounded live security probes
         run: |

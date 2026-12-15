@@ -9,25 +9,10 @@ export interface AppEnv {
   WORLD_STATE_PATH?: string;
 }
 
-function sanitizeSecretApiKey(raw?: string | null): string {
-  const trimmed = (raw ?? "").trim();
-  if (!trimmed) return "";
-  if (
-    trimmed === "MY_GEMINI_API_KEY" ||
-    trimmed === "YOUR_GEMINI_API_KEY" ||
-    trimmed.startsWith("TODO") ||
-    trimmed.startsWith("PLACEHOLDER")
-  ) {
-    return "";
-  }
-  return trimmed;
-}
-
 export function resolveRuntimeEnv(): AppEnv {
-  const resolvedApiKey = sanitizeSecretApiKey(process.env.GEMINI_API_KEY);
-
+  // October is human-only. A leftover deployment secret must never enable paid AI.
   return {
-    GEMINI_API_KEY: resolvedApiKey || undefined,
+    GEMINI_API_KEY: undefined,
     CREATOR_HMAC_SECRET: process.env.CREATOR_HMAC_SECRET?.trim() || undefined,
     HYDROGEN_MODEL: process.env.HYDROGEN_MODEL?.trim() || "gemini-4-hydrogen",
     HYDROGEN_MODELS: process.env.HYDROGEN_MODELS?.trim() || undefined,

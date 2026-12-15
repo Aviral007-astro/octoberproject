@@ -175,6 +175,7 @@ export const BetaFeedbackPane: React.FC<BetaFeedbackPaneProps> = ({
                   type="text"
                   value={inviteName}
                   onChange={(e) => setInviteName(e.target.value)}
+                  aria-label="Reader name or handle"
                   placeholder="Reader name or handle"
                   className="flex-1 min-w-0 px-2.5 py-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs focus:outline-none"
                 />

@@ -1997,19 +1997,8 @@ export class WorldStore {
     }
 
     const stillActive = this.trafficIncidents.has(key);
-    let scheduledObserverWeave = false;
-    if (
-      (stillActive || updated.count >= 2) &&
-      !this.observerWeaveTimer &&
-      now - this.lastObserverWeaveAt >= 40_000
-    ) {
-      scheduledObserverWeave = true;
-      this.observerWeaveTimer = setTimeout(() => {
-        this.observerWeaveTimer = null;
-        this.lastObserverWeaveAt = Date.now();
-        void this.runCronWeaver();
-      }, 4_500);
-    }
+    // Local repair is deterministic; traffic reports never schedule a paid AI job.
+    const scheduledObserverWeave = false;
 
     return {
       ok: true,
@@ -2020,7 +2009,6 @@ export class WorldStore {
   }
 
   public async runCronWeaver(): Promise<{ ok: boolean; note: string }> {
-    void this.pumpBuildQueue();
     const auditRes = this.auditAndRepairWorld();
     if (auditRes.repairedCount > 0) {
       this.version += 1;
@@ -2032,65 +2020,7 @@ export class WorldStore {
       });
     }
 
-    const apiKey = this.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return { ok: false, note: "Director unavailable" };
-    }
-
-    const world = this.readBaseWorld();
-    const activeIncidents = this.getActiveTrafficIncidents();
-    const hasUnintegrated = world.creations.some((c) => !c.isCompanion && c.integratedLevel < 2);
-    const hasStuckMobile = world.creations.some(
-      (c) => !c.isSeed && !c.isCompanion && needsMobilityAmendment(c),
-    );
-    const hasTrafficCongestion = analyzeWorldTrafficCongestion(
-      world.creations,
-      world.paths,
-      activeIncidents,
-    ).congested;
-    const hasNewCreations = world.creations.length > this.lastWeaveCount;
-
-    if (
-      !hasUnintegrated &&
-      !hasStuckMobile &&
-      !hasTrafficCongestion &&
-      !hasNewCreations &&
-      activeIncidents.length === 0
-    ) {
-      return { ok: true, note: "Verified 0 voxel overlaps — no new creations since last weave" };
-    }
-
-    try {
-      const patch = await weaveWorldCronWithNeon(
-        world,
-        apiKey,
-        this.env.NEON_MODEL,
-        this.env.FALLBACK_MODEL,
-        this.env.HYDROGEN_MODEL,
-        this.env.HYDROGEN_MODELS,
-        activeIncidents,
-      );
-      if (patch) {
-        this.applyWorldPatch(patch);
-        this.trafficIncidents.clear();
-        this.auditAndRepairWorld();
-        this.lastWeaveCount = this.creations.length;
-        this.onBroadcast({
-          type: "world_updated",
-          note: "",
-          world: { ...this.readBaseWorld(), myCreationId: null },
-        });
-        return { ok: true, note: patch.weaveNote };
-      }
-    } catch (err) {
-      safeLogError("cron_weaver", err, [
-        apiKey,
-        this.env.GEMINI_API_KEY,
-        this.env.CREATOR_HMAC_SECRET,
-      ]);
-      return { ok: false, note: "Cron weave skipped due to transient upstream error" };
-    }
-    return { ok: true, note: "No changes needed" };
+    return { ok: true, note: "Local world repair complete; AI generation is disabled." };
   }
 
   public loadDevWorldSnapshot(snapshot: {

@@ -191,6 +191,9 @@ async function startServer() {
   app.use('/api/safety/report', apiRateLimit(15, 60_000));
   app.use('/api/pinterest/resolve', apiRateLimit(20, 60_000));
   app.use('/api/public-books', apiRateLimit(30, 60_000));
+  // Public HTML previews also reach Firestore and need the same abuse boundary.
+  app.use('/book', apiRateLimit(30, 60_000));
+  app.use('/api/og/book', apiRateLimit(30, 60_000));
 
   const guestNoteStore = new GuestBookNoteStore(
     path.resolve(__dirname, '.october-data', 'guest-book-notes.json'),

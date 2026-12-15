@@ -541,3 +541,13 @@ body,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Keep keyboard position visible, including controls with focus:outline-none. */
+:where(button, a[href], input, select, textarea, [tabindex], [contenteditable="true"]):focus-visible {
+  outline: 3px solid var(--ink-warm, #B84A24) !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 2px var(--bg-surface, #fff);
+}
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight !important; }
+}

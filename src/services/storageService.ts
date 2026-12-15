@@ -3776,6 +3776,8 @@ export async function joinWritingGroupByCodeInCloud(
     const snap = await getDoc(ref);
     if (!snap.exists()) return null;
     const data = snap.data();
+    const revokedMemberIds: string[] = Array.isArray(data.revokedMemberIds) ? data.revokedMemberIds : [];
+    if (revokedMemberIds.includes(uid)) return null;
     const existingMemberIds: string[] = Array.isArray(data.memberIds) ? data.memberIds : [];
     const alreadyMember = existingMemberIds.includes(uid);
     const nextMemberIds = alreadyMember
@@ -3809,12 +3811,40 @@ export async function joinWritingGroupByCodeInCloud(
       inviteCode: data.inviteCode,
       dailyGoalWords: Number(data.dailyGoalWords || 300),
       memberIds: nextMemberIds,
+      revokedMemberIds,
+      creatorId: data.ownerId,
       members,
       createdAt: data.createdAt?.toMillis?.() || Date.now(),
       isDemoSample: false,
     };
   } catch {
     return null;
+  }
+}
+
+/** Owner removal atomically revokes the old invitation for this account. */
+export async function removeWritingGroupMemberInCloud(
+  groupId: string, memberUid: string, ownerUid: string
+): Promise<boolean> {
+  if (!ownerUid || ownerUid === 'local-writer' || memberUid === ownerUid) return false;
+  try {
+    const groupRef = doc(db, 'writingGroups', sanitizeId(groupId));
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(groupRef);
+      if (!snap.exists() || snap.data().ownerId !== ownerUid) throw new Error('Owner access required');
+      const data = snap.data();
+      const revoked = Array.from(new Set([...(data.revokedMemberIds || []), memberUid]));
+      if (revoked.length > 500) throw new Error('Revocation limit reached; create a new group');
+      tx.update(groupRef, {
+        memberIds: (data.memberIds || []).filter((id: string) => id !== memberUid),
+        revokedMemberIds: revoked,
+        updatedAt: serverTimestamp(),
+      });
+      tx.delete(doc(db, 'writingGroups', sanitizeId(groupId), 'memberProfiles', sanitizeId(memberUid)));
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -3844,6 +3874,8 @@ export function subscribeWritingGroups(
             inviteCode: data.inviteCode,
             dailyGoalWords: goal,
             memberIds: Array.isArray(data.memberIds) ? data.memberIds : [],
+            revokedMemberIds: Array.isArray(data.revokedMemberIds) ? data.revokedMemberIds : [],
+            creatorId: data.ownerId,
             members,
             createdAt: data.createdAt?.toMillis?.() || Date.now(),
             isDemoSample: false,
@@ -4047,16 +4079,27 @@ export function subscribeCritiqueQueue(
     orderBy('updatedAt', 'desc'),
     limit(60)
   );
+  const detailCache = new Map<string, { version: string; value: Promise<Awaited<ReturnType<typeof fetchCritiqueSubcollections>>> }>();
+  let snapshotVersion = 0;
   return onSnapshot(
     qCrit,
     async (snap) => {
+      const currentVersion = ++snapshotVersion;
+      const liveIds = new Set(snap.docs.map((item) => item.id));
+      for (const id of detailCache.keys()) if (!liveIds.has(id)) detailCache.delete(id);
       const list = await Promise.all(
         snap.docs.map(async (d) => {
           const data = d.data();
           const hasSub =
             Number(data.responseCount || 0) > 0 || Number(data.highlightCount || 0) > 0;
-          const subs = hasSub
-            ? await fetchCritiqueSubcollections(data.id)
+          const version = String(data.updatedAt?.toMillis?.() || 0) + ':' + data.responseCount + ':' + data.highlightCount;
+          let cached = detailCache.get(d.id);
+          if (hasSub && (!cached || cached.version !== version)) {
+            cached = { version, value: fetchCritiqueSubcollections(data.id) };
+            detailCache.set(d.id, cached);
+          }
+          const subs = hasSub && cached
+            ? await cached.value
             : { critiques: [], highlightedLines: [] };
           return {
             id: data.id,
@@ -4078,7 +4121,7 @@ export function subscribeCritiqueQueue(
           } as CritiqueExchangeItem;
         })
       );
-      onUpdate(list);
+      if (currentVersion === snapshotVersion) onUpdate(list);
     },
     (err) => {
       console.warn('Critique queue subscription error:', err.message);
