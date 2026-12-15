@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Circle, Eraser, PenTool, Sparkles, Square, Star, Trash2, Type, Undo2, X } from 'lucide-react';
+import { PhotoStickerPress } from './PhotoStickerPress';
 import { CustomSticker } from '../types';
 
 interface StickerStudioModalProps {
@@ -29,6 +30,7 @@ export const StickerStudioModal: React.FC<StickerStudioModalProps> = ({
   onSaveSticker,
   ownerId,
 }) => {
+  const [photoMode, setPhotoMode] = useState(false);
   const [name, setName] = useState('My Custom Sticker');
   const [color, setColor] = useState('#E5A93B');
   const [strokeWidth, setStrokeWidth] = useState(5);
@@ -132,6 +134,8 @@ export const StickerStudioModal: React.FC<StickerStudioModalProps> = ({
     }
   };
 
+  if (photoMode) return <PhotoStickerPress ownerId={ownerId} onSaveSticker={onSaveSticker} onClose={() => setPhotoMode(false)} />;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
       <div className="w-full max-w-xl rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5 shadow-2xl">
@@ -152,6 +156,10 @@ export const StickerStudioModal: React.FC<StickerStudioModalProps> = ({
           </button>
         </div>
 
+        <button type="button" onClick={() => setPhotoMode(true)} className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4 text-left hover:bg-[var(--bg-elevated)]">
+          <span className="block font-editorial text-lg text-[var(--text-primary)]">Photo Sticker Press</span>
+          <span className="block text-xs text-[var(--text-secondary)] mt-1">Turn a photo into a cutout, a sticker pack, or a printable sheet. Free on your device.</span>
+        </button>
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
           {/* Canvas */}
           <div className="md:col-span-7 flex flex-col items-center gap-3">
