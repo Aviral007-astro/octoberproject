@@ -1,3 +1,4 @@
+import { isSafePhotoStickerDataUrl } from './photoStickerData';
 /**
  * Strict allowlist sanitizers for rich prose HTML and inline vector sticker SVGs.
  * Protects readers and writers from embedded scripts, event handlers, dangerous protocols,
@@ -334,6 +335,20 @@ function sanitizeSvgNode(node: Node, targetDoc: XMLDocument): Node | null {
 
   const el = node as Element;
   const tagLower = el.tagName.toLowerCase();
+  // The only raster content accepted in stickers is a bounded, embedded PNG thumbnail.
+  // Copy no other image attributes: no event handlers, remote URLs or SVG data URLs.
+  if (tagLower === 'image') {
+    const href = el.getAttribute('href') || '';
+    if (!isSafePhotoStickerDataUrl(href)) return null;
+    const image = targetDoc.createElementNS(SVG_NS, 'image');
+    image.setAttribute('href', href);
+    for (const name of ['x', 'y', 'width', 'height']) {
+      const value = el.getAttribute(name) || '';
+      if (/^\\d{1,4}(?:\\.\\d{1,2})?$/.test(value)) image.setAttribute(name, value);
+    }
+    return image;
+  }
+
   if (!ALLOWED_SVG_TAGS.has(tagLower)) {
     return null;
   }
